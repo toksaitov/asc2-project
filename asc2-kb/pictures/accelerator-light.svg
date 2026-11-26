@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 360" width="680" height="360" font-family="Arial, Helvetica, sans-serif">
+<defs><marker id="head" viewBox="0 0 12 12" refX="6" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L12 6 L0 12 z" fill="#1f2328"/></marker><marker id="tail" viewBox="0 0 12 12" refX="6" refY="6" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M12 0 L0 6 L12 12 z" fill="#1f2328"/></marker></defs>
+<rect width="680" height="360" fill="#ffffff"/>
+<rect x="128" y="24" width="64" height="26" fill="#0969da" stroke="#1f2328" stroke-width="3"/>
+<rect x="236" y="24" width="64" height="26" fill="#0969da" stroke="#1f2328" stroke-width="3"/>
+<rect x="344" y="24" width="64" height="26" fill="#0969da" stroke="#1f2328" stroke-width="3"/>
+<rect x="452" y="24" width="64" height="26" fill="#0969da" stroke="#1f2328" stroke-width="3"/>
+<rect x="128" y="50" width="64" height="26" fill="#0969da" stroke="#1f2328" stroke-width="3"/>
+<rect x="236" y="50" width="64" height="26" fill="#0969da" stroke="#1f2328" stroke-width="3"/>
+<rect x="344" y="50" width="64" height="26" fill="#0969da" stroke="#1f2328" stroke-width="3"/>
+<rect x="452" y="50" width="64" height="26" fill="#0969da" stroke="#1f2328" stroke-width="3"/>
+<rect x="128" y="76" width="64" height="26" fill="#0969da" stroke="#1f2328" stroke-width="3"/>
+<rect x="236" y="76" width="64" height="26" fill="#0969da" stroke="#1f2328" stroke-width="3"/>
+<rect x="344" y="76" width="64" height="26" fill="#0969da" stroke="#1f2328" stroke-width="3"/>
+<rect x="452" y="76" width="64" height="26" fill="#0969da" stroke="#1f2328" stroke-width="3"/>
+<text x="20.0" y="60" font-size="22" font-weight="bold" textLength="85.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Weights</text>
+<text x="20.0" y="86" font-size="20" textLength="97.8" lengthAdjust="spacingAndGlyphs" fill="#59636e">3 rows of 4</text>
+<line x1="160" y1="102" x2="160" y2="143" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<line x1="160" y1="256" x2="160" y2="215" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<rect x="128" y="152" width="64" height="54" fill="#b31b1b" stroke="#1f2328" stroke-width="3"/>
+<text x="135.3" y="186" font-size="20" font-weight="bold" textLength="49.5" lengthAdjust="spacingAndGlyphs" fill="#ffffff">w &#215; x</text>
+<line x1="268" y1="102" x2="268" y2="143" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<line x1="268" y1="256" x2="268" y2="215" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<rect x="236" y="152" width="64" height="54" fill="#b31b1b" stroke="#1f2328" stroke-width="3"/>
+<text x="243.3" y="186" font-size="20" font-weight="bold" textLength="49.5" lengthAdjust="spacingAndGlyphs" fill="#ffffff">w &#215; x</text>
+<line x1="192" y1="179" x2="227" y2="179" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<line x1="376" y1="102" x2="376" y2="143" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<line x1="376" y1="256" x2="376" y2="215" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<rect x="344" y="152" width="64" height="54" fill="#b31b1b" stroke="#1f2328" stroke-width="3"/>
+<text x="351.3" y="186" font-size="20" font-weight="bold" textLength="49.5" lengthAdjust="spacingAndGlyphs" fill="#ffffff">w &#215; x</text>
+<line x1="300" y1="179" x2="335" y2="179" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<line x1="484" y1="102" x2="484" y2="143" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<line x1="484" y1="256" x2="484" y2="215" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<rect x="452" y="152" width="64" height="54" fill="#b31b1b" stroke="#1f2328" stroke-width="3"/>
+<text x="459.3" y="186" font-size="20" font-weight="bold" textLength="49.5" lengthAdjust="spacingAndGlyphs" fill="#ffffff">w &#215; x</text>
+<line x1="408" y1="179" x2="443" y2="179" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<text x="20.0" y="187" font-size="22" font-weight="bold" textLength="52.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Cells</text>
+<line x1="516" y1="179" x2="553" y2="179" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<rect x="562" y="152" width="70" height="54" fill="#1f2328" stroke="#1f2328" stroke-width="3"/>
+<text x="574.4" y="186.7" font-size="22" font-weight="bold" textLength="45.2" lengthAdjust="spacingAndGlyphs" fill="#ffffff">sum</text>
+<rect x="128" y="256" width="64" height="26" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+<rect x="236" y="256" width="64" height="26" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+<rect x="344" y="256" width="64" height="26" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+<rect x="452" y="256" width="64" height="26" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+<rect x="128" y="282" width="64" height="26" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+<rect x="236" y="282" width="64" height="26" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+<rect x="344" y="282" width="64" height="26" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+<rect x="452" y="282" width="64" height="26" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+<rect x="128" y="308" width="64" height="26" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+<rect x="236" y="308" width="64" height="26" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+<rect x="344" y="308" width="64" height="26" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+<rect x="452" y="308" width="64" height="26" fill="#ffffff" stroke="#1f2328" stroke-width="3"/>
+<text x="20.0" y="292" font-size="22" font-weight="bold" textLength="66.0" lengthAdjust="spacingAndGlyphs" fill="#1f2328">Inputs</text>
+<text x="20.0" y="318" font-size="20" textLength="97.8" lengthAdjust="spacingAndGlyphs" fill="#59636e">3 rows of 4</text>
+<line x1="674" y1="63" x2="526" y2="63" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<text x="608.0" y="50" font-size="22" font-weight="bold" font-family="Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" textLength="66.0" lengthAdjust="spacingAndGlyphs" fill="#1f2328">learn</text>
+<text x="526.1" y="94" font-size="20" textLength="147.9" lengthAdjust="spacingAndGlyphs" fill="#59636e">a step of training</text>
+<line x1="674" y1="295" x2="526" y2="295" stroke="#1f2328" stroke-width="2.5" marker-end="url(#head)"/>
+<text x="634.4" y="282" font-size="22" font-weight="bold" font-family="Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace" textLength="39.6" lengthAdjust="spacingAndGlyphs" fill="#1f2328">xsh</text>
+<text x="577.3" y="326" font-size="20" textLength="96.7" lengthAdjust="spacingAndGlyphs" fill="#59636e">a new byte</text>
+</svg>
