@@ -1,0 +1,105 @@
+//============================================================
+// Almurut II on the Sipeed Tang Nano 20K (GW2AR-LV18QN88C8/I7)
+//
+// The numbers are pins of the FPGA. Every bank of the board has 3.3 V.
+// Sipeed's schematic of the board (versions 3921 and 3923) says what
+// else each pin is joined to; Readme.md has the list.
+//============================================================
+
+//============================================================
+// The clock of the board, 27 MHz, and its two keys. A key is high while
+// it is down; the board has a pull-down on each.
+//============================================================
+
+IO_LOC  "clk27" 4;
+IO_PORT "clk27" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+IO_LOC  "key_s1" 88;
+IO_PORT "key_s1" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+IO_LOC  "key_s2" 87;
+IO_PORT "key_s2" IO_TYPE=LVCMOS33 PULL_MODE=NONE;
+
+//============================================================
+// The wires to the bridge, on the two rows of pins of the board.
+// Inputs have Schmitt triggers; outputs drive 4 mA.
+//
+// The clock of the bridge is on a clock pin of the FPGA. The reset is
+// on the pin that the board pulls down with 5.1 kOhm: without its wire
+// the chip stays in reset.
+//============================================================
+
+IO_LOC  "pi_rst_n" 26;
+IO_PORT "pi_rst_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE HYSTERESIS=HIGH;
+IO_LOC  "pi_clk" 77;
+IO_PORT "pi_clk" IO_TYPE=LVCMOS33 PULL_MODE=NONE HYSTERESIS=HIGH;
+IO_LOC  "uio[0]" 73;
+IO_PORT "uio[0]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+IO_LOC  "uio[1]" 74;
+IO_PORT "uio[1]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+IO_LOC  "uio[2]" 27;
+IO_PORT "uio[2]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+IO_LOC  "uio[3]" 28;
+IO_PORT "uio[3]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+IO_LOC  "uio[4]" 29;
+IO_PORT "uio[4]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+IO_LOC  "uio[5]" 30;
+IO_PORT "uio[5]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+IO_LOC  "uio[6]" 31;
+IO_PORT "uio[6]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+IO_LOC  "uio[7]" 42;
+IO_PORT "uio[7]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+IO_LOC  "req" 41;
+IO_PORT "req" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+IO_LOC  "pi_ack" 48;
+IO_PORT "pi_ack" IO_TYPE=LVCMOS33 PULL_MODE=NONE HYSTERESIS=HIGH;
+IO_LOC  "pi_irq" 56;
+IO_PORT "pi_irq" IO_TYPE=LVCMOS33 PULL_MODE=NONE HYSTERESIS=HIGH;
+IO_LOC  "pi_stop" 54;
+IO_PORT "pi_stop" IO_TYPE=LVCMOS33 PULL_MODE=NONE HYSTERESIS=HIGH;
+IO_LOC  "pi_drives" 72;
+IO_PORT "pi_drives" IO_TYPE=LVCMOS33 PULL_MODE=NONE HYSTERESIS=HIGH;
+IO_LOC  "chip_drives" 71;
+IO_PORT "chip_drives" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+
+//============================================================
+// The two lines of the keyboard, on the two pins that also go to the
+// socket of the memory card, where the board pulls them up with
+// 10 kOhm. Each has a pull-up in the FPGA too: a pin without its wire
+// reads high, which is a keyboard that sends nothing.
+//============================================================
+
+IO_LOC  "kbd_clk" 85;
+IO_PORT "kbd_clk" IO_TYPE=LVCMOS33 PULL_MODE=UP HYSTERESIS=HIGH;
+IO_LOC  "kbd_data" 80;
+IO_PORT "kbd_data" IO_TYPE=LVCMOS33 PULL_MODE=UP HYSTERESIS=HIGH;
+
+//============================================================
+// The three wires of the debug port. The two inputs have pull-ups:
+// without its wire the clock of the port never rises.
+//============================================================
+
+IO_LOC  "pi_dbg_ck" 25;
+IO_PORT "pi_dbg_ck" IO_TYPE=LVCMOS33 PULL_MODE=UP HYSTERESIS=HIGH;
+IO_LOC  "pi_dbg_di" 53;
+IO_PORT "pi_dbg_di" IO_TYPE=LVCMOS33 PULL_MODE=UP HYSTERESIS=HIGH;
+IO_LOC  "dbg_do" 52;
+IO_PORT "dbg_do" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
+
+//============================================================
+// The LEDs, which a low level lights, and the pin that keeps the
+// audio amplifier of the board off
+//============================================================
+
+IO_LOC  "led_n[0]" 15;
+IO_PORT "led_n[0]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "led_n[1]" 16;
+IO_PORT "led_n[1]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "led_n[2]" 17;
+IO_PORT "led_n[2]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "led_n[3]" 18;
+IO_PORT "led_n[3]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "led_n[4]" 19;
+IO_PORT "led_n[4]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "led_n[5]" 20;
+IO_PORT "led_n[5]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+IO_LOC  "amp_on" 51;
+IO_PORT "amp_on" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4;
