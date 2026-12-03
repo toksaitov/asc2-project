@@ -1,0 +1,6 @@
+         U print
+80800034 A check_word
+80800000 T main
+8080002c t spin
+80800040 t fall
+80800050 t on_invalid

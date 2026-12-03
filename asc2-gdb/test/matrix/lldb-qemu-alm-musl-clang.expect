@@ -1,0 +1,91 @@
+(lldb) target create TMP/musl-clang
+Current executable set to 'TMP/musl-clang' (alm).
+(lldb) process connect --plugin gdb-remote unix-connect://TMP/socket
+Process N stopped
+* thread #N, stop reason = signal SIGTRAP
+       frame #0: 0x004010f8 musl-clang`_start
+musl-clang`_start:
+->  0x4010f8 <+0>:  li     0x0 fp
+    0x4010fc <+4>:  mov    sp r0
+    0x401100 <+8>:  push   r0
+    0x401104 <+12>: call   0x401108
+(lldb) settings set interpreter.stop-command-source-on-error false
+(lldb) command source -s 0 'test/matrix/program.lldb'
+Executing commands in 'asc2-gdb/test/matrix/program.lldb'.
+(lldb) # The session of matrix.sh on matrix.c, in firmware and under qemu-alm.
+(lldb) # LLDB is connected to the server, which holds the program before its
+(lldb) # first instruction. Each operation follows its marker; matrix.sh gives the
+(lldb) # end of the session for each server.
+(lldb) # == break
+(lldb) breakpoint set -f matrix.c -l 34
+Breakpoint 1: where = musl-clang`middle + 24 at matrix.c:34:27, address = 0x004011c0
+(lldb) continue
+Process N resuming
+Process N stopped
+* thread #N, stop reason = breakpoint 1.1
+       frame #0: 0x004011c0 musl-clang`middle(a=5, b=8) at matrix.c:34:27
+   31  	
+   32  	KEEP int middle(int a, int b)
+   33  	{
+-> 34  	    int r = inner(a, b, a + b);
+    	                          ^
+   35  	
+   36  	    return r + 1;
+   37  	}
+(lldb) # == bt
+(lldb) bt
+* thread #N, stop reason = breakpoint 1.1
+   * frame #0: 0x004011c0 musl-clang`middle(a=5, b=8) at matrix.c:34:27
+     frame #1: 0x00401220 musl-clang`outer(n=5) at matrix.c:43:12
+     frame #2: 0x00401280 musl-clang`main at matrix.c:51:18
+     frame #3: 0x0040167c musl-clang`libc_start_main_stage2 + 76
+     frame #4: 0x00401618 musl-clang`__libc_start_main + 92
+     frame #5: 0x0040115c musl-clang`_start_c + 84
+     frame #6: 0x00401108 musl-clang`_start + 16
+(lldb) # == print
+(lldb) p a
+(int) 5
+(lldb) p origin
+(point)  (x = 3, y = -4)
+(lldb) # == step
+(lldb) step
+Process N stopped
+* thread #N, stop reason = step in
+       frame #0: 0x0040117c musl-clang`inner(a=5, b=8, c=13) at matrix.c:27:21
+   24  	
+   25  	KEEP int inner(int a, int b, int c)
+   26  	{
+-> 27  	    int sum = a + b * 2 + c * 3;
+    	                    ^
+   28  	
+   29  	    return sum * 2;
+   30  	}
+(lldb) # == finish
+(lldb) finish
+Process N stopped
+* thread #N, stop reason = step out
+Return value: (int) $0 = 120
+
+       frame #0: 0x004011d8 musl-clang`middle(a=5, b=8) at matrix.c:36:14
+   33  	{
+   34  	    int r = inner(a, b, a + b);
+   35  	
+-> 36  	    return r + 1;
+    	             ^
+   37  	}
+   38  	
+   39  	KEEP int outer(int n)
+(lldb) # == x/4i
+(lldb) x/4i $pc
+->  0x4011d8: add    0x1 r0
+    0x4011dc: mov    fp sp
+    0x4011e0: pop    fp
+    0x4011e4: pop    lr
+(lldb) # == end
+(lldb) command source -s 0 'TMP/exit.lldb'
+Executing commands in 'TMP/exit.lldb'.
+(lldb) breakpoint delete -f
+All breakpoints removed. (1 breakpoint)
+(lldb) continue
+Process N resuming
+Process N exited with status = 0 (0x00000000)

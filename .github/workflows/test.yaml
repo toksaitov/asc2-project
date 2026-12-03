@@ -1,0 +1,106 @@
+name: platform
+on: [push, workflow_dispatch]
+
+# A newer push to a branch stops the run of the older one
+concurrency:
+  group: platform-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERILATOR_VERSION: '5.054'
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      # The platform and the chip are two repositories, cloned side by side
+      # as `chip.mk` expects them
+      - name: Checkout the platform
+        uses: actions/checkout@v6
+        with:
+          path: asc2-project
+
+      # The chip as it went to the shuttle, commit 4384875 (asc2-kb/errata.md)
+      - name: Checkout the chip
+        uses: actions/checkout@v6
+        with:
+          repository: toksaitov/ttsky26e-almurut2
+          ref: 43848755c75f1fed277888fd7772afdc19518294
+          path: ttsky26e-almurut2
+
+      - name: Look for Verilator in the cache
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/verilator
+          key: verilator-${{ env.VERILATOR_VERSION }}-ubuntu-24.04
+
+      # The build with debug symbols is a quarter of a gigabyte and is not used
+      - name: Build Verilator
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y help2man autoconf flex bison libfl2 libfl-dev zlib1g-dev
+          git clone -q --depth 1 --branch v$VERILATOR_VERSION https://github.com/verilator/verilator $RUNNER_TEMP/verilator
+          cd $RUNNER_TEMP/verilator
+          autoconf
+          ./configure --prefix=$HOME/verilator
+          make -j`nproc`
+          make install
+          rm $HOME/verilator/bin/verilator_bin_dbg $HOME/verilator/bin/verilator_coverage_bin_dbg
+
+      - name: Keep Verilator in the cache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/verilator
+          key: verilator-${{ env.VERILATOR_VERSION }}-ubuntu-24.04
+
+      - name: Run the development checks
+        run: make -C asc2-project/asc2-tests check VERILATOR=$HOME/verilator/bin/verilator
+
+  # The suite on the chip takes more than an hour on one runner, so five jobs
+  # share it: by the groups of its programs, `GROUPS` of the suite's Makefile,
+  # and the kernel's part also by the targets. Together they run what `make`
+  # runs there. The model of the chip builds in seconds and is not cached.
+  chip:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        part:
+          - GROUPS=asm
+          - GROUPS="long c"
+          - GROUPS=kernel debug
+          - GROUPS=kernel programs
+          - GROUPS=kernel own-time
+    steps:
+      # The platform and the chip are two repositories, cloned side by side
+      # as `chip.mk` expects them
+      - name: Checkout the platform
+        uses: actions/checkout@v6
+        with:
+          path: asc2-project
+
+      # The chip as it went to the shuttle, commit 4384875 (asc2-kb/errata.md)
+      - name: Checkout the chip
+        uses: actions/checkout@v6
+        with:
+          repository: toksaitov/ttsky26e-almurut2
+          ref: 43848755c75f1fed277888fd7772afdc19518294
+          path: ttsky26e-almurut2
+
+      - name: Restore Verilator from the cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/verilator
+          key: verilator-${{ env.VERILATOR_VERSION }}-ubuntu-24.04
+          fail-on-cache-miss: true
+
+      - name: Run a part of the suite on the chip in Verilator
+        run: |
+          $HOME/verilator/bin/verilator --version
+          make -C asc2-project/asc2-tests/chip VERILATOR=$HOME/verilator/bin/verilator ${{ matrix.part }}

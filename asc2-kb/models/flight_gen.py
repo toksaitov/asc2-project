@@ -7,9 +7,9 @@
 import math, os, random
 
 COLS, ROWS = 64, 32
-NEAR = 40          # the side of a square of the land in pixels, one square away from the eye
-STEPS = 16         # a distance is counted in 16ths of a square
-FAR = 8            # rows of the land that are drawn
+NEAR = 40  # the side of a square of the land in pixels, one square away from the eye
+STEPS = 16 # a distance is counted in 16ths of a square
+FAR = 8    # rows of the land that are drawn
 
 def smooth(t): t = max(0.0, min(1.0, t)); return t * t * (3 - 2 * t)
 

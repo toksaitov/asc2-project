@@ -30,7 +30,7 @@
 #define GOAL  2048 /* the sum that the neuron should reach for a press, and -GOAL for a wait */
 #define RATE  8    /* the error is the distance to the goal in parts of 2^RATE */
 
-#define BAR_X 48   /* where the bars of the points start */
+#define BAR_X 48 /* where the bars of the points start */
 #define BAR_W 78
 
 /* The functions of `guess_asm.s` */
@@ -39,7 +39,7 @@ int guess_sum(int start);
 void guess_learn(unsigned int errors);
 void guess_push(int value);
 
-static int bias;             /* a thirteenth weight, for an input that is always INPUT; C keeps it */
+static int bias; /* a thirteenth weight, for an input that is always INPUT; C keeps it */
 static unsigned int rounds;
 static unsigned int chip_points;
 static unsigned int person_points;

@@ -8,7 +8,7 @@
     * solid: the sides that the eye sees, each filled as bright as the light
       falls on it. The program fills a side row by row; five shades are
       made of lit and dark rows. A side is filled a little smaller than it
-      is, so that a dark seam parts it from its neighbours; a side in the
+      is, so that a dark gap parts it from its neighbours; a side in the
       shade gets its edges drawn.
 
     What the chip does for a picture: every point of the model is turned by
@@ -83,10 +83,10 @@ typedef struct model
     int edge_count;
     unsigned int *sides;
     int side_count;
-    int dark_side;        /* a side that is always dark, or -1 */
-    int is_closed;        /* one closed body: no side covers another one that faces the eye */
+    int dark_side; /* a side that is always dark, or -1 */
+    int is_closed; /* one closed body: no side covers another one that faces the eye */
     int motion;
-    int size;             /* how large it is drawn, in 64ths */
+    int size;      /* how large it is drawn, in 64ths */
 } model_t;
 
 /* How a model moves */

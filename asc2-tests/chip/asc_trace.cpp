@@ -10,6 +10,10 @@
     controller, the timer, and the keyboard controller are the ones of the
     chip.
 
+    The RAM is the `RAM_SIZE` of `asc.h`. A build may set another amount and
+    its `PROGRAM_NAME`, as `asc_trace_8m` does: the chip does not know the
+    amount and reads it from `RP_RAM_SIZE_ADDR`.
+
     The emulator has no clock. Its devices move once per instruction: after
     the CPU has done an instruction, or has entered an exception, or has
     waited one turn while halted, the timer steps once, a byte of the
@@ -31,6 +35,14 @@
     arrive at other moments than in the emulator, so the program prints no
     rows, and only the end of the run and the console output can be compared
     with the emulator's.
+
+    With `-S` the pin SAFE_N is low at the reset, and the chip takes the safe
+    start (`asc.h`, "Safe Start"); `asc_reftrace -S` is the emulator's side.
+    Without it the pin is high.
+
+    With `-k` the program makes the debug port show a bit of `ip` that is 1
+    before every instruction, and watches the pin of the port in every
+    clock: from the first clock of a lock on, the pin must be low.
 */
 
 #include <cerrno>
@@ -44,18 +56,21 @@
 
 #include "trace_common.h"
 
+#ifndef PROGRAM_NAME
 #define PROGRAM_NAME "asc_trace"
+#endif
 
 #define DEFAULT_MAX_CLOCKS 4000000000 // clocks after which a run is given up unless the command line says otherwise
-#define RESET_CLOCKS       20    // clocks that the reset lasts; the chip takes a reset of 8 clocks or more
-#define BLIND_CLOCKS       11    // clocks of the reset before the registers of the chip have their values: the pins may show anything until then
-#define SETTLE_CLOCKS      16    // clocks for a level on an input pin to pass the filters of the chip and reach the CPU
-#define LEAVE_CLOCKS       8     // clocks that STOP stays low at most: a CPU that has not moved on by then is not going to
-#define KBD_HALF_CLOCKS    8     // clocks that the clock line of the keyboard stays low, and stays high, for each bit
-#define KBD_FRAME_BITS     11    // a start bit, eight bits of the byte, a parity bit, and a stop bit
+#define RESET_CLOCKS       20         // clocks that the reset lasts; the chip takes a reset of 8 clocks or more
+#define BLIND_CLOCKS       11         // clocks of the reset before the registers of the chip have their values: the pins may show anything until then
+#define SETTLE_CLOCKS      16         // clocks for a level on an input pin to pass the filters of the chip and reach the CPU
+#define IRQ_SETTLE_CLOCKS  5          // clocks for a level on IRQ to pass the synchronizer and the filter of asc_irq_filter
+#define LEAVE_CLOCKS       8          // clocks that STOP stays low at most: a CPU that has not moved on by then is not going to
+#define KBD_HALF_CLOCKS    8          // clocks that the clock line of the keyboard stays low, and stays high, for each bit
+#define KBD_FRAME_BITS     11         // a start bit, eight bits of the byte, a parity bit, and a stop bit
 #define KBD_FRAME_CLOCKS   (KBD_FRAME_BITS * 2 * KBD_HALF_CLOCKS)
-#define HALT_TURN_CLOCKS   512   // with `-t`: clocks of a halted CPU that count as one turn of the emulator
-#define RAND_SEED          1     // seed of the values that the flops of the chip hold before the reset, unless ASC_SEED in the environment gives another
+#define HALT_TURN_CLOCKS   512        // with `-t`: clocks of a halted CPU that count as one turn of the emulator
+#define RAND_SEED          1          // seed of the values that the flops of the chip hold before the reset, unless ASC_SEED in the environment gives another
 
 /* Pins of the Chip */
 
@@ -69,13 +84,15 @@
 #define PIN_STOP     0x80 // `ui_in[7]`: while high, the CPU waits between two instructions
 #define PIN_DBG_CK   0x04 // `ui_in[2]`: the clock of the debug port
 #define PIN_DBG_DI   0x10 // `ui_in[4]`: its data input: high selects bit 0, low the next bit
+#define PIN_SAFE_N   0x08 // `ui_in[3]`: read at the reset: high for the chip as it is, low for the safe start
 #define PIN_DBG_DO   0x02 // `uo_out[1]`: the bit of the debug port that is selected
 
-#define DBG_BITS     640  // bits of the registers that the debug port shows
-#define DBG_LOCKED   640  // the bit after them: the port is locked
-#define DBG_CR0_HIGH 641  // the two bits after that one: the bits C and A of cr0
-#define DBG_ALL_BITS 643
-#define DBG_CLOCKS   4    // clocks that the test holds a level of the port; the chip takes its inputs through two flops
+#define DBG_BITS     640 // bits of the registers that the debug port shows
+#define DBG_LOCKED   640 // the bit after them: the port is locked
+#define DBG_CR0_HIGH 641 // the two bits after that one: the bits C and A of cr0
+#define DBG_SAFE     643 // the bit after them: the chip has taken the safe start
+#define DBG_ALL_BITS 644
+#define DBG_CLOCKS   4   // clocks that the test holds a level of the port; the chip takes its inputs through two flops
 
 /* Words of the Register File (`asc_regs.sv`) */
 
@@ -93,6 +110,18 @@
 #define HDR_FETCH      0x08 // a fetch of an instruction
 #define HDR_KERNEL     0x04 // the CPU is in kernel mode
 #define HDR_RESERVED   0x02 // always zero
+
+/*
+    Behind the FPGA of the Tang Nano 20K (`machine/`), the FPGA marks its own
+    transactions with the reserved bit, which the firmware of v1 does not
+    check, and reads BRIDGE DRIVES, which is high while the RP2040 drives
+    the bytes of the bus.
+*/
+#ifdef RP_BEHIND_FPGA
+#define HDR_CHECKED 0x00
+#else
+#define HDR_CHECKED HDR_RESERVED
+#endif
 #define HDR_SEQ        0x01 // the sequence bit, which the status repeats
 
 #define STAT_SEQ_0 0x40 // the upper bits of a status that answers a header with the sequence bit clear
@@ -104,21 +133,29 @@
 
 typedef struct trace_args
 {
-    size_t max_retired;            // number of retired instructions after which the tool gives up
-    size_t max_clocks;             // number of clocks after which the tool gives up
-    bool is_quiet;                 // print no trace rows
-    bool is_ram_dirty;             // fill the RAM that the image does not set with `TRACE_DIRTY_RAM_BYTE`
-    bool has_own_time;             // the chip runs without STOP, and its timer steps once in 256 clocks
-    size_t answer_delay;           // number of clocks that the RP2040 lets pass before it answers a change of REQ
-    size_t fault_period;           // every transaction with this number gets no answer at the first attempt (0 for none)
-    size_t debug_period;           // after every instruction with this number the debug port is read and compared (0 for never)
-    const char *event_file_path;   // scancodes for the keyboard by retirement order
-    const char *con_in_file_path;  // bytes that the console receives
-    const char *con_out_file_path; // file for the bytes that the program prints on the console
-    const char *disk_file_path;    // contents of the disk
+    size_t max_retired;             // number of retired instructions after which the tool gives up
+    size_t max_clocks;              // number of clocks after which the tool gives up
+    bool is_quiet;                  // print no trace rows
+    bool is_ram_dirty;              // fill the RAM that the image does not set with `TRACE_DIRTY_RAM_BYTE`
+    bool has_own_time;              // the chip runs without STOP, and its timer steps once in 256 clocks
+    bool is_safe;                   // SAFE_N is low at the reset: the chip takes the safe start
+    bool is_lock_watched;           // the pin of the debug port is watched in every clock for a bit that it shows after the lock
+    size_t irq_from;                // the clock from which the interrupt line of the RP2040 is held high (0 for never)
+    size_t answer_delay;            // number of clocks that the RP2040 lets pass before it answers a change of REQ
+    size_t fault_period;            // every transaction with this number gets no answer at the first attempt (0 for none)
+    size_t debug_period;            // after every instruction with this number the debug port is read and compared (0 for never)
+    bool has_window;                // count the instructions and clocks of a call, see `-j`
+    uint32_t window_start;          // address of the first instruction of the call
+    uint32_t window_return;         // address that the call returns to
+    const char *event_file_path;    // scancodes for the keyboard by retirement order
+    const char *con_in_file_path;   // bytes that the console receives
+    const char *con_out_file_path;  // file for the bytes that the program prints on the console
+    const char *disk_file_path;     // contents of the disk
     const char *disk_out_file_path; // file for the contents of the disk at the end
-    const char *bus_file_path;     // file for the requests that the chip sends on the bus
-    const char *in_file_path;      // firmware image to run
+    const char *bus_file_path;      // file for the requests that the chip sends on the bus
+    const char *until_text;         // text on the console that ends the run with a pass, or NULL
+    const char *prompt_text;        // text on the console after which the next line of the input goes in, or NULL
+    const char *in_file_path;       // firmware image to run
 } trace_args_t;
 
 /*
@@ -191,15 +228,23 @@ static int parse_args(int argc, char *argv[], trace_args_t *args)
     args->is_quiet = false;
     args->is_ram_dirty = false;
     args->has_own_time = false;
+    args->is_safe = false;
+    args->is_lock_watched = false;
+    args->irq_from = 0;
     args->answer_delay = 0;
     args->fault_period = 0;
     args->debug_period = 0;
+    args->has_window = false;
+    args->window_start = 0;
+    args->window_return = 0;
     args->event_file_path = NULL;
     args->con_in_file_path = NULL;
     args->con_out_file_path = NULL;
     args->disk_file_path = NULL;
     args->disk_out_file_path = NULL;
     args->bus_file_path = NULL;
+    args->until_text = NULL;
+    args->prompt_text = NULL;
     args->in_file_path = NULL;
 
     for (int i = 1; i < argc; ++i) {
@@ -209,7 +254,36 @@ static int parse_args(int argc, char *argv[], trace_args_t *args)
             args->is_ram_dirty = true;
         } else if (strcmp(argv[i], "-t") == 0) {
             args->has_own_time = true;
-        } else if (strlen(argv[i]) == 2 && argv[i][0] == '-' && strchr("ncwfgeiodsb", argv[i][1]) != NULL) {
+        } else if (strcmp(argv[i], "-S") == 0) {
+            args->is_safe = true;
+        } else if (strcmp(argv[i], "-k") == 0) {
+            args->is_lock_watched = true;
+        } else if (strcmp(argv[i], "-j") == 0) {
+            char *endptr = NULL;
+            unsigned long start = 0;
+            unsigned long ret = 0;
+
+            if (++i >= argc) {
+                return -1;
+            }
+
+            // START,RETURN in C's notation, such as 0x1f4,0x2a0
+            errno = 0;
+            start = strtoul(argv[i], &endptr, 0);
+            if (errno != 0 || endptr == argv[i] || *endptr != ',' || start > UINT32_MAX) {
+                return -1;
+            }
+
+            const char *ret_text = endptr + 1;
+            ret = strtoul(ret_text, &endptr, 0);
+            if (errno != 0 || endptr == ret_text || *endptr != '\0' || ret > UINT32_MAX) {
+                return -1;
+            }
+
+            args->has_window = true;
+            args->window_start = (uint32_t) start;
+            args->window_return = (uint32_t) ret;
+        } else if (strlen(argv[i]) == 2 && argv[i][0] == '-' && strchr("ncIwfgeiodsbup", argv[i][1]) != NULL) {
             char option = argv[i][1];
 
             if (++i >= argc) {
@@ -222,6 +296,10 @@ static int parse_args(int argc, char *argv[], trace_args_t *args)
                 }
             } else if (option == 'c') {
                 if (parse_count(argv[i], &args->max_clocks) != 0 || args->max_clocks == 0) {
+                    return -1;
+                }
+            } else if (option == 'I') {
+                if (parse_count(argv[i], &args->irq_from) != 0 || args->irq_from == 0) {
                     return -1;
                 }
             } else if (option == 'w') {
@@ -246,6 +324,15 @@ static int parse_args(int argc, char *argv[], trace_args_t *args)
                 args->disk_file_path = argv[i];
             } else if (option == 's') {
                 args->disk_out_file_path = argv[i];
+            } else if (option == 'u' || option == 'p') {
+                if (argv[i][0] == '\0') {
+                    return -1;
+                }
+                if (option == 'u') {
+                    args->until_text = argv[i];
+                } else {
+                    args->prompt_text = argv[i];
+                }
             } else {
                 args->bus_file_path = argv[i];
             }
@@ -292,7 +379,7 @@ static bool rp_bus_take_header(rp_bus_t *bus)
     uint8_t hdr = bus->req[0];
     uint8_t size_code = (hdr >> HDR_SIZE_SHIFT) & HDR_SIZE_MASK;
 
-    bool is_valid = size_code != HDR_SIZE_MASK && !(hdr & HDR_RESERVED);
+    bool is_valid = size_code != HDR_SIZE_MASK && !(hdr & HDR_CHECKED);
     if ((hdr & HDR_WRITE) && (hdr & HDR_FETCH)) {
         is_valid = false;
     }
@@ -513,25 +600,38 @@ typedef struct chip_run
 
     /* Pins that the program drives besides the bus */
 
-    bool stop;     // STOP
-    bool irq;      // the interrupt line of the RP2040
+    bool stop;           // STOP
+    bool irq;            // the interrupt line of the RP2040
     bool is_bus_watched; // the RP2040 looks at the bus: not in the first clocks of the reset
-    bool kbd_clk;  // the two lines of the keyboard
+    bool kbd_clk;        // the two lines of the keyboard
     bool kbd_data;
-    bool tick;     // one step of the timer
-    bool dbg_ck;   // the two inputs of the debug port
+    bool tick;           // one step of the timer
+    bool dbg_ck;         // the two inputs of the debug port
     bool dbg_di;
 
     uint16_t kbd_frame; // the bits of the frame that the keyboard sends, the first one in bit 0
     size_t kbd_left;    // clocks left of the frame, or 0 if the keyboard sends nothing
 
-    size_t clocks;     // clocks so far
-    int status;        // exit status if the run cannot go on
-    bool has_left;     // the CPU has started something since the flag was cleared
-    bool has_retired;  // an instruction has retired since the flag was cleared
-    uint32_t fetch_ip; // address of the last instruction that the CPU has started to fetch
-    size_t debug_reads; // times that the debug port was read and compared
+    size_t clocks;             // clocks so far
+    size_t retired;            // instructions retired so far
+    bool shows_clocks;         // ASC_CLOCKS is set: the clocks are printed for measurements
+    int status;                // exit status if the run cannot go on
+    bool has_left;             // the CPU has started something since the flag was cleared
+    bool has_retired;          // an instruction has retired since the flag was cleared
+    uint32_t fetch_ip;         // address of the last instruction that the CPU has started to fetch
+    size_t debug_reads;        // times that the debug port was read and compared
     size_t debug_locked_reads; // of them, times that the port was locked
+    bool is_lock_armed;        // the debug port shows a bit that is 1, and a lock must make its pin low at once
+    bool was_locked;           // the port was locked in the clock before
+    size_t lock_watches;       // times that the port was locked while its pin was watched
+
+    /* The call of `-j` */
+
+    bool window_open;          // the call has begun and not yet returned
+    bool window_closed;        // the call has returned
+    size_t window_retired;     // instructions that have retired in the call
+    size_t window_first_clock; // clock of the first fetch of the call's first instruction
+    size_t window_last_clock;  // clock of the last retirement in the call
 } chip_run_t;
 
 static void chip_set_inputs(chip_run_t *run)
@@ -542,7 +642,7 @@ static void chip_set_inputs(chip_run_t *run)
     if (run->bus.ack) {
         ui_in |= PIN_ACK;
     }
-    if (run->irq) {
+    if (run->irq || (run->args->irq_from != 0 && run->clocks >= run->args->irq_from)) {
         ui_in |= PIN_IRQ;
     }
     if (run->kbd_clk) {
@@ -560,6 +660,9 @@ static void chip_set_inputs(chip_run_t *run)
     if (run->dbg_di) {
         ui_in |= PIN_DBG_DI;
     }
+    if (!run->args->is_safe) {
+        ui_in |= PIN_SAFE_N;
+    }
     chip->ui_in = ui_in;
     chip->test_tick_on = !run->args->has_own_time;
     chip->test_tick = run->tick;
@@ -570,6 +673,9 @@ static void chip_set_inputs(chip_run_t *run)
     } else {
         chip->uio_in = (uint8_t) ((chip->uio_out & chip->uio_oe) | ~chip->uio_oe);
     }
+#ifdef RP_BEHIND_FPGA
+    chip->rp_drives = run->bus.is_driving;
+#endif
 }
 
 /*
@@ -599,6 +705,21 @@ static bool chip_clock(chip_run_t *run)
         return false;
     }
 
+    // A locked port shows nothing of the registers, from the first clock
+    // of the lock on. The pin showed a 1 of `ip` before (`chip_arm_lock_watch`).
+    if (run->is_lock_armed && chip->cpu_dbg_locked) {
+        if (chip->uo_out & PIN_DBG_DO) {
+            fprintf(stderr, "The debug port still shows a bit of ip after the lock (clock %zu)\n", run->clocks);
+            run->status = EXIT_FAILURE;
+            return false;
+        }
+        if (!run->was_locked) {
+            ++run->lock_watches;
+            fprintf(stderr, "The debug port was locked in clock %zu\n", run->clocks);
+        }
+    }
+    run->was_locked = chip->cpu_dbg_locked;
+
     if (!chip->cpu_boundary) {
         run->has_left = true;
     }
@@ -607,6 +728,27 @@ static bool chip_clock(chip_run_t *run)
     }
     if (chip->cpu_retired) {
         run->has_retired = true;
+    }
+
+    /*
+        The call of `-j` runs from the first clock of the fetch of its first
+        instruction to the clock in which its `ret` retires, the last
+        instruction to retire before the CPU fetches the return address. A
+        retirement counts before the fetch of this clock opens or closes the
+        call: the one in the clock of the first fetch is the caller's, and
+        the one in the clock of the fetch of the return address is the ret.
+    */
+    if (run->window_open && chip->cpu_retired) {
+        ++run->window_retired;
+        run->window_last_clock = run->clocks;
+    }
+    if (run->args->has_window && !run->window_open && !run->window_closed &&
+        chip->cpu_fetch && chip->cpu_ip == run->args->window_start) {
+        run->window_open = true;
+        run->window_first_clock = run->clocks;
+    } else if (run->window_open && chip->cpu_fetch && chip->cpu_ip == run->args->window_return) {
+        run->window_open = false;
+        run->window_closed = true;
     }
 
     return true;
@@ -777,7 +919,7 @@ static void chip_read_cpu(chip_run_t *run, cpu_t *cpu)
     Reads the debug port at its three pins, as the RP2040 does, while STOP
     holds the CPU, and compares what it shows with the registers that the
     test sees inside the chip: `ip`, the twelve words of the register file,
-    `cr1` to `cr4`, and the bits A and C of `cr0`. A port that the kernel
+    `cr1` to `cr4`, the bits A and C of `cr0`, and the bit of the safe start. A port that the kernel
     has locked (`cr8`) must show zeros in their place and a 1 in the bit
     that tells of the lock, and an open port a 0 there. Returns false, with the exit status set, if a bit differs or
     the run cannot go on.
@@ -824,6 +966,11 @@ static bool chip_check_debug(chip_run_t *run, const cpu_t *cpu, size_t order)
                 is_locked ? "open" : "locked", is_locked ? "locked" : "not locked", order);
         is_equal = false;
     }
+    // A locked port shows a 0 in the bit of the safe start, as in every bit but the one of the lock
+    if (((last >> (DBG_SAFE % 32)) & 0x1) != (!is_locked && run->args->is_safe)) {
+        fprintf(stderr, "The debug port shows a wrong bit of the safe start (instruction %zu)\n", order);
+        is_equal = false;
+    }
     if (is_locked) {
         for (size_t i = 0; i < DBG_BITS / 32; ++i) {
             if (words[i] != 0) {
@@ -862,15 +1009,139 @@ static bool chip_check_debug(chip_run_t *run, const cpu_t *cpu, size_t order)
     return is_equal;
 }
 
+/*
+    Makes the open debug port show the highest bit of `ip` that is 1, while
+    STOP holds the CPU. That bit stays 1 over the next instruction, so that a
+    port that is locked by it must take its pin from 1 to 0 at once
+    (`chip_clock` watches). Returns false, with the exit status set, if the
+    pin does not show the bit or the run cannot go on.
+*/
+static bool chip_arm_lock_watch(chip_run_t *run)
+{
+    uint32_t ip = run->chip->cpu_ip;
+
+    run->is_lock_armed = false;
+    if (run->chip->cpu_dbg_locked || ip == 0) {
+        return true;
+    }
+
+    size_t bit = 31;
+    while (!(ip & ((uint32_t) 1 << bit))) {
+        --bit;
+    }
+
+    for (size_t i = 0; i <= bit; ++i) {
+        run->dbg_di = i == 0;
+        if (!chip_clocks(run, DBG_CLOCKS)) {
+            return false;
+        }
+        run->dbg_ck = true;
+        if (!chip_clocks(run, DBG_CLOCKS)) {
+            return false;
+        }
+        run->dbg_ck = false;
+        if (!chip_clocks(run, DBG_CLOCKS)) {
+            return false;
+        }
+    }
+    run->dbg_di = false;
+
+    if (!(run->chip->uo_out & PIN_DBG_DO)) {
+        fprintf(stderr, "The debug port does not show bit %zu of ip 0x%08x\n", bit, ip);
+        run->status = EXIT_FAILURE;
+        return false;
+    }
+    run->is_lock_armed = true;
+
+    return true;
+}
+
 /* What a program meets besides memory */
 typedef struct trace_world
 {
-    trace_event_t *events; // bytes of the keyboard by retirement order
+    trace_event_t *events;   // bytes of the keyboard by retirement order
     size_t events_count;
-    uint8_t *con_in;       // bytes that the console receives
+    uint8_t *con_in;         // bytes that the console receives
     size_t con_in_size;
-    FILE *con_out_file;    // file for the bytes that the program prints, or NULL
+    size_t con_in_pos;       // bytes of the input that the console has received
+    size_t con_in_end;       // bytes of the input that the console may receive so far
+    FILE *con_out_file;      // file for the bytes that the program prints, or NULL
+    size_t con_out_count;    // bytes that the program has printed
+    const char *until_text;  // the text of `-u`, or NULL
+    uint8_t *until_tail;     // the last bytes printed, as many as the text has
+    size_t until_len;
+    const char *prompt_text; // the same for the text of `-p`
+    uint8_t *prompt_tail;
+    size_t prompt_len;
 } trace_world_t;
+
+/*
+    Tells whether the console, having printed `byte` after the bytes in
+    `tail`, has just completed `text`, and moves `byte` into `tail`. `tail`
+    has `len` bytes, the length of `text`. `count` is the number of bytes that
+    the console has printed, this one among them.
+*/
+static bool tail_ends_text(uint8_t *tail, const char *text, size_t len, size_t count, uint8_t byte)
+{
+    memmove(tail, tail + 1, len - 1);
+    tail[len - 1] = byte;
+
+    return count >= len && memcmp(tail, text, len) == 0;
+}
+
+// The console gets its input as fast as the program takes it
+static void world_give_con_input(trace_world_t *world, device_t *dev)
+{
+    while (world->con_in_pos < world->con_in_end && rp_put_con_input(dev, world->con_in[world->con_in_pos])) {
+        ++world->con_in_pos;
+    }
+}
+
+/*
+    Takes the byte that the program has printed, if there is one, and tells
+    whether it completes the text of `-u`. The byte that completes the text
+    of `-p` lets the next line of the input through, with its new line.
+*/
+static bool world_take_con_output(trace_world_t *world, device_t *dev, const chip_run_t *run)
+{
+    uint8_t byte;
+    if (!rp_take_con_output(dev, &byte)) {
+        return false;
+    }
+
+    if (world->con_out_file != NULL) {
+        fputc(byte, world->con_out_file);
+    }
+    // For measurements: the clock of the turn at which the RP2040 took the byte
+    if (run->shows_clocks) {
+        fprintf(stderr, "The console took 0x%02x at clock %zu\n", byte, run->clocks);
+    }
+    ++world->con_out_count;
+
+    if (world->prompt_text != NULL &&
+        tail_ends_text(world->prompt_tail, world->prompt_text, world->prompt_len, world->con_out_count, byte)) {
+        while (world->con_in_end < world->con_in_size && world->con_in[world->con_in_end++] != '\n') {
+        }
+    }
+
+    return world->until_text != NULL &&
+           tail_ends_text(world->until_tail, world->until_text, world->until_len, world->con_out_count, byte);
+}
+
+/*
+    The end of a run at a parked CPU. The text of `-u` must come before a
+    park with the pass code.
+*/
+static int world_report_parked(const trace_world_t *world, cpu_t *cpu)
+{
+    int status = trace_report_parked(cpu);
+    if (status == TRACE_EXIT_PASSED && world->until_text != NULL) {
+        fputs("The program parked the CPU before the console printed the text of -u\n", stderr);
+        status = TRACE_EXIT_NO_END;
+    }
+
+    return status;
+}
 
 /*
     The loop of `asc_reftrace`, with the chip in the place of the CPU, the
@@ -885,7 +1156,6 @@ static int chip_trace(chip_run_t *run, trace_world_t *world)
     size_t order = 0;
     size_t wait_steps = 0;
     size_t events_pos = 0;
-    size_t con_in_pos = 0;
 
     if (!chip_reset(run)) {
         return run->status;
@@ -896,11 +1166,11 @@ static int chip_trace(chip_run_t *run, trace_world_t *world)
         uint8_t scancode = 0x00;
         cpu_t cpu;
 
-        // The console gets its input as fast as the program takes it
-        while (con_in_pos < world->con_in_size && rp_put_con_input(dev, world->con_in[con_in_pos])) {
-            ++con_in_pos;
-        }
+        world_give_con_input(world, dev);
 
+        if (args->is_lock_watched && !chip_arm_lock_watch(run)) {
+            return run->status;
+        }
         if (!chip_step(run)) {
             return run->status;
         }
@@ -925,24 +1195,22 @@ static int chip_trace(chip_run_t *run, trace_world_t *world)
                 ++events_pos;
             }
 
-            ++order;
+            run->retired = ++order;
         } else if (cpu.halted && ++wait_steps > TRACE_MAX_WAIT_STEPS) {
             fputs("The CPU is halted and no interrupt wakes it\n", stderr);
             return TRACE_EXIT_NO_END;
         }
 
-        uint8_t con_out_byte;
-        if (rp_take_con_output(dev, &con_out_byte) && world->con_out_file != NULL) {
-            fputc(con_out_byte, world->con_out_file);
-        }
+        // The byte that completes the text of `-u` ends the run after this step
+        bool is_until_seen = world_take_con_output(world, dev, run);
 
-        if (cpu.double_fault) {
+        if (!is_until_seen && cpu.double_fault) {
             trace_report_double_fault(&cpu);
             return TRACE_EXIT_DOUBLE_FAULT;
         }
 
-        if (cpu_is_parked(&cpu)) {
-            return trace_report_parked(&cpu);
+        if (!is_until_seen && cpu_is_parked(&cpu)) {
+            return world_report_parked(world, &cpu);
         }
 
         /*
@@ -959,8 +1227,12 @@ static int chip_trace(chip_run_t *run, trace_world_t *world)
         }
         rp_step(dev);
         run->irq = rp_get_irq_line(&dev->rp);
-        if (!chip_clocks(run, SETTLE_CLOCKS)) {
+        if (!chip_clocks(run, IRQ_SETTLE_CLOCKS)) {
             return run->status;
+        }
+
+        if (is_until_seen) {
+            return TRACE_EXIT_PASSED;
         }
     }
 
@@ -986,7 +1258,6 @@ static int chip_run_free(chip_run_t *run, trace_world_t *world)
     size_t halted_clocks = 0;
     size_t wait_turns = 0;
     size_t events_pos = 0;
-    size_t con_in_pos = 0;
 
     if (!chip_reset(run)) {
         return run->status;
@@ -1006,7 +1277,7 @@ static int chip_run_free(chip_run_t *run, trace_world_t *world)
             is_turn = true;
             halted_clocks = 0;
             wait_turns = 0;
-            ++order;
+            run->retired = ++order;
         } else if (chip->cpu_boundary && chip->cpu_halted && ++halted_clocks == HALT_TURN_CLOCKS) {
             is_turn = true;
             halted_clocks = 0;
@@ -1027,17 +1298,15 @@ static int chip_run_free(chip_run_t *run, trace_world_t *world)
         }
 
         if (is_turn) {
-            while (con_in_pos < world->con_in_size && rp_put_con_input(dev, world->con_in[con_in_pos])) {
-                ++con_in_pos;
-            }
-
-            uint8_t con_out_byte;
-            if (rp_take_con_output(dev, &con_out_byte) && world->con_out_file != NULL) {
-                fputc(con_out_byte, world->con_out_file);
-            }
+            world_give_con_input(world, dev);
+            bool is_until_seen = world_take_con_output(world, dev, run);
 
             rp_step(dev);
             run->irq = rp_get_irq_line(&dev->rp);
+
+            if (is_until_seen) {
+                return TRACE_EXIT_PASSED;
+            }
         }
 
         if (chip->cpu_boundary && (chip->cpu_double_fault || chip->cpu_halted)) {
@@ -1050,7 +1319,7 @@ static int chip_run_free(chip_run_t *run, trace_world_t *world)
             }
 
             if (cpu_is_parked(&cpu)) {
-                return trace_report_parked(&cpu);
+                return world_report_parked(world, &cpu);
             }
         }
     }
@@ -1084,6 +1353,8 @@ static int chip_run(device_t *dev, FILE *bus_file, const trace_args_t *args, tra
     run.kbd_frame = 0;
     run.kbd_left = 0;
     run.clocks = 0;
+    run.retired = 0;
+    run.shows_clocks = getenv("ASC_CLOCKS") != NULL;
     run.status = TRACE_EXIT_ERROR;
     run.has_left = false;
     run.has_retired = false;
@@ -1092,14 +1363,28 @@ static int chip_run(device_t *dev, FILE *bus_file, const trace_args_t *args, tra
     run.dbg_di = false;
     run.debug_reads = 0;
     run.debug_locked_reads = 0;
+    run.is_lock_armed = false;
+    run.was_locked = false;
+    run.lock_watches = 0;
+    run.window_open = false;
+    run.window_closed = false;
+    run.window_retired = 0;
+    run.window_first_clock = 0;
+    run.window_last_clock = 0;
 
     int status = args->has_own_time ? chip_run_free(&run, world) : chip_trace(&run, world);
 
     chip.final();
 
     // For measurements: the clocks that the run took
-    if (getenv("ASC_CLOCKS") != NULL) {
+    if (run.shows_clocks) {
         fprintf(stderr, "The run took %zu clocks\n", run.clocks);
+    }
+
+    // A call that has not returned has no count
+    if (run.window_closed && status != TRACE_EXIT_ERROR) {
+        fprintf(stderr, "window %zu %zu\n", run.window_retired,
+            run.window_last_clock - run.window_first_clock + 1);
     }
 
     if (args->debug_period != 0) {
@@ -1107,6 +1392,10 @@ static int chip_run(device_t *dev, FILE *bus_file, const trace_args_t *args, tra
         if (run.debug_locked_reads != 0) {
             fprintf(stderr, "The debug port was locked at %zu of them\n", run.debug_locked_reads);
         }
+    }
+
+    if (args->is_lock_watched) {
+        fprintf(stderr, "The debug port was watched over %zu locks\n", run.lock_watches);
     }
 
     // The chip repeats a transaction once for each answer that was held back, and never else
@@ -1120,6 +1409,11 @@ static int chip_run(device_t *dev, FILE *bus_file, const trace_args_t *args, tra
             run.bus.fault_cnt, run.bus.repeat_cnt
         );
         return TRACE_EXIT_ERROR;
+    }
+
+    // The count tells how far the text of `-u` was; every status but the error is the end of a run
+    if (args->until_text != NULL && status != TRACE_EXIT_ERROR) {
+        printf("retired %zu\n", run.retired);
     }
 
     return status;
@@ -1140,7 +1434,16 @@ int main(int argc, char *argv[])
     world.events_count = 0;
     world.con_in = NULL;
     world.con_in_size = 0;
+    world.con_in_pos = 0;
+    world.con_in_end = 0;
     world.con_out_file = NULL;
+    world.con_out_count = 0;
+    world.until_text = NULL;
+    world.until_tail = NULL;
+    world.until_len = 0;
+    world.prompt_text = NULL;
+    world.prompt_tail = NULL;
+    world.prompt_len = 0;
 
     frm.image = NULL;
     frm.data_sec = NULL;
@@ -1150,7 +1453,7 @@ int main(int argc, char *argv[])
         fprintf(
             stderr,
             "Usage:\n"
-                "\t%s [-n max_retired] [-c max_clocks] [-q] [-r] [-t] [-w answer_delay] [-f fault_period] [-g debug_period] [-e event_file] [-i console_input_file] [-o console_output_file] [-d disk_file] [-s disk_output_file] [-b bus_log_file] <path to the compiled binary>\n",
+                "\t%s [-n max_retired] [-c max_clocks] [-I irq_from] [-q] [-r] [-t] [-S] [-k] [-j start,return] [-w answer_delay] [-f fault_period] [-g debug_period] [-e event_file] [-i console_input_file] [-o console_output_file] [-d disk_file] [-s disk_output_file] [-b bus_log_file] [-u until_text] [-p prompt_text] <path to the compiled binary>\n",
             PROGRAM_NAME
         );
         goto end;
@@ -1177,6 +1480,27 @@ int main(int argc, char *argv[])
     if (args.disk_file_path != NULL && (disk = trace_read_file(args.disk_file_path, &disk_size)) == NULL) {
         goto end;
     }
+
+    if (args.until_text != NULL) {
+        world.until_text = args.until_text;
+        world.until_len = strlen(args.until_text);
+        if ((world.until_tail = (uint8_t *) calloc(world.until_len, 1)) == NULL) {
+            perror("Not enough memory to watch the console");
+            goto end;
+        }
+    }
+
+    if (args.prompt_text != NULL) {
+        world.prompt_text = args.prompt_text;
+        world.prompt_len = strlen(args.prompt_text);
+        if ((world.prompt_tail = (uint8_t *) calloc(world.prompt_len, 1)) == NULL) {
+            perror("Not enough memory to watch the console");
+            goto end;
+        }
+    }
+
+    // Without `-p` the whole input is there from the start; with it, a line at each prompt
+    world.con_in_end = args.prompt_text != NULL ? 0 : world.con_in_size;
 
     if (args.bus_file_path != NULL) {
         if ((bus_file = fopen(args.bus_file_path, "w")) == NULL) {
@@ -1217,6 +1541,14 @@ end:
 
     if (world.con_out_file != NULL) {
         fclose(world.con_out_file);
+    }
+
+    if (world.until_tail != NULL) {
+        free(world.until_tail);
+    }
+
+    if (world.prompt_tail != NULL) {
+        free(world.prompt_tail);
     }
 
     if (bus_file != NULL) {

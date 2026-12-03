@@ -4,12 +4,12 @@
 # The console is a device of the RP2040. Its registers are in memory, at the
 # addresses from 0x80ff0000:
 #
-#     0x80ff0010  console status: 0x1 = an input byte is waiting,
-#                                 0x2 = the console can take an output byte
-#     0x80ff0014  console data: a read takes the next input byte, a write
-#                 prints a byte
-#     0x80ff001c  interrupt enable: 0x1 = request an interrupt while an input
-#                 byte is waiting
+#     0x80ff0010 console status: 0x1 = an input byte is waiting,
+#                                0x2 = the console can take an output byte
+#     0x80ff0014 console data: a read takes the next input byte, a write
+#                prints a byte
+#     0x80ff001c interrupt enable: 0x1 = request an interrupt while an input
+#                byte is waiting
 #
 # The program does not ask the console for input again and again. It sleeps
 # in `hlt`, and the RP2040 wakes it with an interrupt on line 2 of the

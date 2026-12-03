@@ -9,15 +9,15 @@ module key_toggle #(
     parameter logic START = 1'b0
 ) (
     input  logic clk,
-    input  logic key,     // high while the key is down
+    input  logic key, // high while the key is down
     input  logic enable,
     output logic q
 );
     // The registers start at zero when the FPGA has taken its design
     /* verilator lint_off PROCASSINIT */
     logic [1:0]      sync_q  = 2'b00;
-    logic            down_q  = 1'b0;   // the key, without its bounces
-    logic [BITS-1:0] count_q = '0;     // clocks for which the key has differed from down_q
+    logic            down_q  = 1'b0; // the key, without its bounces
+    logic [BITS-1:0] count_q = '0;   // clocks for which the key has differed from down_q
     logic            flip_q  = 1'b0;
     /* verilator lint_on PROCASSINIT */
 

@@ -1,0 +1,7 @@
+# The files of the initramfs of the test of the drivers, for the kernel's
+# gen_init_cpio: the program, the console that the kernel opens for it, and
+# the directory where the program mounts the files of the devices. The build
+# puts the path of the program in place of @INIT@.
+dir /dev 0755 0 0
+nod /dev/console 0600 0 0 c 5 1
+file /init @INIT@ 0755 0 0

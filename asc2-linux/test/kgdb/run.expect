@@ -1,0 +1,34 @@
+= wait 4
+= sysrq 4
+= text 6c87c464
+= cmp +4 z 1
+= jne untaken +8
+= je taken +16
+= jmp r1 +32 r1 +32
+= call +72 lr +36
+= ret +36
+= pop ip +56 sp 0
+= call self +56 lr +60
+= hit breakpoint +60
+= over breakpoint +64
+= text 6c87c464
+= save flags +4 i 1 of 1
+= cli +8 i 0
+= irq after sti 1
+= wait end +36
+warning: Remote failure reply: E22
+= iret +68
+Cannot insert breakpoint 5.
+Cannot insert breakpoint 6.
+= openat 0
+= bt __se_sys_openat
+= bt do_syscall
+= bt do_int
+= bt trap frame
+= in handle_int
+= load 0 cr2 0
+= loaded 0 r3 6374652f cr2 1
+= P sp 1 ksp 1
+= G sp 1 ksp 1 r4 00001234
+int3: 133
+invalid: 132

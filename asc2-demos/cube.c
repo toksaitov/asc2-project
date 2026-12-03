@@ -28,7 +28,7 @@
 #define DISTANCE  64 /* from the eye to the middle of the cube; a point at the depth z looks DISTANCE / (DISTANCE - z) times as large */
 #define DEPTHS    64
 
-#define WAYS      4  /* bit 0: the program draws the pixels; bit 1: plain C turns the corners */
+#define WAYS      4 /* bit 0: the program draws the pixels; bit 1: plain C turns the corners */
 
 /* The functions of `lib/array.s` and `cube_asm.s` */
 
@@ -56,16 +56,16 @@ static const unsigned char walk[] = { 8 + 0, 1, 2, 3, 0, 4, 5, 6, 7, 4, 8 + 1, 5
 
 #define WALK_STEPS ((int) sizeof(walk))
 
-static int zoom[DEPTHS];            /* what a size at a depth is multiplied by, in 64ths */
+static int zoom[DEPTHS];      /* what a size at a depth is multiplied by, in 64ths */
 static signed char matrix[3][4];
-static int sums[3 * CORNERS];       /* the corners that have turned, in 64ths */
+static int sums[3 * CORNERS]; /* the corners that have turned, in 64ths */
 static int other_sums[3 * CORNERS];
 static int corner_x[CORNERS];
 static int corner_y[CORNERS];
 
 static int way;
-static unsigned int compared;       /* numbers that both ways have computed */
-static unsigned int differ;         /* numbers that were not the same */
+static unsigned int compared; /* numbers that both ways have computed */
+static unsigned int differ;   /* numbers that were not the same */
 
 /* What a way has shown while the program ran */
 static unsigned int total_pictures[WAYS];

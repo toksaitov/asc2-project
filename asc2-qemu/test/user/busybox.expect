@@ -1,0 +1,81 @@
+= cmp: the copy is the same
+empty
+link
+sub
+words
+moved
+       28 words
+        0 empty
+       28 total
+= link: a link to a file
+= empty: writable, not executable
+./empty
+./sub/moved
+./words
+28 ./words
+one
+two
+
+sub
+empty
+link
+part
+words
+one
+two
+five
+six
+FIVE
+FOUR
+ONE
+SIX
+THREE
+TWO
+two
+three
+six
+3
+2:two
+4:four
+6:six
+Two
+Three
+= chars 22
+      1 fi
+      1 fo
+      1 on
+      1 si
+      1 th
+      1 tw
+0000000   o   n   e  \n   t   w   o  \n   t   h   r   e   e  \n   f   o
+0000020   u   r  \n   f   i   v   e  \n   s   i   x  \n
+00000000  6f 6e 65 0a 74 77 6f 0a  74 68 72 65 65 0a 66 6f  |one.two.three.fo|
+00000010  75 72 0a 66 69 76 65 0a  73 69 78 0a              |ur.five.six.|
+42
+c
+/a/b
+ab
+ab
+ab
+6
+= tee: the copy is the same
+19
+3 6 9 12 15 18
+4
+= read 4
+= read 5
+= f: 3 arguments: a b c
+= f returned 3
+= case: one ends with e
+= case: two begins with t
+= case: three begins with t
+= case: five ends with e
+= math: 1026
+= started env true 20 times
+= sh -c: zero one two
+= sh -c returned 5
+/
+= false failed
+= here: document of 6 lines
+alm
+= done

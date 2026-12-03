@@ -1,0 +1,9 @@
+; Options of the Alm port.
+; Under the GNU General Public License v3 or later, as GCC is; see
+; COPYING3.  SPDX-License-Identifier: GPL-3.0-or-later
+
+; A call by name reaches 128 KB to either side; a long call loads the
+; address into a register first, as -mlong-calls of clang does.
+mlong-calls
+Target Mask(LONG_CALLS)
+Call a function through a register, so that it may lie anywhere in memory.

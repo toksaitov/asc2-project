@@ -1,0 +1,66 @@
+# The session of session.sh. Its command line has created the target,
+# connected to asc_gdb, which waits at the reset, and let the session go on
+# after a command that fails and prints its error.
+register read --all
+# The roles of the registers: no register holds an argument.
+register read pc ra fp sp flags
+register read arg1
+breakpoint set -f frames.c -l 81
+breakpoint set -n scale
+continue
+step
+next
+continue
+bt
+frame variable p values
+up
+frame variable p values k
+expression p.y
+expression values[2] * k + 1
+down
+finish
+disassemble -f
+breakpoint set -n mirror
+continue
+finish
+# relay has no call frame information; LLDB unwinds it by the plan that it
+# makes from relay's code, here through the prologue.
+breakpoint set -n relay
+continue
+bt
+thread step-inst
+bt
+thread step-inst
+bt
+thread step-inst
+bt
+breakpoint set -n twice
+continue
+bt
+# LLDB calls no function of the program.
+expression twice(3)
+# Back in relay after its call, then through its epilogue to the `ret`.
+finish
+thread step-inst
+bt
+thread step-inst
+bt
+thread step-inst
+bt
+thread step-inst
+bt
+# leaf keeps no frame: its return address stays in lr throughout.
+breakpoint set -n leaf
+continue
+bt
+thread step-inst
+bt
+thread step-inst
+bt
+# A 64-bit result, in r0 and r1.
+breakpoint set -n wide
+continue
+finish
+continue
+register read r0
+process kill

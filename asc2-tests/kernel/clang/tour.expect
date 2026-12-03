@@ -1,0 +1,62 @@
+Rach2 for Almurut II
+192 KB RAM, 176 free
+Welcome! This is ASC2
+a 32-bit computer and
+its AI accelerator.
+Type tour for a show,
+ls lists the programs
+$ tour
+tour: the programs of the showcase one after another; a hold of the button ends a program, and during a card of the tour it ends the tour
+tour 1 of 10: shapes
+shapes: a press of the button shows the next shape; hold it for two seconds to end
+The cube as lines: 85 pictures a second.
+The cube with filled sides: 36 pictures a second.
+The yurt as lines: 53 pictures a second.
+The yurt with filled sides: 12 pictures a second.
+The burkut as lines: 57 pictures a second.
+The burkut with filled sides: 12 pictures a second.
+tour 2 of 10: flight
+flight: a press of the button changes how the land is drawn; hold it for two seconds to end
+The flight over solid land: 14 pictures a second.
+The flight over a land of wire: 23 pictures a second.
+tour 3 of 10: race
+race: a press of the button goes on; hold it for two seconds to end
+Learning: the accelerator did 16896 steps while plain code did 1984. That is 10.1 times faster, with the same answers.
+Thinking: the accelerator gave 14880 answers while plain code gave 10080. That is 1.4 times faster, with the same answers.
+Both sides are written by hand; plain code uses the chip without its array of dot products.
+tour 4 of 10: pilot
+pilot: the burkut flies by itself; a press lets you fly, and a hold of two seconds ends the program
+flight 14: 1 pillar, the best of the neuron so far
+flight 15: 2 pillars, the best of the neuron so far
+flight 19: 21 pillars, the best of the neuron so far
+The burkut flew 21 times, and the neuron learned from 20 crashes. Its best flight passed 21 pillars.
+tour 5 of 10: fence
+fence: a press of the button makes a new field; hold it for two seconds to end
+Field 1: every sheep is inside the three lines and every wolf outside, after 386 looks at an animal.
+Field 2: every sheep is inside the three lines and every wolf outside, after 112 looks at an animal.
+Field 3: every sheep is inside the three lines and every wolf outside, after 1217 looks at an animal.
+tour 6 of 10: scope
+scope: a press of the button changes the filter; hold it for two seconds to end
+The filter took 587 samples. For each one the chip multiplied the last twelve samples by the twelve numbers of the filter and added the products, all in one instruction.
+tour 7 of 10: guess
+guess: press the button or do not in every beat; hold it for two seconds to end
+In 16 rounds the chip read the person 12 times: 75 of 100. A coin would be right 50 times of 100.
+tour 8 of 10: sched
+sched: a press of the button makes the neuron forget; hold it for two seconds to end
+The kernel guessed about 144 turns of the programs while sched ran, and 126 guesses were right: 87 of 100. Its neuron learns from every wrong guess.
+tour 9 of 10: mark
+mark: four kinds of work with checked answers; hold the button for two seconds to end
+Mark: 875 points. The processor 321 in 6700 ms, the accelerator 332 in 7727 ms, the system 1180 in 3224 ms, the screen 1668 in 1682 ms. 1000 points mean as fast as the first machine of this kind on its board.
+tour 10 of 10: film
+film: a press of the button shows the next scene; hold it for two seconds to end
+The film ran for 59 seconds and showed 2210 pictures: 37 a second. The land is pictures that the program moves; the burkut and the yurt are models that the chip turned in space for every picture.
+The tour showed 10 of 10 programs. Every one of them starts by its name from the shell.
+$ exit
+The first process has ended with the exit code 0
+The network of the scheduler: dot4 and C gave the same sum every time
+No processes are left: 0 page faults repaired, 7 pages free at the least
+
+Goodbye! The shell
+has ended and the
+machine has stopped.
+Reset it to restart.

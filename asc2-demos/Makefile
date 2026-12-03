@@ -1,5 +1,9 @@
 # Builds the demo programs of this directory for the bare machine, with the
 # C compiler and the assembler of the project.
+
+FOLDER_VARIABLES=BUILD_DIR TCC_DIR
+include ../folders.mk
+
 ASA=../asc2-assembler/asa
 TCC_DIR=../asc2-tcc
 TCC=$(TCC_DIR)/build/tcc
@@ -78,4 +82,7 @@ run-%: $(BUILD_DIR)/%.bin
 
 .PHONY: clean
 clean:
-	rm -rf $(BUILD_DIR)
+	rm -rf "$(BUILD_DIR)"
+
+# The folder variables listed at the top, now that all of them are set
+$(foreach v,$(FOLDER_VARIABLES),$(call FOLDER_CHECK,$(v)))

@@ -1,0 +1,123 @@
+0x80800000 in _start ()
+Breakpoint 1 at 0x80800190
+
+Breakpoint 1, <signal handler called>
+#0  <signal handler called>
+$1 = 0x8002ffdc
+<signal handler called>
+#0  <signal handler called>
+$2 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$3 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$4 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$5 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$6 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$7 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$8 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$9 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$10 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$11 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$12 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$13 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$14 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$15 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$16 = 0x8002ff9c
+<signal handler called>
+#0  <signal handler called>
+$17 = 0x8002ff9c
+#1  0x0080018c in ?? ()
+$18 = <not saved>
+<signal handler called>
+#0  <signal handler called>
+$19 = 0x8002ff9c
+#1  0x0080018c in ?? ()
+$20 = <not saved>
+<signal handler called>
+#0  <signal handler called>
+$21 = 0x8002ff9c
+#1  0x0080018c in ?? ()
+$22 = 0x20000
+<signal handler called>
+#0  <signal handler called>
+$23 = 0x8002ff9c
+#1  0x0080018c in ?? ()
+$24 = 0x20000
+<signal handler called>
+#0  <signal handler called>
+$25 = 0x8002ff9c
+#1  0x0080018c in ?? ()
+$26 = 0x20000
+<signal handler called>
+#0  <signal handler called>
+$27 = 0x8002ff9c
+#1  0x0080018c in ?? ()
+$28 = 0x20000
+<signal handler called>
+#0  <signal handler called>
+$29 = 0x8002ff9c
+#1  0x0080018c in ?? ()
+$30 = 0x20000
+<signal handler called>
+#0  <signal handler called>
+$31 = 0x8002ff9c
+#1  0x0080018c in ?? ()
+$32 = 0x20000
+<signal handler called>
+#0  <signal handler called>
+$33 = 0x8002ff9c
+#1  0x0080018c in ?? ()
+$34 = 0x20000
+<signal handler called>
+#0  <signal handler called>
+$35 = 0x8002ff9c
+#1  0x0080018c in ?? ()
+$36 = 0x20000
+<signal handler called>
+#0  <signal handler called>
+$37 = 0x8002ff98
+#1  0x0080018c in ?? ()
+$38 = 0x20000
+<signal handler called>
+#0  <signal handler called>
+$39 = 0x8002ff98
+#1  0x0080018c in ?? ()
+$40 = 0x20000
+<signal handler called>
+#0  <signal handler called>
+$41 = 0x8002ff98
+#1  0x0080018c in ?? ()
+$42 = 0x20000
+do_int (regs=0x8002ff9c) at traps.c:44
+44	{
+
+Program received signal SIGTRAP, Trace/breakpoint trap.
+0x8080004c in _park ()
+$43 = 0x600d
+[Inferior 1 (Remote target) detached]

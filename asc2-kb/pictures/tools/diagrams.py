@@ -408,12 +408,11 @@ def gain(theme):
 
 def cells(theme):
     """What the chip is made of: the cells of the layout, as its build counted them."""
-    d = Drawing(680, 356, theme)
+    d = Drawing(680, 266, theme)
     kinds = (
-        ("Logic gates", 7200), ("Flip-flops", 2791), ("Delay cells", 1761), ("Clock tree", 1366),
-        ("Multiplexers", 1204), ("Buffers", 1037), ("Diodes", 700),
+        ("Logic gates", 8518), ("Buffers", 4651), ("Flip-flops", 2799), ("Diodes", 650), ("Clock tree", 466),
     )
-    zero, unit = 160, 0.058
+    zero, unit = 160, 0.05
     for i, (name, count) in enumerate(kinds):
         y = 20 + i * 46
         d.text(zero - 14, y + 26, name, 22, "end")
@@ -424,14 +423,35 @@ def cells(theme):
 
 
 def platform(theme):
-    """What runs on what: the programs, the kernel, and the four machines."""
+    """What runs on what: the programs, the three kernels, the instruction set, and the five machines.
+
+    The three C compilers stand beside the programs and the kernels, which they build, and on the
+    instruction set, for which they build them. The instruction set is the one blue box: the single
+    definition that every tool and machine follows. The box of the simulation is wider than the
+    other machines' so that its name fits.
+    """
     d = Drawing(680, 316, theme)
-    d.cell(20, 20, 640, 62, "Programs", "the shell, the utilities, the showcase, your own")
-    d.cell(20, 92, 640, 62, "Rach2 kernel", "processes, virtual memory, files")
+    left, column, gap = 468, 160, 12
+    d.cell(20, 20, left, 62, "Programs", "the showcase, BusyBox, your own")
+    kernels = (("Rach2", "own kernel"), ("xv6", "from MIT"), ("Linux 6.18", "with the MMU"))
+    width = (left - 2 * 10) / 3
+    for i, (name, note) in enumerate(kernels):
+        d.cell(20 + i * (width + 10), 92, width, 62, name, note)
+    x = 20 + left + gap
+    d.rect(x, 20, column, 134)
+    d.text(x + column / 2, 51, "C compilers", 22, bold=True)
+    d.text(x + column / 2, 83, "TinyCC", 20)
+    d.text(x + column / 2, 109, "Clang of LLVM", 20)
+    d.text(x + column / 2, 135, "GCC", 20)
     d.cell(20, 164, 640, 62, "Alm instruction set", "one definition for every tool and machine", "blue")
-    machines = (("Emulator", "in C"), ("Simulation", "of the gates"), ("FPGA board", "DE10-Lite"), ("Chip", "TTSKY26e"))
-    for i, (name, note) in enumerate(machines):
-        d.cell(20 + i * 163, 236, 151, 62, name, note)
+    machines = (
+        ("Emulator", "in C", 118), ("QEMU", "with a JIT", 118), ("Simulation", "of the gates", 128),
+        ("FPGA", "two boards", 118), ("Chip", "TTSKY26e", 118),
+    )
+    x = 20
+    for name, note, width in machines:
+        d.cell(x, 236, width, 62, name, note)
+        x += width + 10
     return d
 
 

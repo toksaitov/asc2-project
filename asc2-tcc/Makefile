@@ -4,6 +4,9 @@
 # `alm-target.patch`, and compiles it together with `alm-gen.c` and
 # `alm-link.c`, which stay next to this file.
 
+FOLDER_VARIABLES=BUILD SRC
+include ../folders.mk
+
 CC=gcc
 ASA=../asc2-assembler/asa
 VERSION=0.9.27
@@ -15,7 +18,9 @@ SRC=$(BUILD)/tcc-$(VERSION)
 TCC=$(BUILD)/tcc
 
 # TinyCC looks for its headers and its runtime library in these directories.
-# `{B}` stands for the directory in `CONFIG_TCCDIR`.
+# `{B}` stands for the directory of the compiler's own file, so `build/` may
+# be copied or moved, or for `CONFIG_TCCDIR` on a system that does not tell
+# a program where its file is.
 TCC_DEFS=-DONE_SOURCE=1 -DTCC_TARGET_ALM \
          -DCONFIG_TCCDIR='"$(abspath $(BUILD))"' \
          -DCONFIG_TCC_SYSINCLUDEPATHS='"{B}/include"' \
@@ -34,7 +39,7 @@ all: $(TCC) $(BUILD)/libtcc1.a $(HEADERS)
 # The marker file is newer than the archive and the patch when the tree is
 # unpacked and patched.
 $(SRC)/.patched: $(TARBALL) alm-target.patch
-	rm -rf $(SRC)
+	rm -rf "$(SRC)"
 	mkdir -p $(BUILD)
 	(shasum -a 256 $(TARBALL) 2> /dev/null || sha256sum $(TARBALL)) | grep -q '^$(SHA256) '
 	tar -xjf $(TARBALL) -C $(BUILD)
@@ -70,6 +75,25 @@ $(BUILD)/include/%.h: $(SRC)/.patched
 	mkdir -p $(BUILD)/include
 	cp $(SRC)/include/$*.h $@
 
+# The compiler works from any folder and defines no macro of the host;
+# `check.sh` tells how that is shown.
+.PHONY: check
+check: all
+	sh check.sh $(BUILD)
+
 .PHONY: clean
 clean:
-	rm -rf $(BUILD)
+	rm -rf "$(BUILD)"
+
+# The removals above put BUILD before a "/" (through SRC): an empty one would make
+# them paths from the root, and a space would split them, so it must be one word
+# with no space around it
+ifneq ($(words $(BUILD)),1)
+$(error BUILD is empty or has a space, which a removal would turn into a path from the root or split: nothing was done)
+endif
+ifneq "$(BUILD)" "$(strip $(BUILD))"
+$(error BUILD has a space around it, which a removal would split: nothing was done)
+endif
+
+# The folder variables listed at the top, now that all of them are set
+$(foreach v,$(FOLDER_VARIABLES),$(call FOLDER_CHECK,$(v)))

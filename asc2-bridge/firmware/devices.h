@@ -21,10 +21,17 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "mem.h"
+
 // The firmware forces its inline functions into the code of core 1 and orders
 // the writes of the two cores; a test on another computer needs neither
 #ifndef BRIDGE_INLINE
 #define BRIDGE_INLINE static inline
+#endif
+// A function of core 1 that the firmware keeps in RAM once and calls, since
+// a copy at each of its callers would not fit in the RAM of the RP2040
+#ifndef BRIDGE_CALLED
+#define BRIDGE_CALLED static
 #endif
 #ifndef BRIDGE_BARRIER
 #define BRIDGE_BARRIER()
@@ -36,45 +43,67 @@
 
 /* Physical Memory */
 
-#define RAM_SIZE         0x30000   // amount of RAM (192 KB)
-#define BOOT_ROM_BASE    0x800000  // physical address of the boot ROM
-#define BOOT_ROM_SIZE    0x40000   // size of the boot ROM's range (256 KB); the bytes after an image are zeros
-#define RP_BASE          0xFF0000  // physical address of the device registers
-#define RP_SIZE          0x10000   // size of the range of the device registers
+#define BOOT_ROM_BASE    0x800000   // physical address of the boot ROM
+#define BOOT_ROM_SIZE    0x40000    // size of the boot ROM's range (256 KB); the bytes after an image are zeros
+#define RP_BASE          0xFF0000   // physical address of the device registers
+#define RP_SIZE          0x10000    // size of the range of the device registers
 #define HIGH_BASE        0xFFFFF000 // physical address of the high page: the last page of the 32-bit physical address space, which starts with a little RAM
-#define HIGH_SIZE        0x400     // amount of RAM at the start of the high page (1 KB)
+#define HIGH_SIZE        0x400      // amount of RAM at the start of the high page (1 KB)
+
+/* The Keyboard Player */
+
+// The bridge plays keys to the chip's keyboard input, with a rest between
+// two bytes. The chip drops a byte that broke off when the keyboard's clock
+// wire has stood still for 16384 chip clocks (the second revision) or 32768
+// (the first), counted in steps of 256, and only then takes a start bit as
+// a start bit. The rest is therefore a number of chip clocks above both,
+// and never shorter than the time that a real keyboard leaves.
+#define RP_KBD_GAP_MIN_US 2000  // shortest rest between two bytes of the keyboard
+#ifndef RP_KBD_GAP_CLOCKS
+#define RP_KBD_GAP_CLOCKS 36864 // chip clocks that the rest lasts at least
+#endif
+
+// Rest between two bytes of the keyboard in microseconds for a chip clock of `clock_hz`
+static inline uint32_t rp_kbd_gap_us(uint32_t clock_hz)
+{
+    uint64_t gap_us = ((uint64_t) RP_KBD_GAP_CLOCKS * 1000000u + clock_hz - 1u) / clock_hz;
+
+    return (gap_us < RP_KBD_GAP_MIN_US) ? RP_KBD_GAP_MIN_US : (uint32_t) gap_us;
+}
 
 /* Device Registers */
 
-#define RP_ID_ADDR         0xFF0000 // read-only register with the bytes "ALM2"
-#define RP_SCRATCH_ADDR    0xFF0004 // read-write register with no effect, to test the bus
-#define RP_RAM_SIZE_ADDR   0xFF0008 // read-only register with the amount of RAM in bytes
-#define RP_TIME_ADDR       0xFF000C // read-only register with the number of microseconds since reset
-#define RP_CON_STAT_ADDR   0xFF0010 // console's status register
-#define RP_CON_DATA_ADDR   0xFF0014 // console's data register: a read takes the next input byte (0x100 if there is none), a write prints a byte
-#define RP_IRQ_STAT_ADDR   0xFF0018 // devices that request an interrupt now; writing 1 to the disk's bit clears it
-#define RP_IRQ_ENABLE_ADDR 0xFF001C // devices that are allowed to raise the interrupt line
-#define RP_DISK_SEC_ADDR   0xFF0020 // disk's sector number for the next command
-#define RP_DISK_BUF_ADDR   0xFF0024 // physical address in RAM of a buffer of one sector for the next command
-#define RP_DISK_CMD_ADDR   0xFF0028 // disk's command register: writing 1 reads the sector into the buffer, writing 2 writes the buffer to the sector
-#define RP_DISK_STAT_ADDR  0xFF002C // disk's status register
-#define RP_LOSE_ADDR       0xFF0030 // test register: a write of n makes the bridge do the n-th access after this one and never answer it; reads as the number of accesses left
-#define RP_BTN_STAT_ADDR   0xFF0034 // read-only register of the push button: bit 0 is set while the button is down
-#define RP_BTN_COUNT_ADDR  0xFF0038 // read-only register with the number of presses of the button since reset
-#define RP_SCR_STAT_ADDR   0xFF003C // screen's status register
-#define RP_SCR_CMD_ADDR    0xFF0040 // screen's command register: writing 1 shows the frame memory on the screen, writing 2 clears the frame memory
-#define RP_SCR_FRAMES_ADDR 0xFF0044 // read-only register with the number of frames that have reached the screen since reset
-#define RP_SCR_CHAR_ADDR   0xFF0048 // write-only register that draws one character into the frame memory: the character in bits 7:0, its column (0 to 20) in bits 15:8, and its row (0 to 7) in bits 23:16
-#define RP_SCR_RECT_ADDR   0xFF004C // write-only register that draws a rectangle into the frame memory: its left column in bits 6:0, its top row in bits 12:7, its width less 1 in bits 20:13, its height less 1 in bits 26:21, and the way to draw in bits 28:27
-#define RP_SCR_SRC_ADDR    0xFF0050 // physical address in RAM of the picture that the next write to `RP_SCR_BLIT_ADDR` draws
-#define RP_SCR_BLIT_ADDR   0xFF0054 // write-only register that draws the picture into the frame memory: the column of its left edge in bits 7:0 and the row of its top edge in bits 15:8, both signed, and the way to draw in bits 17:16
-#define RP_SCR_PIC_ADDR    0xFF0058 // the first of eight registers that name four pictures for user programs: two registers for a picture, the physical address in RAM of the picture and the physical address of the page where it goes on if it does not end in its first page (0 if the pages lie one after the other)
-#define RP_SCR_MOVE_ADDR   0xFF0078 // write-only register that keeps a point for the next line: x in bits 15:0 and y in bits 31:16, both signed
-#define RP_SCR_LINE_ADDR   0xFF007C // write-only register that draws a lit line from the point that was kept to this one, and keeps it
-#define RP_SCR_PICS        4        // number of these pictures
-#define RP_USER_BASE       0xFF1000 // physical address of the page of the screen and the button, the only device page that takes accesses in user mode
-#define RP_USER_SIZE       0x1000   // size of that page
-#define RP_SCR_BASE        0xFF1000 // physical address of the frame memory of the screen
+#define RP_ID_ADDR         0xFF0000      // read-only register with the bytes "ALM2"
+#define RP_SCRATCH_ADDR    0xFF0004      // read-write register with no effect, to test the bus
+#define RP_RAM_SIZE_ADDR   0xFF0008      // read-only register with the amount of RAM in bytes
+#define RP_TIME_ADDR       0xFF000C      // read-only register with the number of microseconds since reset
+#define RP_CON_STAT_ADDR   0xFF0010      // console's status register
+#define RP_CON_DATA_ADDR   0xFF0014      // console's data register: a read takes the next input byte (0x100 if there is none), a write prints a byte
+#define RP_IRQ_STAT_ADDR   0xFF0018      // devices that request an interrupt now; writing 1 to the disk's bit clears it
+#define RP_IRQ_ENABLE_ADDR 0xFF001C      // devices that are allowed to raise the interrupt line
+#define RP_DISK_SEC_ADDR   0xFF0020      // disk's sector number for the next command
+#define RP_DISK_BUF_ADDR   0xFF0024      // physical address in RAM of a buffer of one sector for the next command
+#define RP_DISK_CMD_ADDR   0xFF0028      // disk's command register: writing 1 reads the sector into the buffer, writing 2 writes the buffer to the sector
+#define RP_DISK_STAT_ADDR  0xFF002C      // disk's status register
+#define RP_LOSE_ADDR       0xFF0030      // test register: a write of n makes the bridge do the n-th access after this one and never answer it; reads as the number of accesses left
+#define RP_BTN_STAT_ADDR   0xFF0034      // read-only register of the push button: bit 0 is set while the button is down
+#define RP_BTN_COUNT_ADDR  0xFF0038      // read-only register with the number of presses of the button since reset
+#define RP_SCR_STAT_ADDR   0xFF003C      // screen's status register
+#define RP_SCR_CMD_ADDR    0xFF0040      // screen's command register: writing 1 shows the frame memory on the screen, writing 2 clears the frame memory
+#define RP_SCR_FRAMES_ADDR 0xFF0044      // read-only register with the number of frames that have reached the screen since reset
+#define RP_SCR_CHAR_ADDR   0xFF0048      // write-only register that draws one character into the frame memory: the character in bits 7:0, its column (0 to 20) in bits 15:8, and its row (0 to 7) in bits 23:16
+#define RP_SCR_RECT_ADDR   0xFF004C      // write-only register that draws a rectangle into the frame memory: its left column in bits 6:0, its top row in bits 12:7, its width less 1 in bits 20:13, its height less 1 in bits 26:21, and the way to draw in bits 28:27
+#define RP_SCR_SRC_ADDR    0xFF0050      // physical address in RAM of the picture that the next write to `RP_SCR_BLIT_ADDR` draws
+#define RP_SCR_BLIT_ADDR   0xFF0054      // write-only register that draws the picture into the frame memory: the column of its left edge in bits 7:0 and the row of its top edge in bits 15:8, both signed, and the way to draw in bits 17:16
+#define RP_SCR_PIC_ADDR    0xFF0058      // the first of eight registers that name four pictures for user programs: two registers for a picture, the physical address in RAM of the picture and the physical address of the page where it goes on if it does not end in its first page (0 if the pages lie one after the other)
+#define RP_SCR_MOVE_ADDR   0xFF0078      // write-only register that keeps a point for the next line: x in bits 15:0 and y in bits 31:16, both signed
+#define RP_SCR_LINE_ADDR   0xFF007C      // write-only register that draws a lit line from the point that was kept to this one, and keeps it
+#define RP_DISK_SUM_ADDR   0xFF0080      // disk's sum register: the sum of a sector, which the CPU writes after each read and before each write for the bridge to compare with the sum of what it has sent or got
+#define RP_FLIP_ADDR       0xFF0084      // test register: a write of n makes the bridge flip bit 0 of the value of the n-th access after this one, as a broken wire of the bus would; reads as the number of accesses left
+#define RP_SCR_PICS        4             // number of these pictures
+#define RP_USER_BASE       0xFF1000      // physical address of the page of the screen and the button, the only device page that takes accesses in user mode
+#define RP_USER_SIZE       0x1000        // size of that page
+#define RP_SCR_BASE        0xFF1000      // physical address of the frame memory of the screen
 #define RP_USER_SCR_STAT_ADDR   0xFF1400 // registers in the user page that work as those above: the screen's status,
 #define RP_USER_SCR_CMD_ADDR    0xFF1404 // its commands "show" and "clear",
 #define RP_USER_SCR_FRAMES_ADDR 0xFF1408 // the number of frames,
@@ -86,16 +115,16 @@
 #define RP_USER_TIME_ADDR       0xFF1420 // the clock in microseconds,
 #define RP_USER_SCR_MOVE_ADDR   0xFF1424 // and the two registers of the lines: the point,
 #define RP_USER_SCR_LINE_ADDR   0xFF1428 // and the line to it
-#define RP_PAGE_SIZE       0x1000   // size of a page of the machine's virtual memory
-#define RP_SCR_SIZE        0x400    // size of the frame memory: 64 rows of 16 bytes, a bit per pixel
-#define RP_SCR_WIDTH       128      // pixels in a row of the screen
-#define RP_SCR_HEIGHT      64       // rows of the screen
-#define RP_SCR_CHAR_WIDTH  6        // pixels that a character takes in a row: five of its own and an empty one
-#define RP_SCR_CHAR_HEIGHT 8        // rows that a character takes: seven of its own and an empty one
-#define RP_SCR_POINT_MIN   (-512)   // the points of a line lie from here
-#define RP_SCR_POINT_MAX   511      // to here
-#define RP_SCR_COLS        21       // characters in a row of text
-#define RP_SCR_ROWS        8        // rows of text
+#define RP_PAGE_SIZE       0x1000        // size of a page of the machine's virtual memory
+#define RP_SCR_SIZE        0x400         // size of the frame memory: 64 rows of 16 bytes, a bit per pixel
+#define RP_SCR_WIDTH       128           // pixels in a row of the screen
+#define RP_SCR_HEIGHT      64            // rows of the screen
+#define RP_SCR_CHAR_WIDTH  6             // pixels that a character takes in a row: five of its own and an empty one
+#define RP_SCR_CHAR_HEIGHT 8             // rows that a character takes: seven of its own and an empty one
+#define RP_SCR_POINT_MIN   (-512)        // the points of a line lie from here
+#define RP_SCR_POINT_MAX   511           // to here
+#define RP_SCR_COLS        21            // characters in a row of text
+#define RP_SCR_ROWS        8             // rows of text
 
 #define RP_ID              0x324d4c41 /* "ALM2" */
 #define RP_CON_FLAG_INPUT  0b00000001
@@ -110,20 +139,21 @@
 #define RP_SCR_CMD_SHOW    1
 #define RP_SCR_CMD_CLEAR   2
 #define RP_SCR_CMD_CONSOLE 3
-#define RP_SCR_DARK        0    // ways to draw: the pixels go dark,
-#define RP_SCR_LIGHT       1    // they light up,
-#define RP_SCR_FLIP        2    // each becomes its opposite,
-#define RP_SCR_COPY        3    // or (a picture only) they become the pixels of the picture, lit and dark
-#define RP_FONT_FIRST      0x20 // first and last character of the font; any other is drawn as a question mark
+#define RP_SCR_DARK        0          // ways to draw: the pixels go dark,
+#define RP_SCR_LIGHT       1          // they light up,
+#define RP_SCR_FLIP        2          // each becomes its opposite,
+#define RP_SCR_COPY        3          // or (a picture only) they become the pixels of the picture, lit and dark
+#define RP_FONT_FIRST      0x20       // first and last character of the font; any other is drawn as a question mark
 #define RP_FONT_LAST       0x7e
 #define RP_DISK_CMD_READ   1
 #define RP_DISK_CMD_WRITE  2
 #define RP_DISK_FLAG_BUSY  0b00000001
 #define RP_DISK_FLAG_ERROR 0b00000010
-#define RP_DISK_SEC_SIZE   0x1000 // size of a disk sector in bytes
+#define RP_DISK_FLAG_SUM   0b00000100
+#define RP_DISK_SEC_SIZE   0x1000     // size of a disk sector in bytes
 
-#define CON_IN_SIZE        256    // number of console input bytes that the bridge holds for the CPU
-#define CON_OUT_SIZE       512    // number of console output bytes that the bridge holds for the terminal
+#define CON_IN_SIZE        256 // number of console input bytes that the bridge holds for the CPU
+#define CON_OUT_SIZE       512 // number of console output bytes that the bridge holds for the terminal
 
 // The characters of the screen: five columns each, the top pixel of a column in its bit 0
 BRIDGE_TABLE uint8_t BRIDGE_FONT[RP_FONT_LAST - RP_FONT_FIRST + 1][RP_SCR_CHAR_WIDTH - 1] = {
@@ -149,6 +179,7 @@ BRIDGE_TABLE uint8_t BRIDGE_FONT[RP_FONT_LAST - RP_FONT_FIRST + 1][RP_SCR_CHAR_W
 #define HDR_SIZE_MASK      0b11
 #define HDR_FETCH          0b00001000 // the read is an instruction fetch
 #define HDR_KERNEL         0b00000100 // the CPU is in kernel mode
+#define HDR_OWN            0b00000010 // (only from an FPGA between) the FPGA's own request, which `paired.h` lists
 #define HDR_SEQ            0b00000001 // sequence bit, which changes with every new request
 
 #define BUS_STAT_OK         0 // the access was done
@@ -156,15 +187,24 @@ BRIDGE_TABLE uint8_t BRIDGE_FONT[RP_FONT_LAST - RP_FONT_FIRST + 1][RP_SCR_CHAR_W
 #define BUS_STAT_PROTECTION 2 // the address is for kernel mode only, or it holds no instructions and the access is a fetch
 #define BUS_STAT_MISALIGNED 3 // the address is not a multiple of the access size
 #define BUS_STAT_BAD_NEXT   4 // "the next word" was asked for with no earlier fetch to continue
+#define BUS_STAT_STAGE      6 // (only to an FPGA between) the words of a picture are in the FPGA's memory: it brings them and asks again
+
+/* Pictures in the FPGA's Memory */
+
+#define PIC_WORDS_MAX      (1 + (RP_SCR_WIDTH / 32) * RP_SCR_HEIGHT) // words of the largest picture: word 0 and 64 rows of 4 words
+#define PIC_NONE           0 // no picture is staged
+#define PIC_WORD0          1 // the FPGA brings word 0, which tells the size
+#define PIC_RUNS           2 // the FPGA brings the runs of words that lie in its memory
 
 /* Device */
 
 typedef struct bridge
 {
-    uint8_t *ram;     // `RAM_SIZE` bytes
-    uint8_t *rom;     // image of the boot ROM
-    uint8_t *high;    // `HIGH_SIZE` bytes of the RAM in the high page
-    uint32_t rom_len; // number of bytes in `rom`, a multiple of 4; the rest of the ROM's range reads as zeros
+    uint32_t ram_size; // bytes of RAM at address 0: `mem_size()`, or 8 MB with an FPGA between
+    uint32_t ram_low;  // bytes of RAM at address 0 that the bridge keeps; an FPGA between keeps the rest
+    uint8_t *rom;      // image of the boot ROM
+    uint8_t *high;     // `HIGH_SIZE` bytes of the RAM in the high page
+    uint32_t rom_len;  // number of bytes in `rom`, a multiple of 4; the rest of the ROM's range reads as zeros
 
     /* Written by core 1 */
 
@@ -175,17 +215,55 @@ typedef struct bridge
     uint32_t disk_buf; // physical address of the buffer for the next command
     uint32_t disk_cmd; // last command written
 
+    /*
+        The sums of the sectors, as the emulator's `asc.h` tells: the CPU
+        writes the sum of each sector that it has got by a read, and of each
+        that it is about to write. Core 0 sets `disk_sum` at the end of a
+        read, while core 1 leaves the disk's registers alone.
+    */
+    volatile uint32_t disk_sum; // value of the sum register: the sum of the sector of the last read, or the sum that the next write must have
+    bool disk_check;            // the last command was a read, and the CPU has not yet written its sum
+    bool disk_sum_given;        // the CPU has written a sum for a write since the last command
+    bool disk_write_checked;    // the waiting write has such a sum; a driver older than the sums gives none
+    bool disk_sum_bad;          // the CPU's sum of the last read differed from the sum of the sector sent
+    uint32_t read_sum_errors;   // number of reads whose sums differed
+    uint32_t read_sum_time_us;  // when the last of them was found, in microseconds since the chip's reset
+    uint32_t read_sum_sec;      // its sector
+
     volatile uint32_t disk_started; // number of commands started; the disk is busy while it differs from `disk_done`
     uint32_t disk_irq_seen;         // value of `disk_done` when the CPU last cleared the disk's interrupt request
 
     uint32_t fetch_addr; // physical address after the last instruction fetch, where a fetch of "the next word" reads
     bool fetch_valid;    // there was such a fetch, and it has succeeded
     uint32_t lose_cnt;   // number of accesses until the one whose answer gets lost (0 if none is planned)
+    uint32_t flip_cnt;   // number of accesses until the one whose value gets bit 0 flipped (0 if none is planned)
 
-    uint32_t btn_irq_seen; // value of `btn_count` when the CPU last cleared the button's interrupt request
-    uint32_t scr_point;    // the point that the next line starts at, as `RP_SCR_MOVE_ADDR` takes it
-    uint32_t scr_src;      // physical address of the picture for the next write to `RP_SCR_BLIT_ADDR`
+    uint32_t btn_irq_seen;            // value of `btn_count` when the CPU last cleared the button's interrupt request
+    uint32_t scr_point;               // the point that the next line starts at, as `RP_SCR_MOVE_ADDR` takes it
+    uint32_t scr_src;                 // physical address of the picture for the next write to `RP_SCR_BLIT_ADDR`
     uint32_t scr_pic[RP_SCR_PICS][2]; // the pictures for user programs: the address of the start, and of the page where it goes on
+
+#ifdef BRIDGE_PAIRED
+    /*
+        A picture with words at or above `ram_low` is in the FPGA's memory.
+        The blit answers STAGE with the picture's number, the FPGA brings
+        the words into `pic_stage`, and the same request, sent again by the
+        FPGA, draws the picture. `server.h` takes the words.
+    */
+    uint32_t pic_state;  // `PIC_NONE`, `PIC_WORD0` or `PIC_RUNS`
+    uint32_t pic_number; // number of the picture, 1 to 255
+    uint32_t pic_hdr;    // the request of the blit: its header, register and value
+    uint32_t pic_addr;
+    uint32_t pic_value;
+    uint32_t pic_src;    // the picture's address, and the page where it goes on
+    uint32_t pic_next;
+    uint32_t pic_answer; // the word of the answer STAGE: the number in bits 31:24, then the address of word 0, or all ones when the runs are known
+    uint32_t pic_words;  // number of words of the picture, 0 if word 0 is not a picture's
+    uint32_t pic_runs;   // runs of words that the FPGA brings, 0 to 2
+    uint32_t pic_run[2][2]; // a run's address, and its number of words in bits 31:16 with its place in the stage in bytes in bits 15:0
+    uint32_t pic_have[(PIC_WORDS_MAX + 31) / 32]; // the words of the stage that have come, a bit for each
+    uint32_t pic_stage[PIC_WORDS_MAX];
+#endif
 
     /*
         The screen is the console's until a program draws: every byte that
@@ -210,12 +288,13 @@ typedef struct bridge
     /* Written by core 0 */
 
     volatile uint32_t disk_done;     // number of commands finished
-    volatile uint32_t disk_error;    // the last finished command named a sector outside the disk or a buffer outside RAM
+    volatile uint32_t disk_end_stat; // status of the last finished command: 0, `RP_DISK_FLAG_ERROR`, or that and `RP_DISK_FLAG_SUM`
     volatile uint32_t con_in_put;    // number of input bytes typed
     volatile uint32_t con_out_taken; // number of output bytes sent to the terminal
     volatile uint32_t btn_down;      // the button is down
     volatile uint32_t btn_count;     // number of presses
     volatile uint32_t scr_done;      // number of frames that have reached the screen
+    bool is_poke_free;               // the CPU is held between two instructions, so the monitor may write all of RAM
 
     uint8_t con_in[CON_IN_SIZE];   // input bytes, at the index of their number modulo the size
     uint8_t con_out[CON_OUT_SIZE]; // output bytes, the same way
@@ -236,11 +315,20 @@ static inline void bridge_reset(bridge_t *b)
     b->disk_started = 0;
     b->disk_irq_seen = 0;
     b->disk_done = 0;
-    b->disk_error = 0;
+    b->disk_end_stat = 0;
+    b->disk_sum = 0;
+    b->disk_check = false;
+    b->disk_sum_given = false;
+    b->disk_write_checked = false;
+    b->disk_sum_bad = false;
+    b->read_sum_errors = 0;
+    b->read_sum_time_us = 0;
+    b->read_sum_sec = 0;
 
     b->fetch_addr = 0;
     b->fetch_valid = false;
     b->lose_cnt = 0;
+    b->flip_cnt = 0;
 
     b->btn_irq_seen = 0;
     b->scr_point = 0;
@@ -249,7 +337,10 @@ static inline void bridge_reset(bridge_t *b)
         b->scr_pic[i][0] = 0;
         b->scr_pic[i][1] = 0;
     }
-    b->scr_console = 1; // the console draws until a program does
+#ifdef BRIDGE_PAIRED
+    b->pic_state = PIC_NONE;
+#endif
+    b->scr_console = 1;              // the console draws until a program does
     b->scr_drawn = b->scr_drawn + 1; // core 0 shows the empty console
     b->con_row = 0;
     b->con_col = 0;
@@ -269,6 +360,38 @@ static inline void bridge_reset(bridge_t *b)
     b->con_out_put = 0;
     b->con_out_taken = 0;
     b->con_out_lost = 0;
+
+    b->is_poke_free = false;
+}
+
+/* The Monitor */
+
+/*
+    Core 0: the monitor writes the FPGA's memory, at or above `ram_low`,
+    only while the CPU is held between two instructions, so that no
+    request of the CPU is on its way there. The debug port tells it, in
+    its bit `at_rest`, once STOP is high; `is_read` says that the reading
+    is the chip's, from a port with its wires and not locked.
+*/
+static inline void bridge_monitor_stopped(bridge_t *b, bool is_read, uint32_t at_rest, bool is_stop_held)
+{
+    b->is_poke_free = is_read && at_rest != 0 && is_stop_held;
+}
+
+// Core 0: the CPU goes on, or the chip is reset
+static inline void bridge_monitor_resume(bridge_t *b)
+{
+    b->is_poke_free = false;
+}
+
+// Core 0: tells whether the monitor may write the word at `addr` of RAM
+static inline bool bridge_monitor_may_poke(const bridge_t *b, uint32_t addr)
+{
+    if (addr < b->ram_low) {
+        return true;
+    }
+
+    return addr < b->ram_size && b->is_poke_free;
 }
 
 /* Console */
@@ -319,13 +442,50 @@ static inline bool bridge_disk_is_valid(bridge_t *b, uint32_t disk_secs)
     return (b->disk_cmd == RP_DISK_CMD_READ || b->disk_cmd == RP_DISK_CMD_WRITE) &&
            b->disk_sec < disk_secs &&
            b->disk_buf % 4 == 0 &&
-           b->disk_buf <= RAM_SIZE - RP_DISK_SEC_SIZE;
+           b->disk_buf <= b->ram_size - RP_DISK_SEC_SIZE;
 }
 
-// Core 0: ends the waiting command, which requests an interrupt.
-static inline void bridge_disk_finish(bridge_t *b, bool is_valid)
+// Returns the sum of a sector at `sec`: the sum of its words, each taken as
+// little-endian, modulo 2^32.
+static inline uint32_t bridge_disk_sum(const uint8_t *sec)
 {
-    b->disk_error = is_valid ? 0 : 1;
+    uint32_t sum = 0;
+    for (uint32_t i = 0; i < RP_DISK_SEC_SIZE; i += 4) {
+        sum += (uint32_t) sec[i] | ((uint32_t) sec[i + 1] << 8) | ((uint32_t) sec[i + 2] << 16) | ((uint32_t) sec[i + 3] << 24);
+    }
+
+    return sum;
+}
+
+// Core 0: tells whether the buffer of the waiting write has the sum that the
+// CPU has given for it.
+static inline bool bridge_disk_has_sum(bridge_t *b)
+{
+    uint32_t sum = 0;
+    for (uint32_t i = 0; i < RP_DISK_SEC_SIZE; i += 4) {
+        sum += mem_read(b->disk_buf + i, 4);
+    }
+
+    return sum == b->disk_sum;
+}
+
+// Core 0: tells whether the waiting write may write its sector: its buffer
+// has the sum that the CPU has given, or the CPU has given none, as a driver
+// older than the sums does.
+static inline bool bridge_disk_write_ok(bridge_t *b)
+{
+    return !b->disk_write_checked || bridge_disk_has_sum(b);
+}
+
+// Core 0: ends the waiting command, which requests an interrupt. `stat` is
+// the status that it ends with, and `sum` the sum of the sector that a read
+// has sent.
+static inline void bridge_disk_finish(bridge_t *b, uint32_t stat, uint32_t sum)
+{
+    if (stat == 0 && b->disk_cmd == RP_DISK_CMD_READ) {
+        b->disk_sum = sum;
+    }
+    b->disk_end_stat = stat;
     BRIDGE_BARRIER();
     b->disk_done = b->disk_done + 1;
 }
@@ -373,8 +533,14 @@ BRIDGE_INLINE void bridge_draw_bits(uint32_t *row, int32_t x, uint32_t bits, uin
 }
 
 // Draws a rectangle into the frame memory. The way "copy" has no meaning
-// for a rectangle and draws nothing.
-BRIDGE_INLINE void bridge_draw_rect(uint32_t *scr, uint32_t value)
+// for a rectangle and draws nothing. The pixels that the rectangle covers in
+// each of the four words of a row are worked out once, and every row then
+// changes its four words with them, so that a rectangle takes the same time
+// wherever its left edge lies. Core 1 calls it, as it does the picture below:
+// a rectangle of the whole screen must end well within the 110 us that the
+// bus gives a request at 37.5 MHz.
+_Static_assert(RP_SCR_WIDTH == 128, "a row of the screen is four words");
+BRIDGE_CALLED void bridge_draw_rect(uint32_t *scr, uint32_t value)
 {
     uint32_t left   = value & 0x7f;
     uint32_t top    = (value >> 7) & 0x3f;
@@ -391,16 +557,44 @@ BRIDGE_INLINE void bridge_draw_rect(uint32_t *scr, uint32_t value)
         height = RP_SCR_HEIGHT - top;
     }
 
-    for (uint32_t y = top; y < top + height; ++y) {
-        uint32_t *row = scr + y * (RP_SCR_WIDTH / 32);
-        uint32_t x = left;
-        uint32_t rest = width;
-        while (rest != 0) {
-            uint32_t cnt = rest < 32 ? rest : 32;
-            uint32_t bits = cnt == 32 ? 0xffffffffu : (1u << cnt) - 1;
-            bridge_draw_bits(row, (int32_t) x, bits, bits, mode);
-            x += cnt;
-            rest -= cnt;
+    // The pixels of each word of a row, bit 0 at the word's first column
+    uint32_t right = left + width;
+    uint32_t mask[4];
+    for (uint32_t w = 0; w < 4; ++w) {
+        uint32_t lo = w * 32;
+        uint32_t from = left > lo ? left : lo;
+        uint32_t to = right < lo + 32 ? right : lo + 32;
+        if (from >= to) {
+            mask[w] = 0;
+        } else {
+            uint32_t cnt = to - from;
+            mask[w] = (cnt == 32 ? 0xffffffffu : (1u << cnt) - 1) << (from - lo);
+        }
+    }
+
+    uint32_t m0 = mask[0], m1 = mask[1], m2 = mask[2], m3 = mask[3];
+    uint32_t *row = scr + top * 4;
+    uint32_t *end = row + height * 4;
+    if (mode == RP_SCR_DARK) {
+        for (; row != end; row += 4) {
+            row[0] &= ~m0;
+            row[1] &= ~m1;
+            row[2] &= ~m2;
+            row[3] &= ~m3;
+        }
+    } else if (mode == RP_SCR_LIGHT) {
+        for (; row != end; row += 4) {
+            row[0] |= m0;
+            row[1] |= m1;
+            row[2] |= m2;
+            row[3] |= m3;
+        }
+    } else {
+        for (; row != end; row += 4) {
+            row[0] ^= m0;
+            row[1] ^= m1;
+            row[2] ^= m2;
+            row[3] ^= m3;
         }
     }
 }
@@ -445,39 +639,78 @@ BRIDGE_INLINE void bridge_draw_line(uint32_t *scr, uint32_t from, uint32_t to)
     }
 }
 
-// Returns the word `index` of a picture that starts at the physical address
-// `src` and goes on, after the end of its first page, at `next` (0 if the
+// Returns the physical address of the word `index` of a picture that starts
+// at `src` and goes on, after the end of its first page, at `next` (0 if the
 // pages lie one after the other).
-BRIDGE_INLINE uint32_t bridge_get_picture_word(const uint8_t *ram, uint32_t src, uint32_t next, uint32_t index)
+BRIDGE_INLINE uint32_t bridge_get_picture_addr(uint32_t src, uint32_t next, uint32_t index)
 {
     uint32_t in_page = (src & (RP_PAGE_SIZE - 1)) + index * 4;
-    uint32_t addr = (next != 0 && in_page >= RP_PAGE_SIZE) ? next + (in_page - RP_PAGE_SIZE) : src + index * 4;
 
-    return *(const uint32_t *) (const void *) (ram + addr); // RAM starts at a multiple of 4
+    return (next != 0 && in_page >= RP_PAGE_SIZE) ? next + (in_page - RP_PAGE_SIZE) : src + index * 4;
+}
+
+// Returns the number of words of a picture whose word 0 is `first`, or 0 if
+// it is empty or larger than the screen
+BRIDGE_INLINE uint32_t bridge_get_picture_words(uint32_t first)
+{
+    uint32_t width  = first & 0xffff;
+    uint32_t height = first >> 16;
+    if (width == 0 || width > RP_SCR_WIDTH || height == 0 || height > RP_SCR_HEIGHT) {
+        return 0;
+    }
+
+    return 1 + ((width + 31) >> 5) * height;
+}
+
+// Returns the word `index` of a picture: from `stage` if it is not NULL,
+// else from RAM
+BRIDGE_INLINE uint32_t bridge_get_picture_word(const uint32_t *stage, uint32_t src, uint32_t next, uint32_t index)
+{
+    if (stage != NULL) {
+        return stage[index];
+    }
+
+    return mem_read(bridge_get_picture_addr(src, next, index), 4);
+}
+
+// Tells whether a picture at `src`, which goes on at `next`, lies in RAM by
+// its addresses
+BRIDGE_INLINE bool bridge_picture_is_in_ram(uint32_t ram_size, uint32_t src, uint32_t next)
+{
+    if ((src & 3) != 0 || src > ram_size - 4) {
+        return false;
+    }
+    if (next != 0 && ((next & (RP_PAGE_SIZE - 1)) != 0 || next > ram_size - RP_PAGE_SIZE)) {
+        return false;
+    }
+
+    return true;
 }
 
 // Draws the picture at the physical address `src` into the frame memory;
 // `next` is the address of the page where the picture goes on, or 0. A
 // picture that is not whole in RAM, whose address is not a multiple of 4,
-// or that is empty or larger than the screen draws nothing.
-BRIDGE_INLINE void bridge_draw_picture(uint32_t *scr, const uint8_t *ram, uint32_t src, uint32_t next, uint32_t value)
+// or that is empty or larger than the screen draws nothing. The words come
+// from RAM, or from `stage` when the FPGA between has brought them there.
+// Core 1 calls it, so that its loop has registers of its own: inlined in the
+// server, a blit of 128 x 64 from RAM took 252 us of the 161 that the FPGA
+// between gives a forward.
+BRIDGE_CALLED void bridge_draw_picture(uint32_t *scr, uint32_t ram_size, uint32_t src, uint32_t next, uint32_t value,
+                                       const uint32_t *stage)
 {
     int32_t left  = (int8_t) (value & 0xff);
     int32_t top   = (int8_t) ((value >> 8) & 0xff);
     uint32_t mode = (value >> 16) & 0x3;
 
-    if ((src & 3) != 0 || src > RAM_SIZE - 4) {
+    if (!bridge_picture_is_in_ram(ram_size, src, next)) {
         return;
     }
-    if (next != 0 && ((next & (RP_PAGE_SIZE - 1)) != 0 || next > RAM_SIZE - RP_PAGE_SIZE)) {
-        return;
-    }
-    uint32_t first = bridge_get_picture_word(ram, src, next, 0);
+    uint32_t first = bridge_get_picture_word(stage, src, next, 0);
     uint32_t width  = first & 0xffff;
     uint32_t height = first >> 16;
     uint32_t row_words = (width + 31) >> 5;
     if (width == 0 || width > RP_SCR_WIDTH || height == 0 || height > RP_SCR_HEIGHT ||
-        (next == 0 && row_words * 4 * height > RAM_SIZE - 4 - src)) {
+        (next == 0 && row_words * 4 * height > ram_size - 4 - src)) {
         return;
     }
 
@@ -492,13 +725,186 @@ BRIDGE_INLINE void bridge_draw_picture(uint32_t *scr, const uint8_t *ram, uint32
         for (uint32_t k = 0; k < row_words; ++k) {
             uint32_t cnt = rest < 32 ? rest : 32;
             uint32_t cover = cnt == 32 ? 0xffffffffu : (1u << cnt) - 1;
-            bridge_draw_bits(row, left + (int32_t) (k * 32), bridge_get_picture_word(ram, src, next, index + k) & cover, cover, mode);
+            bridge_draw_bits(row, left + (int32_t) (k * 32), bridge_get_picture_word(stage, src, next, index + k) & cover, cover, mode);
             rest -= cnt;
         }
     }
 }
 
+#ifndef BRIDGE_PAIRED
+// Core 1: a blit of the picture at `src`, which goes on at `next`. With no
+// FPGA between, the bridge has all of RAM.
+BRIDGE_INLINE uint8_t bridge_blit(bridge_t *b, uint8_t hdr, uint32_t addr, uint32_t src, uint32_t next, uint32_t *data)
+{
+    (void) hdr;
+    (void) addr;
+    bridge_draw_picture(b->scr, b->ram_size, src, next, *data, NULL);
+
+    return BUS_STAT_OK;
+}
+#else
+/*
+    Pictures in the FPGA's memory. With an FPGA between, RAM from `ram_low`
+    up is the FPGA's, and the bridge cannot read it. A blit of a picture
+    with a word there answers STAGE, and the FPGA brings the words into
+    `pic_stage`: word 0 first if it is the FPGA's, since it tells the size,
+    then the runs of the FPGA's words. `ram_low` is a multiple of a page, so
+    each of the two pages of a picture is wholly on one side, and there are
+    at most two runs. The FPGA then sends the blit again, and it draws from
+    the stage. The answer's word holds the picture's number in bits 31:24,
+    and the address of word 0, or all ones when the runs are known.
+*/
+
+// Tells whether one of the first `words` words of a picture lies at or
+// above `ram_low`. The words lie in two pieces at most, the rest of the
+// first page and the start of the page where the picture goes on, each at
+// rising addresses, so the last word of each piece tells: a blit must not
+// spend 256 tests of its forward's time on it.
+BRIDGE_INLINE bool bridge_picture_is_far(bridge_t *b, uint32_t src, uint32_t next, uint32_t words)
+{
+    if (words == 0) {
+        return false;
+    }
+    uint32_t in_first = words; // words in the first page
+    if (next != 0) {
+        uint32_t room = (RP_PAGE_SIZE - (src & (RP_PAGE_SIZE - 1)) + 3) / 4;
+        in_first = room < words ? room : words;
+    }
+
+    return bridge_get_picture_addr(src, next, in_first - 1) >= b->ram_low ||
+           bridge_get_picture_addr(src, next, words - 1) >= b->ram_low;
+}
+
+// Core 1: notes that `cnt` words of the stage from word `first` on have
+// come, a run of bits in each of at most three words of `pic_have`
+BRIDGE_INLINE void bridge_stage_take(bridge_t *b, uint32_t first, uint32_t cnt)
+{
+    uint32_t end = first + cnt;
+    for (uint32_t i = first; i < end; i = (i | 31) + 1) {
+        uint32_t last = end - 1 < (i | 31) ? end - 1 : (i | 31);
+        b->pic_have[i >> 5] |= (0xffffffffu >> (31 - (last & 31))) & (0xffffffffu << (i & 31));
+    }
+}
+
+// Core 1: notes the `cnt` words of the stage from word `first` on, which
+// lie in RAM from `addr` on: takes those below `ram_low` and makes a run of
+// the others, or adds them to the last run when they follow it in RAM
+BRIDGE_INLINE void bridge_stage_piece(bridge_t *b, uint32_t first, uint32_t cnt, uint32_t addr)
+{
+    uint32_t near = addr >= b->ram_low ? 0 : (b->ram_low - addr + 3) / 4;
+    near = near < cnt ? near : cnt;
+    for (uint32_t i = 0; i < near; ++i) {
+        b->pic_stage[first + i] = mem_read(addr + 4 * i, 4);
+    }
+    bridge_stage_take(b, first, near);
+
+    uint32_t far = cnt - near;
+    uint32_t far_addr = addr + 4 * near;
+    if (far == 0) {
+        return;
+    }
+    uint32_t *last = b->pic_run[b->pic_runs > 0 ? b->pic_runs - 1 : 0];
+    if (b->pic_runs > 0 && far_addr == last[0] + 4 * (last[1] >> 16)) {
+        last[1] += far << 16;
+    } else {
+        b->pic_run[b->pic_runs][0] = far_addr;
+        b->pic_run[b->pic_runs][1] = (far << 16) | (4 * (first + near));
+        ++b->pic_runs;
+    }
+}
+
+// Core 1: word 0 is in the stage. Takes the words below `ram_low` and notes
+// the runs of the others. A picture that does not fit in RAM gets no words.
+// The words after word 0 lie in two pieces of RAM at most, the rest of the
+// first page and the start of the page where the picture goes on, and each
+// piece is the bridge's, the FPGA's, or the bridge's and then the FPGA's.
+BRIDGE_INLINE void bridge_stage_runs(bridge_t *b)
+{
+    b->pic_words = bridge_get_picture_words(b->pic_stage[0]);
+    if (b->pic_next == 0 && (b->pic_words - 1) * 4 > b->ram_size - 4 - b->pic_src) {
+        b->pic_words = 0;
+    }
+
+    b->pic_runs = 0;
+    uint32_t in_first = b->pic_words; // words in the first page, word 0 among them
+    if (b->pic_next != 0) {
+        uint32_t room = (RP_PAGE_SIZE - (b->pic_src & (RP_PAGE_SIZE - 1)) + 3) / 4;
+        in_first = room < b->pic_words ? room : b->pic_words;
+    }
+    if (in_first > 1) {
+        bridge_stage_piece(b, 1, in_first - 1, b->pic_src + 4);
+    }
+    if (b->pic_words > in_first) {
+        bridge_stage_piece(b, in_first, b->pic_words - in_first, bridge_get_picture_addr(b->pic_src, b->pic_next, in_first));
+    }
+    b->pic_state = PIC_RUNS;
+}
+
+// Tells whether every word of the staged picture has come
+BRIDGE_INLINE bool bridge_stage_is_whole(bridge_t *b)
+{
+    for (uint32_t i = 0; i < b->pic_words; ++i) {
+        if ((b->pic_have[i >> 5] & (1u << (i & 31))) == 0) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// Core 1: a blit of the picture at `src`, which goes on at `next`, by the
+// request with the header `hdr` to the register `addr`. A picture with a
+// word at or above `ram_low` answers STAGE until the FPGA has brought its
+// words, and the same request then draws it.
+BRIDGE_INLINE uint8_t bridge_blit(bridge_t *b, uint8_t hdr, uint32_t addr, uint32_t src, uint32_t next, uint32_t *data)
+{
+    uint32_t value = *data;
+    const uint32_t *stage = NULL;
+    bool is_far = false;
+    if (b->pic_state != PIC_NONE && hdr == b->pic_hdr && addr == b->pic_addr && value == b->pic_value) {
+        // The FPGA sends the blit again: it draws from the stage when all the words have come
+        if (b->pic_state != PIC_RUNS || !bridge_stage_is_whole(b)) {
+            *data = b->pic_answer;
+            return BUS_STAT_STAGE;
+        }
+        stage = b->pic_stage;
+        src = b->pic_src;
+        next = b->pic_next;
+    } else if (b->ram_low < b->ram_size && bridge_picture_is_in_ram(b->ram_size, src, next)) {
+        is_far = src >= b->ram_low || bridge_picture_is_far(b, src, next, bridge_get_picture_words(mem_read(src, 4)));
+    }
+    if (!is_far) {
+        b->pic_state = PIC_NONE;
+        bridge_draw_picture(b->scr, b->ram_size, src, next, value, stage);
+        return BUS_STAT_OK;
+    }
+
+    b->pic_number = b->pic_number == 255 ? 1 : b->pic_number + 1;
+    b->pic_hdr = hdr;
+    b->pic_addr = addr;
+    b->pic_value = value;
+    b->pic_src = src;
+    b->pic_next = next;
+    for (uint32_t i = 0; i < (PIC_WORDS_MAX + 31) / 32; ++i) {
+        b->pic_have[i] = 0;
+    }
+    if (src < b->ram_low) {
+        b->pic_stage[0] = mem_read(src, 4);
+        b->pic_have[0] = 1;
+        bridge_stage_runs(b);
+        b->pic_answer = (b->pic_number << 24) | 0xffffff;
+    } else {
+        b->pic_state = PIC_WORD0;
+        b->pic_answer = (b->pic_number << 24) | src;
+    }
+    *data = b->pic_answer;
+
+    return BUS_STAT_STAGE;
+}
+#endif
+
 // Core 0: gives the level of the button. A press is counted and requests an interrupt.
+
 static inline void bridge_set_button(bridge_t *b, bool is_down)
 {
     if (is_down && !b->btn_down) {
@@ -524,7 +930,7 @@ static inline void bridge_screen_finish(bridge_t *b)
 
 // Draws a character into the frame memory at a column and a row of text.
 // A place outside the screen draws nothing.
-BRIDGE_INLINE void bridge_draw_char(uint32_t *scr, uint32_t value)
+BRIDGE_CALLED void bridge_draw_char(uint32_t *scr, uint32_t value)
 {
     uint32_t code = value & 0xff;
     uint32_t col  = (value >> 8) & 0xff;
@@ -647,8 +1053,10 @@ BRIDGE_INLINE bool bridge_get_irq_line(bridge_t *b)
     return (bridge_get_irq_stat(b) & b->irq_enable) != 0;
 }
 
-BRIDGE_INLINE uint8_t bridge_access_reg(bridge_t *b, uint32_t addr, bool write, uint32_t time_us, uint32_t *data)
+BRIDGE_INLINE uint8_t bridge_access_reg(bridge_t *b, uint8_t hdr, uint32_t addr, bool write, uint32_t time_us, uint32_t *data)
 {
+    uint32_t req_addr = addr; // the address of the request, which a blit keeps to know a repeat
+
     // A running command keeps its sector, its buffer, and itself: writes to the disk's registers are ignored until it ends
     bool is_disk_busy = b->disk_started != b->disk_done;
 
@@ -671,7 +1079,7 @@ BRIDGE_INLINE uint8_t bridge_access_reg(bridge_t *b, uint32_t addr, bool write, 
             *data = b->scratch;
         }
     } else if (addr == RP_RAM_SIZE_ADDR && !write) {
-        *data = RAM_SIZE;
+        *data = b->ram_size;
     } else if (addr == RP_TIME_ADDR && !write) {
         *data = time_us;
     } else if (addr == RP_CON_STAT_ADDR && !write) {
@@ -736,6 +1144,10 @@ BRIDGE_INLINE uint8_t bridge_access_reg(bridge_t *b, uint32_t addr, bool write, 
             *data = is_disk_busy ? b->disk_cmd : 0;
         } else if (!is_disk_busy) {
             b->disk_cmd = *data;
+            b->disk_write_checked = b->disk_sum_given;
+            b->disk_sum_given = false;
+            b->disk_check = b->disk_cmd == RP_DISK_CMD_READ;
+            b->disk_sum_bad = false;
             BRIDGE_BARRIER();
             b->disk_started = b->disk_started + 1; // core 0 does the work and ends the command
         }
@@ -743,7 +1155,28 @@ BRIDGE_INLINE uint8_t bridge_access_reg(bridge_t *b, uint32_t addr, bool write, 
         if (is_disk_busy) {
             *data = RP_DISK_FLAG_BUSY;
         } else {
-            *data = b->disk_error ? RP_DISK_FLAG_ERROR : 0;
+            *data = b->disk_end_stat | (b->disk_sum_bad ? RP_DISK_FLAG_SUM : 0);
+        }
+    } else if (addr == RP_DISK_SUM_ADDR) {
+        if (!write) {
+            *data = b->disk_sum;
+        } else if (!is_disk_busy) {
+            // The first sum after a read that has ended well is the CPU's sum of what it has got
+            if (b->disk_check && b->disk_end_stat == 0 && *data != b->disk_sum) {
+                b->disk_sum_bad = true;
+                ++b->read_sum_errors;
+                b->read_sum_time_us = time_us;
+                b->read_sum_sec = b->disk_sec;
+            }
+            b->disk_sum_given = !(b->disk_check && b->disk_end_stat == 0);
+            b->disk_check = false;
+            b->disk_sum = *data;
+        }
+    } else if (addr == RP_FLIP_ADDR) {
+        if (write) {
+            b->flip_cnt = *data;
+        } else {
+            *data = b->flip_cnt;
         }
     } else if (addr == RP_LOSE_ADDR) {
         if (write) {
@@ -816,15 +1249,11 @@ BRIDGE_INLINE uint8_t bridge_access_reg(bridge_t *b, uint32_t addr, bool write, 
         }
     } else if (addr == RP_SCR_BLIT_ADDR && write) {
         bridge_leave_console(b);
-        if (is_user_reg) {
-            // A user program draws one of the pictures that the kernel has named
-            uint32_t *pic = b->scr_pic[(*data >> 18) & (RP_SCR_PICS - 1)];
-            // A picture that the kernel has not named, with both of its addresses, draws nothing
-            if (pic[0] != 0 && pic[1] != 0) {
-                bridge_draw_picture(b->scr, b->ram, pic[0], pic[1], *data);
-            }
-        } else {
-            bridge_draw_picture(b->scr, b->ram, b->scr_src, 0, *data);
+        // A user program draws one of the pictures that the kernel has named
+        uint32_t *pic = is_user_reg ? b->scr_pic[(*data >> 18) & (RP_SCR_PICS - 1)] : NULL;
+        // A picture that the kernel has not named, with both of its addresses, draws nothing
+        if (pic == NULL || (pic[0] != 0 && pic[1] != 0)) {
+            return bridge_blit(b, hdr, req_addr, pic != NULL ? pic[0] : b->scr_src, pic != NULL ? pic[1] : 0, data);
         }
     } else if (addr >= RP_SCR_BASE && addr < RP_SCR_BASE + RP_SCR_SIZE) {
         if (write) {
@@ -857,8 +1286,14 @@ BRIDGE_INLINE uint8_t bridge_access(bridge_t *b, uint8_t hdr, uint32_t addr, uin
     uint32_t size_code = (hdr >> HDR_SIZE_SHIFT) & HDR_SIZE_MASK;
     uint32_t size = (uint32_t) 1 << size_code;
 
-    // The test register counts every access after the write that has set it
+    // The test registers count every access after the write that has set them
     *is_lost = b->lose_cnt > 0 && --b->lose_cnt == 0;
+    uint32_t flip = b->flip_cnt > 0 && --b->flip_cnt == 0 ? 1 : 0;
+
+    // The bridge gets a written value with the bit flipped
+    if (write) {
+        *data ^= flip;
+    }
 
     uint8_t stat = BUS_STAT_OK;
     if (next) {
@@ -875,18 +1310,11 @@ BRIDGE_INLINE uint8_t bridge_access(bridge_t *b, uint8_t hdr, uint32_t addr, uin
         stat = BUS_STAT_ERROR;
     } else if ((addr & (size - 1)) != 0) {
         stat = BUS_STAT_MISALIGNED;
-    } else if (addr < RAM_SIZE) {
-        uint8_t *bytes = b->ram + addr;
+    } else if (addr < b->ram_low) {
         if (write) {
-            for (uint32_t i = 0; i < size; ++i) {
-                bytes[i] = (uint8_t) (*data >> (8 * i));
-            }
+            mem_write(addr, size, *data);
         } else {
-            uint32_t value = 0;
-            for (uint32_t i = 0; i < size; ++i) {
-                value |= (uint32_t) bytes[i] << (8 * i);
-            }
-            *data = value;
+            *data = mem_read(addr, size);
         }
     } else if (addr >= BOOT_ROM_BASE && addr < BOOT_ROM_BASE + BOOT_ROM_SIZE) {
         if (write) {
@@ -922,7 +1350,7 @@ BRIDGE_INLINE uint8_t bridge_access(bridge_t *b, uint8_t hdr, uint32_t addr, uin
         } else if (size != 4) {
             stat = BUS_STAT_ERROR;
         } else {
-            stat = bridge_access_reg(b, addr, write, time_us, data);
+            stat = bridge_access_reg(b, hdr, addr, write, time_us, data);
         }
     } else {
         stat = BUS_STAT_ERROR;
@@ -931,6 +1359,11 @@ BRIDGE_INLINE uint8_t bridge_access(bridge_t *b, uint8_t hdr, uint32_t addr, uin
     if (fetch) {
         b->fetch_addr = addr + size;
         b->fetch_valid = stat == BUS_STAT_OK && b->fetch_addr != 0; // not past the end of the physical addresses
+    }
+
+    // The chip gets a read value with the bit flipped
+    if (!write) {
+        *data ^= flip;
     }
 
     return stat;

@@ -1,0 +1,2 @@
+cat /mnt/note
+halt -f

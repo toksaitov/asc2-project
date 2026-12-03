@@ -30,4 +30,7 @@ pico_board_cmake_set_default(PICO_FLASH_SIZE_BYTES, (4 * 1024 * 1024))
 #define PICO_FLASH_SIZE_BYTES (4 * 1024 * 1024)
 #endif
 
+// The board has no PSRAM and builds with the array back end of `mem.h`
+// only. A board with one names its chip select as `PSRAM_CS_PIN`.
+
 #endif

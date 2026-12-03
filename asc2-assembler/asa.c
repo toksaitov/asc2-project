@@ -42,8 +42,8 @@ static section_t sections[SECTION_COUNT];
 typedef struct label_entry
 {
     char label[MAX_TOKEN_LEN];
-    bool defined; // false for a label that is only used here and lives in another object file
-    bool global;  // visible to other object files
+    bool defined;     // false for a label that is only used here and lives in another object file
+    bool global;      // visible to other object files
     section_kind_t section_kind;
     size_t sec_pos;
     uint32_t sym_idx; // index in the symbol table of an object file
@@ -104,8 +104,8 @@ typedef enum operand_kind
 typedef struct operand
 {
     operand_kind_t kind;
-    uint8_t reg;                // register, control register, or the register of a memory operand
-    uint32_t value;             // number, or the displacement of a memory operand
+    uint8_t reg;    // register, control register, or the register of a memory operand
+    uint32_t value; // number, or the displacement of a memory operand
     char label[MAX_TOKEN_LEN];
 } operand_t;
 
@@ -970,7 +970,7 @@ static bool write_object(FILE *out_file)
                 header->type = ELF_SEC_RELA;
                 header->flags = ELF_SEC_FLAG_INFO;
                 header->size = (uint32_t) (relas_count[section_kind] * sizeof(elf_rela_t));
-                header->link = ELF_SEC_IDX_SYMTAB;                                              // the symbols that the relocations name
+                header->link = ELF_SEC_IDX_SYMTAB; // the symbols that the relocations name
                 header->info = section_kind == SECTION_TEXT ? ELF_SEC_IDX_TEXT : ELF_SEC_IDX_DATA; // the section that the relocations change
                 header->entsize = sizeof(elf_rela_t);
                 sec_contents[i] = relas[section_kind];

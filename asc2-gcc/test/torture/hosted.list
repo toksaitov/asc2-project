@@ -1,0 +1,38 @@
+# Under the GNU General Public License v3 or later, as GCC is; see
+# COPYING3.  SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The headers and functions of the C library that a program of the torture
+# suite may need and the library of the runner, lib.c and libc.c of the
+# hunt with its headers, lacks. A run that fails for these alone, a header
+# not found, a function not declared or a function missing at the link, is
+# skipped for the heading they are under.
+
+# A hosted C library
+
+setjmp.h
+strspn
+
+# The math library
+
+atan
+atanf
+cimag
+cimagf
+cimagl
+conj
+conjf
+conjl
+creal
+crealf
+creall
+fabs
+floor
+fmax
+fmaxf
+ilogb
+pow
+sin
+sinf
+sqrt
+tan
+tanf

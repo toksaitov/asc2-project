@@ -9,7 +9,7 @@ Every read and write of a program is a request to the bridge, the RP2040, and th
 
 So the hardware description, the layout, and the pins of the chip are as they were. Changed: the firmware ([asc2-bridge/firmware/devices.h](../asc2-bridge/firmware/devices.h), [bridge.c](../asc2-bridge/firmware/bridge.c)), the emulator's model of the RP2040 ([asc2-emulated/asc.h](../asc2-emulated/asc.h)), the test tools, and new programs.
 
-## The Devices
+## Devices
 
 All registers are 32 bits wide, at physical addresses from `0xff0000`, for the kernel only, as the other devices of the RP2040.
 
@@ -33,7 +33,7 @@ All registers are 32 bits wide, at physical addresses from `0xff0000`, for the k
 
 The emulator's model and the firmware are the same code in two places, and `make -C asc2-bridge/firmware/test` gives both four million random requests, with presses and pictures among them, and compares every answer.
 
-## The Display on the Bench
+## Display on the Bench
 
 The display of the bench has six pins (GND, VCC, SCL, SDA, RST, D/C) and does not answer on I2C. The firmware then sends the bytes with SCL as a clock and SDA as a data line, about 3.5 million bits in a second, with the pins handled one by one (no free hardware unit fits these pins). A frame of 1024 bytes takes about 4.5 ms.
 
@@ -50,13 +50,13 @@ The lesson for the system: the machine runs about 29000 instructions in a second
 * For programs: a key that does not need a computer. The game uses it, and a program can sleep until a press ([../asc2-tests/board/button.s](../asc2-tests/board/button.s)).
 * For the bench, with no program at all: the stepper. `stepper on` in the monitor stops the CPU; from then on each press runs one instruction, and the display shows the address of the next instruction, the instruction that ran, the flags, the cause of the last trap, and the count of steps, read from the debug port of the chip. With the real chip this is a debugger that needs only the board: no computer and no terminal. `go` or `stepper off` ends it.
 
-## The Console on the Display
+## Console on the Display
 
 After a reset the screen belongs to the console. The RP2040 draws every byte that the CPU prints into the frame memory as a terminal does: 8 rows of 21 characters, a new row at a line feed and at the end of a row, the rows move up when the last one is full, a backspace steps back, a `_` marks the cursor, and escape sequences are left out. The bridge sends the frame memory to the display by itself when it has changed, at most 25 times a second. So the shell of the kernel is on the display with no code in the kernel.
 
 The first write of a program that draws (to the frame memory or to a register that draws, shows, or clears) takes the screen from the console, and the frame memory starts dark. The command 3 of the screen's command register, which only the kernel's side takes, gives the screen back: the frame memory is cleared, and the console goes on at the top.
 
-## The Screen for a User Program
+## Screen for a User Program
 
 The page at `0xff1000` is the one device page that the RP2040 lets a user program use. It holds the frame memory and, from `0xff1400` on, copies of the registers that a program needs: the status, the commands "show" and "clear", the count of frames, the character, the rectangle, the picture, the level and the count of the button, and the clock. Nothing in the page reaches the memory of another program.
 

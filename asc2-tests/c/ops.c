@@ -160,23 +160,32 @@ static void test_constants(void)
 }
 
 /*
-    C does not say what a division by zero gives, and the machine has no
-    exception for it. The runtime library answers with a quotient of all ones
-    and with the dividend as the remainder. The build on the computer that
-    runs the tests prints the same numbers without dividing.
+    C does not say what a division by zero gives, so the test calls the
+    functions of the runtime library that `/` and `%` call, which do. The
+    machine has no exception for it, and the library answers with a quotient
+    of all ones and with the dividend as the remainder. The build on the
+    computer that runs the tests prints the same numbers without dividing.
 */
+#ifdef __alm__
+unsigned __udivsi3(unsigned num, unsigned den);
+unsigned __umodsi3(unsigned num, unsigned den);
+int __divsi3(int num, int den);
+int __modsi3(int num, int den);
+unsigned long long __udivdi3(unsigned long long num, unsigned long long den);
+unsigned long long __umoddi3(unsigned long long num, unsigned long long den);
+#endif
+
 static void test_division_by_zero(void)
 {
 #ifdef __alm__
-    unsigned int zero = VALUES[0];
     unsigned long long wide = 0x0123456789abcdefULL;
 
-    show("7u / 0", 7u / zero);
-    show("7u % 0", 7u % zero);
-    show("-7 / 0", -7 / (int) zero);
-    show("-7 % 0", -7 % (int) zero);
-    show64("wide / 0", wide / zero);
-    show64("wide % 0", wide % zero);
+    show("7u / 0", __udivsi3(7, 0));
+    show("7u % 0", __umodsi3(7, 0));
+    show("-7 / 0", __divsi3(-7, 0));
+    show("-7 % 0", __modsi3(-7, 0));
+    show64("wide / 0", __udivdi3(wide, 0));
+    show64("wide % 0", __umoddi3(wide, 0));
 #else
     show("7u / 0", 0xffffffff);
     show("7u % 0", 7);

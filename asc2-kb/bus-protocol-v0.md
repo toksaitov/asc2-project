@@ -1,7 +1,7 @@
 Almurut II Bus Protocol v0
 ==========================
 
-Copied on 2026-11-22 from the bench directory of Almurut I (`asc1/bench/`), where the protocol was developed and tested. The file names in the text are those of the bench: `chip-rtl/ab_bus.sv`, `ab_irq.sv`, and `ab_reset.sv` are [asc_bus.sv](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/src/asc_bus.sv), [asc_irq_filter.sv](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/src/asc_irq_filter.sv), and [asc_reset_filter.sv](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/src/asc_reset_filter.sv) in the chip's repository, and the other bench files move into [asc2-bridge/](../asc2-bridge/) in phase 7 of the plan. Status: approved on 2026-11-21 with all five recommended decisions (24-bit address, status on writes, NEXT for fetches, little-endian, no bursts in v0).
+Copied on 2026-11-22 from the bench directory of Almurut I, where the protocol was developed and tested. The file names in the text are those of the bench: `chip-rtl/ab_bus.sv`, `ab_irq.sv`, and `ab_reset.sv` are [ttsky26e-almurut2/src/asc_bus.sv](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/src/asc_bus.sv), [ttsky26e-almurut2/src/asc_irq_filter.sv](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/src/asc_irq_filter.sv), and [ttsky26e-almurut2/src/asc_reset_filter.sv](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/src/asc_reset_filter.sv), and the other bench files move into [asc2-bridge/](../asc2-bridge/) in phase 7 of the plan. Status: approved on 2026-11-21 with all five recommended decisions (24-bit address, status on writes, NEXT for fetches, little-endian, no bursts in v0).
 
 This bus connects the chip to the RP (the RP2040 Pico on the bench, the RP2350 on the Tiny Tapeout devkit). The RP serves all memory and all devices. The chip has no RAM of its own: every instruction fetch and every load or store is a bus transaction.
 
@@ -9,14 +9,14 @@ This bus connects the chip to the RP (the RP2040 Pico on the bench, the RP2350 o
 
 | Signal | Driven by | Devkit pin | Bench DE10 pin | Bench Pico pin |
 | --- | --- | --- | --- | --- |
-| `uio[7:0]` | whoever owns the bus | uio[0..7], GPIO25-32 | 8 to 24 | GP2 to GP9 |
-| `REQ` | chip | uo_out[0], GPIO33 | 28 | GP10 |
-| `ACK` | RP | ui_in[0], GPIO17 | 32 | GP11 |
-| `IRQ` | RP | ui_in[1], GPIO18 | 34 | GP12 |
-| `RST_N` | RP | rst_n, GPIO14 | 2 | GP0 |
-| `CLK` | RP | clk, GPIO16 | 4 | GP1 |
+| `uio[7:0]` | whoever owns the bus | `uio[0..7]`, GPIO25-32 | 8 to 24 | GP2 to GP9 |
+| `REQ` | chip | `uo_out[0]`, GPIO33 | 28 | GP10 |
+| `ACK` | RP | `ui_in[0]`, GPIO17 | 32 | GP11 |
+| `IRQ` | RP | `ui_in[1]`, GPIO18 | 34 | GP12 |
+| `RST_N` | RP | `rst_n`, GPIO14 | 2 | GP0 |
+| `CLK` | RP | `clk`, GPIO16 | 4 | GP1 |
 
-The debug port (DBG_CK, DBG_DI, DBG_DO) is separate and not part of this protocol. The devkit pins ui_in[3] and uo_out[4] stay free for the devkit's UART. The other unused devkit pins (ui_in[5..7], uo_out[2,3,5..7]) are spare for later versions.
+The debug port (`DBG_CK`, `DBG_DI`, `DBG_DO`) is separate and not part of this protocol. The devkit pins `ui_in[3]` and `uo_out[4]` stay free for the devkit's UART. The other unused devkit pins (`ui_in[5..7]`, `uo_out[2,3,5..7]`) are spare for later versions.
 
 ## Handshake
 
@@ -38,7 +38,7 @@ Only the owner drives `uio`, and ownership changes hands only one way: the owner
 
 Every transaction has the same shape, which keeps the chip's bus logic to one small state machine.
 
-```
+```text
 chip sends:  HDR  [A0 A1 A2]  [D0 .. Dn-1]     address unless NEXT; data only for a write
 handoff:     chip turns uio off, toggles REQ
 RP sends:    STAT [D0 .. Dn-1]                 data only for a read that succeeded
@@ -72,7 +72,7 @@ Any status other than OK is a precise fault: the chip traps on the instruction t
 
 ## Example: a sequential 4-byte instruction fetch (NEXT)
 
-```
+```text
 step  strobe      uio carries    meaning
   1   REQ toggle  HDR (chip)     read, next, size 4, fetch
   2   ACK toggle  -              header taken
@@ -103,7 +103,7 @@ Test 3 measures how long a round trip takes on the bench. For example, at 100 ns
 
 * **Reset:** the RP holds `RST_N` low until the boot image is in its RAM, `uio` is released and `ACK` is low. The chip resets `REQ` low. The reset PC is an ISA decision; 0x000000 is proposed.
 * **Reset filter:** the chip synchronizes `RST_N` and changes its reset state only after the new level has held for 8 clocks, so short glitches neither reset nor release it. Added after Test 3, where `RST_N` glitches reset the chip side mid-run at 12.5 MHz and above. The RP must hold `RST_N` low for at least 8 chip clocks.
-* **IRQ:** a level signal, high while any device interrupt is pending. The chip takes it between instructions. The handler finds and clears the cause through device registers.
+* **`IRQ`:** a level signal, high while any device interrupt is pending. The chip takes it between instructions. The handler finds and clears the cause through device registers.
 * **Memory map (proposal, as served in Test 4):**
   * 0x000000 to 0x7FFFFF: RAM. The RP2040 offers about 192 KB, the RP2350 about 400 KB, and up to 8 MB with PSRAM. The top 4 KB served is kernel-only (user accesses get PROTECTION).
   * 0x800000 to 0xFEFFFF: a read-only window onto the RP's flash, for data reads and instruction fetches; writes get BUS_ERROR. Test 4 serves 768 KB of the Pico's flash here.
@@ -117,7 +117,7 @@ Test 3 measures how long a round trip takes on the bench. For example, at 100 ns
     | 0xFF000C | TIMER, microseconds | read |
     | 0xFF0010 | CON_STAT: bit 0 input byte waiting, bit 1 output ready | read |
     | 0xFF0014 | CON_DATA: read the next input byte (0x100 if none), write an output byte | read, write |
-    | 0xFF0018 | IRQ_ACK: read the IRQ line, write to drop it | read, write |
+    | 0xFF0018 | IRQ_ACK: read the `IRQ` line, write to drop it | read, write |
     | 0xFF0020 | DISK_SEC, sector number | read, write |
     | 0xFF0024 | DISK_BUF, RAM address of a 4 KB buffer | read, write |
     | 0xFF0028 | DISK_CMD: 1 read the sector into the buffer, 2 write the buffer to the sector | read, write |

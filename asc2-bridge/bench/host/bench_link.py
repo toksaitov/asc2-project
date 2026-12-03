@@ -29,7 +29,8 @@ class Pico:
             raise BenchError(f"expected exactly one Pico serial port, found {ports}")
         self.port = ports[0]
         self.fd = os.open(self.port, os.O_RDWR | os.O_NOCTTY)
-        tty.setraw(self.fd)
+        # TCSANOW, as in ../../host/bridge.py; the lines below drop what has come
+        tty.setraw(self.fd, termios.TCSANOW)
         attrs = termios.tcgetattr(self.fd)
         attrs[4] = attrs[5] = termios.B115200
         termios.tcsetattr(self.fd, termios.TCSANOW, attrs)

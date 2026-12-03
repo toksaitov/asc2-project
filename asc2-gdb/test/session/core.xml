@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!-- A description with the core feature of Alm alone, as a server that
+     has no control registers would send it. session.sh gives it to GDB
+     with `set tdesc filename` for the session of traps-core.gdb.  -->
+
+<!DOCTYPE target SYSTEM "gdb-target.dtd">
+<target version="1.0">
+  <architecture>alm</architecture>
+  <xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="../../gdb/features/alm-core.xml"/>
+</target>

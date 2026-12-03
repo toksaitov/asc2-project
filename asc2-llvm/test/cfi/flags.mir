@@ -1,0 +1,40 @@
+# Under the Apache License v2.0 with LLVM Exceptions, as LLVM is.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# A frame beyond a 16-bit displacement with the flags live across a store to
+# its far slot, for the check of the call frame information by unwind.py.
+# The address of the slot is formed with `add`, which changes the flags, so
+# the code saves them with `push flags` and takes them back with `pop flags`
+# between the compare and the jump. Those two move `sp` inside the body, where
+# the CFA is reckoned from `fp`. flags.c calls `far` and checks what
+# it returns: 2 for 0, 1 for any other argument.
+
+--- |
+  define i32 @far(i32 %x) uwtable { ret i32 0 }
+...
+---
+name: far
+tracksRegLiveness: true
+fixedStack:
+  - { id: 0, offset: 0, size: 4, alignment: 4, isImmutable: true }
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1
+    $r0 = LRm %fixed-stack.0, 0 :: (load (s32) from %fixed-stack.0)
+    CMPri 0, $r0, implicit-def $flags
+  bb.1:
+    successors: %bb.2, %bb.3
+    liveins: $r0, $flags
+    SRm $r0, %stack.0, 0
+    JEi %bb.3, implicit killed $flags
+  bb.2:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.3:
+    $r0 = LI 2
+    RET implicit $r0
+...

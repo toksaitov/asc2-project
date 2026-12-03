@@ -6,29 +6,29 @@
 // ../fpga-common/bridge_wires.sv with the Tiny Tapeout top module unchanged, the
 // delays of its pins, and the guard of the bus:
 //
-//   port         board pin  Pico   job
-//   clk50        P11               the 50 MHz clock of the board
-//   pi_rst_n     W10        GP0    the reset, low to reset
-//   pi_clk       W9         GP1    the clock from the Pico
-//   uio[0]       W7         GP2    the bytes of the bus
-//   uio[1]       V5         GP3
-//   uio[2]       AA15       GP4
-//   uio[3]       W13        GP5
-//   uio[4]       AB13       GP6
-//   uio[5]       Y11        GP7
-//   uio[6]       W11        GP8
-//   uio[7]       AA10       GP9
-//   req          Y7         GP10   REQ, the strobe of the chip
-//   pi_ack       Y6         GP11   ACK, the strobe of the Pico
-//   pi_irq       Y5         GP12   IRQ, high while a device of the Pico asks
-//   pi_stop      Y4         GP13   STOP from the Pico
-//   pi_drives    Y3         GP14   high while the Pico drives uio
-//   chip_drives  AA2        GP15   high while the chip drives uio
-//   kbd_clk      W8         GP16   the clock line of the keyboard
-//   kbd_data     Y8         GP17   the data line of the keyboard
-//   pi_dbg_ck    V10        GP18   the clock of the debug port
-//   pi_dbg_di    V9         GP19   the data input of the debug port
-//   dbg_do       V8         GP20   the data output of the debug port
+//   port        board pin Pico job
+//   clk50       P11            the 50 MHz clock of the board
+//   pi_rst_n    W10       GP0  the reset, low to reset
+//   pi_clk      W9        GP1  the clock from the Pico
+//   uio[0]      W7        GP2  the bytes of the bus
+//   uio[1]      V5        GP3
+//   uio[2]      AA15      GP4
+//   uio[3]      W13       GP5
+//   uio[4]      AB13      GP6
+//   uio[5]      Y11       GP7
+//   uio[6]      W11       GP8
+//   uio[7]      AA10      GP9
+//   req         Y7        GP10 REQ, the strobe of the chip
+//   pi_ack      Y6        GP11 ACK, the strobe of the Pico
+//   pi_irq      Y5        GP12 IRQ, high while a device of the Pico asks
+//   pi_stop     Y4        GP13 STOP from the Pico
+//   pi_drives   Y3        GP14 high while the Pico drives uio
+//   chip_drives AA2       GP15 high while the chip drives uio
+//   kbd_clk     W8        GP16 the clock line of the keyboard
+//   kbd_data    Y8        GP17 the data line of the keyboard
+//   pi_dbg_ck   V10       GP18 the clock of the debug port
+//   pi_dbg_di   V9        GP19 the data input of the debug port
+//   dbg_do      V8        GP20 the data output of the debug port
 //
 // The slide switch SW8 chooses the clock of the chip. Down: the clock of
 // the board divided by 4, 12.5 MHz. Up: the clock from the Pico, as on a
@@ -94,6 +94,7 @@ module asc2 (
 
     logic       stop;
     logic       frame;
+    logic       bus_off;
 
     // Seven switches are free
     logic       unused_pins;
@@ -138,7 +139,8 @@ module asc2 (
         .dbg_ck        (pi_dbg_ck),
         .dbg_di        (pi_dbg_di),
         .dbg_do        (dbg_do),
-        .frame         (frame)
+        .frame         (frame),
+        .bus_off       (bus_off)
     );
 
     always_comb begin
@@ -151,6 +153,6 @@ module asc2 (
 
         LEDR        = {!pi_rst_n, is_late, is_pi_clk, stop, pi_irq, frame, pi_drives, chip_drives, pi_ack, req};
 
-        unused_pins = &{SW[6:0], pll_clk[4:1], 1'b0};
+        unused_pins = &{SW[6:0], pll_clk[4:1], bus_off, 1'b0};
     end
 endmodule

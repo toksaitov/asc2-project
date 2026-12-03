@@ -1,0 +1,18 @@
+# The files of the first file system of Linux on ASC2, for the kernel's
+# gen_init_cpio, which packs them into the image of the kernel. The build
+# puts the directory of the programs in the place of @BIN@.
+#
+# The kernel opens /dev/console for /init before any program can mount
+# /dev, so that one device is a file here. /init mounts /proc and /dev;
+# /mnt is free for a disk.
+dir /dev 0755 0 0
+nod /dev/console 0600 0 0 c 5 1
+dir /proc 0555 0 0
+dir /mnt 0755 0 0
+dir /bin 0755 0 0
+file /init @BIN@/init 0755 0 0
+file /bin/sh @BIN@/sh 0755 0 0
+file /bin/hello @BIN@/hello 0755 0 0
+file /bin/sleep @BIN@/sleep 0755 0 0
+file /bin/badaddr @BIN@/badaddr 0755 0 0
+file /bin/restart @BIN@/restart 0755 0 0

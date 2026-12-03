@@ -20,6 +20,9 @@
 # A new process starts at `isr_exit`: its kernel stack is built by hand with
 # the words of a process that has just entered the kernel from its first
 # instruction.
+#
+# The debug server of `sys/debug` sets no breakpoint in this file: one here
+# would stop the CPU with a double fault or enter the server again.
 
 .global isr_entry
 .global isr_exit

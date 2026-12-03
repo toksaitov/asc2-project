@@ -21,6 +21,10 @@
 
 #include "sys/lib/kstring.h"
 
+#ifdef GDB_SERVER
+#include "sys/debug/gdb.h"
+#endif
+
 extern char _end[]; // the first byte after the variables of the kernel
 
 #define MAX_PAGES 256 // the kernel gives out this many pages of RAM at the most: 1 MB
@@ -99,6 +103,10 @@ void free_page(void *page)
         --*others;
         return;
     }
+
+#ifdef GDB_SERVER
+    gdb_page_freed(page);
+#endif
 
     *(void **) page = free_list;
     free_list = page;

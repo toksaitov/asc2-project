@@ -1,0 +1,71 @@
+ok      paging is on, and the control register is the kernel's
+ok      the chip reads the top table of the kernel
+ok      the command line is read through the window
+ok      the amount of RAM of the loader is kept
+ok      the top table of the kernel starts empty
+ok      the addresses of vmalloc lie between those of a program and the window
+ok      the addresses of vmalloc have their second tables, and no other address has one
+ok      a new top table has no page of a program and the second tables of the kernel
+ok      a page that may be read is shown to the chip without the right to write
+ok      a page that may be written is clean at first, and the chip may not write it
+ok      a dirty page that may be written is one that the chip may write
+ok      an old page is hidden from the chip, and the kernel knows all of it still
+ok      a page that is young again is shown as before
+ok      a page without the right to read is never shown to the chip
+ok      a page of the kernel is not for user mode
+ok      a change of the protection keeps the page and what is known of it
+ok      a page that loses the right to write stays dirty
+ok      an entry of swap is neither present nor empty, and the chip ignores it
+ok      the mark of a page of one program alone leaves an entry of swap as it is
+ok      memory of a program's own is mapped without the right to write, and a shared file with it
+ok      a switch of the address space names its top table to the chip
+ok      a program runs from a page of its file and reads zero from new memory
+ok      its first instruction and its first read have faulted once each
+ok      the new page is young and clean, and the chip may not write it
+ok      the program writes the page
+ok      the first write to a clean page has faulted once, as a refused write
+ok      the page is dirty now, and the chip may write it
+ok      a second write and a read fault no more
+ok      the first use of an old page faults once and makes it young
+ok      a program gets a page of its stack on its first push
+ok      a program runs a second view of its code, which faults as a fetch
+ok      the kernel reads a page of a program that was not there
+ok      a write of the kernel to a clean page of a program faults and makes the page dirty
+ok      the program reads what the kernel wrote
+ok      a copy by bytes that leaves the memory of a program tells how much is left
+ok      a copy by words does
+ok      a copy between addresses that are no multiples of 4 copies every byte
+ok      the clearing of memory stops at the end of the program's and clears up to there
+ok      the kernel reads nothing where a program has no memory
+ok      the kernel writes nothing where a program may only read
+ok      the kernel reads nothing where a program may not read
+ok      the kernel reads nothing from a page that its file cannot give
+ok      code that may not wait for a page gets none
+ok      and gets it once it may wait
+ok      no failed access of the kernel has sent a signal
+ok      a read where a program has no memory gets SIGSEGV for an address without a page
+ok      a read of the address 0 does
+ok      a write to the code of the program gets SIGSEGV for an access that is not allowed
+ok      a write to memory that may only be read does
+ok      a read of memory that may not be used does
+ok      a jump to an address without a page gets SIGSEGV for the fetch
+ok      a read of a page that its file cannot give gets SIGBUS
+ok      a read of the kernel's window, a bus error of the chip, gets SIGSEGV
+ok      the kernel uses a page that it has mapped at an address of vmalloc
+ok      a program may not, and gets SIGSEGV
+ok      after a fork the parent writes its own copy of a page
+ok      the kernel's page at the address of vmalloc is in the other address space too
+ok      the child reads the page as it was, at the same address
+ok      the child, alone with the page now, writes it with one fault and no copy
+ok      the child reads a page of the shared file
+ok      a write that the TLB refuses and the table allows faults once and is made
+ok      the handler has emptied the TLB for it before it asked the common code
+ok      the kernel reads nothing from a page that it has no memory for
+ok      a program waits until the kernel has made room for the page
+ok      the parent has its page and the page of the file, after the switch back
+ok      the kernel repairs a fault of its own with interrupts off as they were
+ok      and a fault of a program that runs with interrupts on with interrupts on
+ok      the common entry code has heard of both ends of every fault
+ok      the handler has always left with interrupts off
+ok      no fault has left the lock of an address space held
+PASSED

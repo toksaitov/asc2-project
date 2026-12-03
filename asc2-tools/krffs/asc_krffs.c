@@ -4,11 +4,14 @@
 
     The disk of Almurut II has KRFFS, the file system of Rach2:
     `asc2-rach2/sys/fs/krffs.c` explains it, and `krffs_format.h` next to it
-    has the numbers of the format. The tool has four commands:
+    has the numbers of the format. The tool has five commands:
 
         asc_krffs make IMAGE SIZE_KB [FILE...]
             Writes a new image of SIZE_KB kilobytes with the given files of
             the Mac. A file keeps its name without its directories.
+        asc_krffs add IMAGE FILE...
+            Puts more files of the Mac into an image. The image stays as it
+            was unless every file has found its room.
         asc_krffs list IMAGE
             Prints the size and the name of every file, as `ls` of the
             machine does.
@@ -340,6 +343,21 @@ static int make_image(const char *image_path, const char *size_arg, int file_cou
     return write_file(image_path, image, image_size) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
+static int add_files(const char *image_path, int file_count, char *file_paths[])
+{
+    if (!read_image(image_path)) {
+        return EXIT_FAILURE;
+    }
+
+    for (int i = 0; i < file_count; ++i) {
+        if (!add_file(file_paths[i])) {
+            return EXIT_FAILURE;
+        }
+    }
+
+    return write_file(image_path, image, image_size) ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
 static int list_image(void)
 {
     node_t node;
@@ -476,6 +494,10 @@ int main(int argc, char *argv[])
         return make_image(argv[2], argv[3], argc - 4, &argv[4]);
     }
 
+    if (argc >= 4 && strcmp(argv[1], "add") == 0) {
+        return add_files(argv[2], argc - 3, &argv[3]);
+    }
+
     if ((argc == 3 && (strcmp(argv[1], "list") == 0 || strcmp(argv[1], "check") == 0)) ||
         (argc == 5 && strcmp(argv[1], "get") == 0)) {
         if (!read_image(argv[2])) {
@@ -494,6 +516,7 @@ int main(int argc, char *argv[])
 
     fputs("Usage:\n"
               "\t" PROGRAM_NAME " make image size_in_kb [file...]\n"
+              "\t" PROGRAM_NAME " add image file...\n"
               "\t" PROGRAM_NAME " list image\n"
               "\t" PROGRAM_NAME " get image name output_file\n"
               "\t" PROGRAM_NAME " check image\n", stderr);

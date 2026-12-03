@@ -1,3 +1,5 @@
+#include <errno.h>
+#include <fcntl.h>
 #include <ncurses.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -5,10 +7,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "asc.h"
 
+#ifndef PROGRAM_NAME
 #define PROGRAM_NAME "asc"
+#endif
 #define HELP_MSG "Zoom out in the terminal to see all panels. "                                       \
                  "Press 'ctrl+c' to exit, 'ctrl+z' to pause/continue. "                               \
                  "When paused: 's' steps one instruction, 'j' and 'k' scroll the memory panel, "      \
@@ -25,10 +33,10 @@
 #define MEM_PAD_HEIGHT  72
 #define FOOT_PAD_HEIGHT 1
 
-#define MEM_ROW_SIZE   8                    // bytes in one row of the memory panel (see `mem_to_string`)
-#define MEM_SCRL_ROWS  16                   // rows that one key press scrolls the memory panel by
-#define STEPS_PER_FRAME 5000                // instructions between two updates of the screen
-#define FRAME_TIME_MS   16                  // time to wait for a key between two updates of the screen
+#define MEM_ROW_SIZE   8     // bytes in one row of the memory panel (see `mem_to_string`)
+#define MEM_SCRL_ROWS  16    // rows that one key press scrolls the memory panel by
+#define STEPS_PER_FRAME 5000 // instructions between two updates of the screen
+#define FRAME_TIME_MS   16   // time to wait for a key between two updates of the screen
 
 static volatile sig_atomic_t should_exit = false;
 static volatile sig_atomic_t paused = false;
@@ -48,74 +56,6 @@ static void signal_handler(int sig)
     signal(SIGTSTP, signal_handler);
 }
 
-/*
-    Reads a whole file into memory. An empty file gives a buffer of one byte so
-    that the result is never NULL on success.
-*/
-static uint8_t *read_file(const char *path, size_t *size)
-{
-    assert(path != NULL);
-    assert(size != NULL);
-
-    uint8_t *bytes = NULL;
-    FILE *file = fopen(path, "rb");
-    if (file == NULL) {
-        perror(path);
-        return NULL;
-    }
-
-    long file_size = -1;
-    if (fseek(file, 0, SEEK_END) == 0) {
-        file_size = ftell(file);
-    }
-    if (file_size < 0 || fseek(file, 0, SEEK_SET) != 0) {
-        perror(path);
-        goto end;
-    }
-
-    bytes = (uint8_t *) malloc(file_size > 0 ? (size_t) file_size : 1);
-    if (bytes == NULL) {
-        perror("Not enough memory to read a file");
-        goto end;
-    }
-
-    if (file_size > 0 && fread(bytes, (size_t) file_size, 1, file) != 1) {
-        perror(path);
-        free(bytes);
-        bytes = NULL;
-        goto end;
-    }
-
-    *size = (size_t) file_size;
-
-end:
-    fclose(file);
-
-    return bytes;
-}
-
-static bool write_file(const char *path, uint8_t *bytes, size_t size)
-{
-    assert(path != NULL);
-    assert(bytes != NULL);
-
-    FILE *file = fopen(path, "wb");
-    if (file == NULL) {
-        perror(path);
-        return false;
-    }
-
-    bool status = size == 0 || fwrite(bytes, size, 1, file) == 1;
-    if (fclose(file) != 0) {
-        status = false;
-    }
-    if (!status) {
-        perror(path);
-    }
-
-    return status;
-}
-
 int main(int argc, char *argv[])
 {
     int status = EXIT_FAILURE;
@@ -130,6 +70,7 @@ int main(int argc, char *argv[])
         .text_sec = NULL,
         .data_sec = NULL
     };
+    int disk_fd = -1;
     uint8_t *disk = NULL;
     size_t disk_size = 0;
 
@@ -160,7 +101,7 @@ int main(int argc, char *argv[])
             "\n"
             "\t-p  start paused\n"
             "\t-k  send the keys to the keyboard controller instead of the console\n"
-            "\t-d  use the file as the disk; the file is written back at exit\n",
+            "\t-d  use a writable file as the disk\n",
             PROGRAM_NAME
         );
         goto end;
@@ -170,8 +111,35 @@ int main(int argc, char *argv[])
         goto end;
     }
 
-    if (disk_file_path != NULL && (disk = read_file(disk_file_path, &disk_size)) == NULL) {
-        goto end;
+    if (disk_file_path != NULL) {
+        struct stat info;
+        disk_fd = open(disk_file_path, O_RDWR);
+        if (disk_fd < 0 || fstat(disk_fd, &info) != 0) {
+            perror(disk_file_path);
+            goto end;
+        }
+        if (flock(disk_fd, LOCK_EX | LOCK_NB) != 0) {
+            if (errno == EWOULDBLOCK) {
+                fprintf(stderr, "Disk image is in use: %s\n", disk_file_path);
+            } else {
+                perror(disk_file_path);
+            }
+            goto end;
+        }
+        if (!S_ISREG(info.st_mode) || info.st_size < 0 || (uintmax_t) info.st_size > SIZE_MAX) {
+            fprintf(stderr, "Invalid disk image: %s\n", disk_file_path);
+            goto end;
+        }
+        disk_size = (size_t) info.st_size;
+        if (disk_size != 0) {
+            // The guest writes directly into its disk. An idle machine changes no bytes.
+            disk = mmap(NULL, disk_size, PROT_READ | PROT_WRITE, MAP_SHARED, disk_fd, 0);
+            if (disk == MAP_FAILED) {
+                disk = NULL;
+                perror(disk_file_path);
+                goto end;
+            }
+        }
     }
 
     signal(SIGINT,  signal_handler);
@@ -381,13 +349,14 @@ end:
     }
 
     if (disk != NULL) {
-        // The disk keeps what the machine has written to it
-        if (status == EXIT_SUCCESS && !write_file(disk_file_path, disk, disk_size)) {
+        if (msync(disk, disk_size, MS_SYNC) != 0) {
+            perror(disk_file_path);
             status = EXIT_FAILURE;
         }
-
-        free(disk);
-        disk = NULL;
+        munmap(disk, disk_size);
+    }
+    if (disk_fd >= 0) {
+        close(disk_fd);
     }
 
     firmware_free(&frm);

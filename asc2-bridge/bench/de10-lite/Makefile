@@ -1,3 +1,6 @@
+FOLDER_VARIABLES=BUS CHIP_DIR ROOT
+include ../../../folders.mk
+
 PROJECT=bench_mem
 
 # Loads the design into the FPGA's SRAM over JTAG. Nothing here writes the
@@ -6,7 +9,14 @@ PROJECT=bench_mem
 # The bus unit of the chip, from a clone of its repository beside this one
 # (`../../../chip.mk`). `bench_mem.qsf` names the same three files.
 ROOT=../../..
+# ROOT names the file read here, and CHIP_DIR and CHIP_INFO the chip and the
+# info.yaml that file reads at once, so all three are checked before they are
+# used, whatever the command line gave (the check above leaves a value with a
+# "$" to the end)
+$(call FOLDER_CHECK,ROOT)
 include $(ROOT)/chip.mk
+$(call FOLDER_CHECK,CHIP_DIR)
+$(call FOLDER_CHECK,CHIP_INFO)
 BUS=$(CHIP_DIR)/src
 
 .PHONY: all
@@ -35,3 +45,6 @@ sim:
 .PHONY: clean
 clean:
 	rm -rf db incremental_db output_files obj_tb obj_tb.log
+
+# The folder variables listed at the top, now that all of them are set
+$(foreach v,$(FOLDER_VARIABLES),$(call FOLDER_CHECK,$(v)))

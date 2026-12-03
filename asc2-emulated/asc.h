@@ -14,15 +14,15 @@
 
 /* Device */
 
-#define CPU_INST_SIZE 4           // fixed size of every instruction in bytes
-#define CPU_REGS      13          // number of CPU registers that an instruction can name
-#define CPU_CTRL_REGS 9           // number of control registers
-#define CPU_TLB_SIZE  8           // number of translations kept in the translation lookaside buffer (TLB)
-#define CPU_IC_LINES  4           // lines of eight words in the instruction cache
-#define CPU_DOT_ROWS  3           // rows of four cells in the array of the dot products, from 1 to 4
-#define CPU_DOT_REGS  8           // number of registers of the array that an instruction can name
-#define CPU_EXCPTS    8           // number of interrupt vectors reserved for CPU exceptions
-#define CPU_RESET_IP  0x80800000  // address of the first instruction after reset (the start of the boot ROM seen through the kernel window)
+#define CPU_INST_SIZE 4          // fixed size of every instruction in bytes
+#define CPU_REGS      13         // number of CPU registers that an instruction can name
+#define CPU_CTRL_REGS 9          // number of control registers
+#define CPU_TLB_SIZE  8          // number of translations kept in the translation lookaside buffer (TLB)
+#define CPU_IC_LINES  4          // lines of eight words in the instruction cache
+#define CPU_DOT_ROWS  3          // rows of four cells in the array of the dot products, from 1 to 4
+#define CPU_DOT_REGS  8          // number of registers of the array that an instruction can name
+#define CPU_EXCPTS    8          // number of interrupt vectors reserved for CPU exceptions
+#define CPU_RESET_IP  0x80800000 // address of the first instruction after reset (the start of the boot ROM seen through the kernel window)
 
 #define CPU_EXCPT_INVALID_INSTR 0 // exception vector for an undefined instruction encoding
 #define CPU_EXCPT_PRIVILEGED    1 // exception vector for a privileged instruction in user mode
@@ -32,62 +32,74 @@
 #define CPU_EXCPT_BUS_ERROR     5 // exception vector for an address of the kernel window in user mode, or an access refused on the bus
 #define CPU_EXCPT_INT           6 // exception vector for the `int` instruction
 
-#define PAGE_SIZE   0x1000        // size of a page of virtual memory in bytes
-#define KERN_BASE   0x80000000    // start of the kernel-only window that maps straight to the lower half of physical memory
-#define RAM_BASE    0x000000      // physical address of RAM
-#define RAM_SIZE    0x30000       // amount of RAM (192 KB)
-#define ROM_BASE    0x800000      // physical address of the boot ROM
-#define ROM_SIZE    0x40000       // size of the boot ROM (256 KB); the bytes after a firmware image are zeros
-#define RP_BASE     0xFF0000      // physical address of the device registers served by the RP2040
-#define RP_SIZE     0x10000       // size of the range of the device registers
-#define HIGH_BASE   0xFFFFF000    // physical address of the high page: the last page of the 32-bit physical address space, which starts with a little RAM for tests of addresses above 16 MB
-#define HIGH_SIZE   0x400         // amount of RAM at the start of the high page (1 KB, which an RP2350 has left next to RAM and the image)
-#define PT_ADDR_END 0x800000      // end of the physical addresses where a page table may lie: the 8 MB that hold RAM
-#define IVT_SIZE    0x400         // size of the interrupt vector table at physical address 0 (256 entries, each entry is the 4-byte address of a handler)
+#define PAGE_SIZE   0x1000     // size of a page of virtual memory in bytes
+#define KERN_BASE   0x80000000 // start of the kernel-only window that maps straight to the lower half of physical memory
+#define RAM_BASE    0x000000   // physical address of RAM
+#ifndef RAM_SIZE
+#define RAM_SIZE    0x30000    // amount of RAM (192 KB); a build may set another amount, up to the 8 MB below the boot ROM
+#endif
+#ifndef RP_DMA_SIZE
+#define RP_DMA_SIZE RAM_SIZE   // the RAM from 0 that the RP2040's disk reaches; the Tang Nano 20K with its SDRAM sets 192 KB in 8 MB
+#endif
+#define ROM_BASE    0x800000   // physical address of the boot ROM
+#define ROM_SIZE    0x40000    // size of the boot ROM (256 KB); the bytes after a firmware image are zeros
+#define RP_BASE     0xFF0000   // physical address of the device registers served by the RP2040
+#define RP_SIZE     0x10000    // size of the range of the device registers
+#define HIGH_BASE   0xFFFFF000 // physical address of the high page: the last page of the 32-bit physical address space, which starts with a little RAM for tests of addresses above 16 MB
+#define HIGH_SIZE   0x400      // amount of RAM at the start of the high page (1 KB, which an RP2350 has left next to RAM and the image)
+#define PT_ADDR_END 0x800000   // end of the physical addresses where a page table may lie: the 8 MB that hold RAM
+#define IVT_SIZE    0x400      // size of the interrupt vector table at physical address 0 (256 entries, each entry is the 4-byte address of a handler)
 
-#define PIC_CMD_IO_PORT  0x20     // interrupt controller's command IO port to configure it
-#define PIC_DATA_IO_PORT 0x21     // interrupt controller's data IO port to query its state or configure it
+// RAM is whole pages: the page of the interrupt vector table and at least one more, and it ends where the boot ROM starts or below
+#if RAM_SIZE % PAGE_SIZE != 0 || RAM_SIZE < 2 * PAGE_SIZE || RAM_SIZE > ROM_BASE - RAM_BASE
+#error "RAM_SIZE must be a multiple of the page size, from two pages to the 8 MB below the boot ROM"
+#endif
+
+#define PIC_CMD_IO_PORT  0x20       // interrupt controller's command IO port to configure it
+#define PIC_DATA_IO_PORT 0x21       // interrupt controller's data IO port to query its state or configure it
 #define PIC_LEVEL_LINES  0b00000100 // interrupt lines that are levels: such a line is pending for as long as its device holds it
 
-#define PIT_IRQ          0        // interrupt line of the timer in PIC
-#define PIT_CMD_IO_PORT  0x43     // timer's command IO port to configure it
-#define PIT_DATA_IO_PORT 0x40     // timer's data IO port to query its state or configure it
-#define PIT_PRESCALER    256      // number of chip clocks in one step of the timer (the emulator has no clock and steps the timer once per instruction)
+#define PIT_IRQ          0    // interrupt line of the timer in PIC
+#define PIT_CMD_IO_PORT  0x43 // timer's command IO port to configure it
+#define PIT_DATA_IO_PORT 0x40 // timer's data IO port to query its state or configure it
+#define PIT_PRESCALER    256  // number of chip clocks in one step of the timer (the emulator has no clock and steps the timer once per instruction)
 
-#define KBDC_IRQ           1      // interrupt line of the keyboard controller in PIC
-#define KBDC_DATA_IO_PORT  0x60   // keyboard controller's data port to read the scancode register
-#define KBDC_STAT_IO_PORT  0x64   // keyboard controller's status port to query its state and to clear the mark of a lost byte
+#define KBDC_IRQ           1    // interrupt line of the keyboard controller in PIC
+#define KBDC_DATA_IO_PORT  0x60 // keyboard controller's data port to read the scancode register
+#define KBDC_STAT_IO_PORT  0x64 // keyboard controller's status port to query its state and to clear the mark of a lost byte
 
-#define RP_IRQ             2      // interrupt line in PIC shared by all devices of the RP2040
-#define RP_ID_ADDR         0xFF0000 // read-only register with the bytes "ALM2"
-#define RP_SCRATCH_ADDR    0xFF0004 // read-write register with no effect, to test the bus
-#define RP_RAM_SIZE_ADDR   0xFF0008 // read-only register with the amount of RAM in bytes, a multiple of the page size
-#define RP_TIME_ADDR       0xFF000C // read-only register with the number of microseconds since reset
-#define RP_CON_STAT_ADDR   0xFF0010 // console's status register
-#define RP_CON_DATA_ADDR   0xFF0014 // console's data register: a read takes the next input byte (0x100 if there is none), a write prints a byte
-#define RP_IRQ_STAT_ADDR   0xFF0018 // devices that request an interrupt now; writing 1 to the disk's bit clears it
-#define RP_IRQ_ENABLE_ADDR 0xFF001C // devices that are allowed to raise the interrupt line
-#define RP_DISK_SEC_ADDR   0xFF0020 // disk's sector number for the next command
-#define RP_DISK_BUF_ADDR   0xFF0024 // physical address in RAM of a buffer of one sector for the next command
-#define RP_DISK_CMD_ADDR   0xFF0028 // disk's command register: writing 1 reads the sector into the buffer, writing 2 writes the buffer to the sector
-#define RP_DISK_STAT_ADDR  0xFF002C // disk's status register
-#define RP_LOSE_ADDR       0xFF0030 // test register: a write of n makes the RP2040 do the n-th access after this one and never answer it; reads as the number of accesses left
-#define RP_BTN_STAT_ADDR   0xFF0034 // read-only register of the push button: bit 0 is set while the button is down
-#define RP_BTN_COUNT_ADDR  0xFF0038 // read-only register with the number of presses of the button since reset
-#define RP_SCR_STAT_ADDR   0xFF003C // screen's status register
-#define RP_SCR_CMD_ADDR    0xFF0040 // screen's command register: writing 1 shows the frame memory on the screen, writing 2 clears the frame memory
-#define RP_SCR_FRAMES_ADDR 0xFF0044 // read-only register with the number of frames that have reached the screen since reset
-#define RP_SCR_CHAR_ADDR   0xFF0048 // write-only register that draws one character into the frame memory: the character in bits 7:0, its column (0 to 20) in bits 15:8, and its row (0 to 7) in bits 23:16
-#define RP_SCR_RECT_ADDR   0xFF004C // write-only register that draws a rectangle into the frame memory: its left column in bits 6:0, its top row in bits 12:7, its width less 1 in bits 20:13, its height less 1 in bits 26:21, and the way to draw in bits 28:27
-#define RP_SCR_SRC_ADDR    0xFF0050 // physical address in RAM of the picture that the next write to `RP_SCR_BLIT_ADDR` draws
-#define RP_SCR_BLIT_ADDR   0xFF0054 // write-only register that draws the picture into the frame memory: the column of its left edge in bits 7:0 and the row of its top edge in bits 15:8, both signed, and the way to draw in bits 17:16
-#define RP_SCR_PIC_ADDR    0xFF0058 // the first of eight registers that name four pictures for user programs: two registers for a picture, the physical address in RAM of the picture and the physical address of the page where it goes on if it does not end in its first page (0 if the pages lie one after the other)
-#define RP_SCR_MOVE_ADDR   0xFF0078 // write-only register that keeps a point for the next line: x in bits 15:0 and y in bits 31:16, both signed
-#define RP_SCR_LINE_ADDR   0xFF007C // write-only register that draws a lit line from the point that was kept to this one, and keeps it
-#define RP_SCR_PICS        4        // number of these pictures
-#define RP_USER_BASE       0xFF1000 // physical address of the page of the screen and the button, the only device page that takes accesses in user mode: a kernel gives it to the program that draws
-#define RP_USER_SIZE       0x1000   // size of that page
-#define RP_SCR_BASE        0xFF1000 // physical address of the frame memory of the screen
+#define RP_IRQ             2             // interrupt line in PIC shared by all devices of the RP2040
+#define RP_ID_ADDR         0xFF0000      // read-only register with the bytes "ALM2"
+#define RP_SCRATCH_ADDR    0xFF0004      // read-write register with no effect, to test the bus
+#define RP_RAM_SIZE_ADDR   0xFF0008      // read-only register with the amount of RAM in bytes, a multiple of the page size
+#define RP_TIME_ADDR       0xFF000C      // read-only register with the number of microseconds since reset
+#define RP_CON_STAT_ADDR   0xFF0010      // console's status register
+#define RP_CON_DATA_ADDR   0xFF0014      // console's data register: a read takes the next input byte (0x100 if there is none), a write prints a byte
+#define RP_IRQ_STAT_ADDR   0xFF0018      // devices that request an interrupt now; writing 1 to the disk's bit clears it
+#define RP_IRQ_ENABLE_ADDR 0xFF001C      // devices that are allowed to raise the interrupt line
+#define RP_DISK_SEC_ADDR   0xFF0020      // disk's sector number for the next command
+#define RP_DISK_BUF_ADDR   0xFF0024      // physical address in RAM of a buffer of one sector for the next command
+#define RP_DISK_CMD_ADDR   0xFF0028      // disk's command register: writing 1 reads the sector into the buffer, writing 2 writes the buffer to the sector
+#define RP_DISK_STAT_ADDR  0xFF002C      // disk's status register
+#define RP_LOSE_ADDR       0xFF0030      // test register: a write of n makes the RP2040 do the n-th access after this one and never answer it; reads as the number of accesses left
+#define RP_BTN_STAT_ADDR   0xFF0034      // read-only register of the push button: bit 0 is set while the button is down
+#define RP_BTN_COUNT_ADDR  0xFF0038      // read-only register with the number of presses of the button since reset
+#define RP_SCR_STAT_ADDR   0xFF003C      // screen's status register
+#define RP_SCR_CMD_ADDR    0xFF0040      // screen's command register: writing 1 shows the frame memory on the screen, writing 2 clears the frame memory
+#define RP_SCR_FRAMES_ADDR 0xFF0044      // read-only register with the number of frames that have reached the screen since reset
+#define RP_SCR_CHAR_ADDR   0xFF0048      // write-only register that draws one character into the frame memory: the character in bits 7:0, its column (0 to 20) in bits 15:8, and its row (0 to 7) in bits 23:16
+#define RP_SCR_RECT_ADDR   0xFF004C      // write-only register that draws a rectangle into the frame memory: its left column in bits 6:0, its top row in bits 12:7, its width less 1 in bits 20:13, its height less 1 in bits 26:21, and the way to draw in bits 28:27
+#define RP_SCR_SRC_ADDR    0xFF0050      // physical address in RAM of the picture that the next write to `RP_SCR_BLIT_ADDR` draws
+#define RP_SCR_BLIT_ADDR   0xFF0054      // write-only register that draws the picture into the frame memory: the column of its left edge in bits 7:0 and the row of its top edge in bits 15:8, both signed, and the way to draw in bits 17:16
+#define RP_SCR_PIC_ADDR    0xFF0058      // the first of eight registers that name four pictures for user programs: two registers for a picture, the physical address in RAM of the picture and the physical address of the page where it goes on if it does not end in its first page (0 if the pages lie one after the other)
+#define RP_SCR_MOVE_ADDR   0xFF0078      // write-only register that keeps a point for the next line: x in bits 15:0 and y in bits 31:16, both signed
+#define RP_SCR_LINE_ADDR   0xFF007C      // write-only register that draws a lit line from the point that was kept to this one, and keeps it
+#define RP_DISK_SUM_ADDR   0xFF0080      // disk's sum register: the sum of a sector, which the CPU writes after each read and before each write for the RP2040 to compare with the sum of what it has sent or got
+#define RP_FLIP_ADDR       0xFF0084      // test register: a write of n makes the RP2040 flip bit 0 of the value of the n-th access after this one, as a broken wire of the bus would; reads as the number of accesses left
+#define RP_SCR_PICS        4             // number of these pictures
+#define RP_USER_BASE       0xFF1000      // physical address of the page of the screen and the button, the only device page that takes accesses in user mode: a kernel gives it to the program that draws
+#define RP_USER_SIZE       0x1000        // size of that page
+#define RP_SCR_BASE        0xFF1000      // physical address of the frame memory of the screen
 #define RP_USER_SCR_STAT_ADDR   0xFF1400 // registers in the user page that work as those above: the screen's status,
 #define RP_USER_SCR_CMD_ADDR    0xFF1404 // its commands "show" and "clear",
 #define RP_USER_SCR_FRAMES_ADDR 0xFF1408 // the number of frames,
@@ -99,23 +111,23 @@
 #define RP_USER_TIME_ADDR       0xFF1420 // the clock in microseconds,
 #define RP_USER_SCR_MOVE_ADDR   0xFF1424 // and the two registers of the lines: the point,
 #define RP_USER_SCR_LINE_ADDR   0xFF1428 // and the line to it
-#define RP_SCR_SIZE        0x400    // size of the frame memory: 64 rows of 16 bytes, a bit per pixel
-#define RP_SCR_WIDTH       128      // pixels in a row of the screen
-#define RP_SCR_HEIGHT      64       // rows of the screen
-#define RP_SCR_CHAR_WIDTH  6        // pixels that a character takes in a row: five of its own and an empty one
-#define RP_SCR_CHAR_HEIGHT 8        // rows that a character takes: seven of its own and an empty one
-#define RP_SCR_POINT_MIN   (-512)   // the points of a line lie from here
-#define RP_SCR_POINT_MAX   511      // to here
-#define RP_SCR_COLS        21       // characters in a row of text
-#define RP_SCR_ROWS        8        // rows of text
-#define RP_DISK_SEC_SIZE   0x1000 // size of a disk sector in bytes
-#define RP_CON_BUFF_SIZE   256    // number of console input bytes that the RP2040 holds for the CPU
-#define RP_US_PER_STEP     8      // microseconds the emulator adds to the RP2040's clock per instruction (about the time of one fetch over the bus)
+#define RP_SCR_SIZE        0x400         // size of the frame memory: 64 rows of 16 bytes, a bit per pixel
+#define RP_SCR_WIDTH       128           // pixels in a row of the screen
+#define RP_SCR_HEIGHT      64            // rows of the screen
+#define RP_SCR_CHAR_WIDTH  6             // pixels that a character takes in a row: five of its own and an empty one
+#define RP_SCR_CHAR_HEIGHT 8             // rows that a character takes: seven of its own and an empty one
+#define RP_SCR_POINT_MIN   (-512)        // the points of a line lie from here
+#define RP_SCR_POINT_MAX   511           // to here
+#define RP_SCR_COLS        21            // characters in a row of text
+#define RP_SCR_ROWS        8             // rows of text
+#define RP_DISK_SEC_SIZE   0x1000        // size of a disk sector in bytes
+#define RP_CON_BUFF_SIZE   256           // number of console input bytes that the RP2040 holds for the CPU
+#define RP_US_PER_STEP     8             // microseconds the emulator adds to the RP2040's clock per instruction (about the time of one fetch over the bus)
 #ifndef RP_SCR_STEPS
-#define RP_SCR_STEPS       512    // instructions that the way of a frame to the screen takes in the emulator (about 4 ms; the real time depends on the screen)
+#define RP_SCR_STEPS       512           // instructions that the way of a frame to the screen takes in the emulator (about 4 ms; the real time depends on the screen)
 #endif
 #ifndef RP_DISK_STEPS
-#define RP_DISK_STEPS      16     // instructions that a disk command takes in the emulator (a real disk takes far longer, and not the same time twice; a build may set another number to measure with)
+#define RP_DISK_STEPS      16            // instructions that a disk command takes in the emulator (a real disk takes far longer, and not the same time twice; a build may set another number to measure with)
 #endif
 
 #define FIRMWARE_TEXT_ADDR (KERN_BASE + ROM_BASE)          // address of the text section of a firmware image (the boot ROM)
@@ -275,6 +287,16 @@ typedef struct cpu
         The chip does not notice a write to memory. A program that writes
         instructions and then runs them must pass one of these in between;
         the call of the kernel that loads a program does.
+
+        Safe Start:
+
+        The chip reads its input SAFE_N while the reset holds. If the pin is
+        low then, the chip has taken the safe start: until the next reset
+        every fetch carries its address and the cache keeps nothing,
+        whatever a program writes to F and C. The two bits read back as
+        they were written. A chip with a fault in the sequential fetch or in
+        the cache then still runs every program, with more bytes on the
+        bus. `safe` below is that choice.
     */
     uint32_t ctrl;        // `cr0`
     uint32_t saved_ip;    // `cr1`, address at which to continue after the last interrupt or exception
@@ -296,9 +318,9 @@ typedef struct cpu
             S (Status): Answer of the bus to the failed access or to the failed page table read (the `BUS_STAT_` codes), 0 if the bus was not asked
             R (Reserved): Reserved for future use, reads as zero
     */
-    uint32_t cause;       // `cr5`
-                          // `cr6` is the stack pointer of user mode (`usp` above)
-                          // `cr7` loads a translation into the TLB when it is written, and reads as zero
+    uint32_t cause; // `cr5`
+                    // `cr6` is the stack pointer of user mode (`usp` above)
+                    // `cr7` loads a translation into the TLB when it is written, and reads as zero
     /*
         Lock of the Debug Port (`cr8`):
 
@@ -312,7 +334,7 @@ typedef struct cpu
         hides the registers on the port and touches nothing else: the bus,
         the clock, the reset, and the STOP pin work as before.
     */
-    bool dbg_locked;      // `cr8`
+    bool dbg_locked; // `cr8`
 
     /* Array of the Dot Products */
 
@@ -388,15 +410,16 @@ typedef struct cpu
 
     /* Execution State */
 
-    bool halted;       // the CPU has executed `hlt` and waits for an interrupt
-    bool fetch_run;    // the RP2040 can serve the next fetch with no address (see "Sequential Fetch" above)
+    bool halted;    // the CPU has executed `hlt` and waits for an interrupt
+    bool fetch_run; // the RP2040 can serve the next fetch with no address (see "Sequential Fetch" above)
+    bool safe;      // the chip has taken the safe start (see "Safe Start" above); a program cannot change it
 
     /* Instruction Cache (see "Instruction Cache" above) */
 
-    uint32_t ic_tag[CPU_IC_LINES];       // number of the block of 32 bytes that a line holds words of
-    uint8_t ic_valid[CPU_IC_LINES];      // a bit for each word of a line that has been fetched
-    uint32_t ic_data[CPU_IC_LINES * 8];  // the words
-    bool double_fault; // the CPU has stopped on an exception raised while the trap record was protected; only a reset leaves this state
+    uint32_t ic_tag[CPU_IC_LINES];      // number of the block of 32 bytes that a line holds words of
+    uint8_t ic_valid[CPU_IC_LINES];     // a bit for each word of a line that has been fetched
+    uint32_t ic_data[CPU_IC_LINES * 8]; // the words
+    bool double_fault;                  // the CPU has stopped on an exception raised while the trap record was protected; only a reset leaves this state
 
     /* Utility Fields (not part of a real device) */
 
@@ -541,8 +564,8 @@ typedef struct cpu
 
 typedef struct mem
 {
-    uint8_t ram[RAM_SIZE]; // RAM bytes with indices representing physical addresses from `RAM_BASE`.
-    uint8_t rom[ROM_SIZE]; // boot ROM bytes with indices representing physical addresses from `ROM_BASE`.
+    uint8_t ram[RAM_SIZE];   // RAM bytes with indices representing physical addresses from `RAM_BASE`.
+    uint8_t rom[ROM_SIZE];   // boot ROM bytes with indices representing physical addresses from `ROM_BASE`.
     uint8_t high[HIGH_SIZE]; // bytes of the RAM in the high page with indices representing physical addresses from `HIGH_BASE`.
 } mem_t;
 
@@ -554,8 +577,8 @@ typedef enum pic_state
 
 typedef struct pic
 {
-    uint8_t imr; // mask that controls which interrupt request lines are disabled (1) and which are enabled (0)
-    uint8_t irr; // request register with one pending bit per interrupt line, latched regardless of the mask
+    uint8_t imr;     // mask that controls which interrupt request lines are disabled (1) and which are enabled (0)
+    uint8_t irr;     // request register with one pending bit per interrupt line, latched regardless of the mask
     uint8_t vec_off; // offset of the interrupt vector to use to trigger interrupt requests
 
     /* Utility Fields (may not be a part of a real device) */
@@ -644,25 +667,48 @@ typedef struct rp
         The interrupt line is high while a device requests an interrupt and is
         enabled.
     */
-    uint32_t irq_stat;   // the D and B bits are stored; C follows the input queue
+    uint32_t irq_stat; // the D and B bits are stored; C follows the input queue
     uint32_t irq_enable;
 
     /*
         Disk's Status Register Bits:
-            RRRRRRRRRRRRRRRRRRRRRRRRRRRRRREB
+            RRRRRRRRRRRRRRRRRRRRRRRRRRRRRSEB
 
             B (Busy): Set while a command is running; the buffer must not be touched then, and writes to the disk's registers are ignored
-            E (Error): Set if the last command named a sector outside the disk or a buffer outside RAM
+            E (Error): Set if the last command named a sector outside the disk or a buffer outside RAM, or was a write with a wrong sum
+            S (Sum): Set if a sector has reached the other side with another sum: the write that it was for has written nothing, or the read must be done again
             R (Reserved): Reserved for future use
+
+        The sum of a sector is the sum of its 1024 words, each taken as
+        little-endian, modulo 2^32. One flipped bit changes it, and so does
+        a wire of the bus that stays at one level while the sector has both
+        levels on it. After a read the CPU sums the buffer and writes the
+        sum to `RP_DISK_SUM_ADDR`, and the RP2040 compares it with the sum
+        of the sector that it has put in the buffer. Before a write the CPU
+        writes there the sum of the buffer, and the RP2040 writes the sector
+        only if the buffer has that sum in its RAM. A write with no sum
+        written since the command before it, from a driver older than the
+        sums, is written unchecked. So the sums check the words that the
+        CPU reads from the buffer over the bus; a word that changed on its
+        way into RAM when the CPU stored it has the same sum on both sides.
+        A kernel sums every read that has ended without an error, since
+        such a read takes the next write of the register for its check.
     */
-    uint32_t disk_sec;  // sector number for the next command
-    uint32_t disk_buf;  // physical address of the buffer for the next command
-    uint32_t disk_cmd;  // command that is running (0 if none)
+    uint32_t disk_sec; // sector number for the next command
+    uint32_t disk_buf; // physical address of the buffer for the next command
+    uint32_t disk_cmd; // command that is running (0 if none)
     uint32_t disk_stat;
+    uint32_t disk_sum; // sum of the sector of the last read, or the sum that the next write must have
+    bool disk_check;   // the last command was a read, and the CPU has not yet written its sum
+
+    // A driver older than the sums gives none before a write, which is then written unchecked
+    bool disk_sum_given;     // the CPU has written a sum for a write since the last command
+    bool disk_write_checked; // the running write has such a sum to be checked
 
     uint32_t fetch_addr; // physical address after the last instruction fetch, where a fetch of "the next word" reads
     bool fetch_valid;    // there was such a fetch, and it has succeeded
     uint32_t lose_cnt;   // number of accesses until the one whose answer gets lost (0 if none is planned)
+    uint32_t flip_cnt;   // number of accesses until the one whose value gets bit 0 flipped (0 if none is planned)
 
     /*
         The push button. It has one register for its level and one that
@@ -711,17 +757,17 @@ typedef struct rp
         program, each with the physical address of its start and of the page
         where it goes on, and the program draws one by its number.
     */
-    uint8_t scr[RP_SCR_SIZE]; // frame memory
-    uint32_t scr_point;       // the point that the next line starts at, as `RP_SCR_MOVE_ADDR` takes it
-    uint32_t scr_src;         // physical address of the picture for the next write to `RP_SCR_BLIT_ADDR`
+    uint8_t scr[RP_SCR_SIZE];         // frame memory
+    uint32_t scr_point;               // the point that the next line starts at, as `RP_SCR_MOVE_ADDR` takes it
+    uint32_t scr_src;                 // physical address of the picture for the next write to `RP_SCR_BLIT_ADDR`
     uint32_t scr_pic[RP_SCR_PICS][2]; // the pictures for user programs: the address of the start, and of the page where it goes on
-    bool scr_console;         // the screen is the console's
-    bool scr_dirty;           // the console has drawn since the frame was last shown
-    uint32_t con_row;         // place of the console's cursor
+    bool scr_console;                 // the screen is the console's
+    bool scr_dirty;                   // the console has drawn since the frame was last shown
+    uint32_t con_row;                 // place of the console's cursor
     uint32_t con_col;
-    uint32_t con_esc;         // the console is inside an escape sequence: 1 after the escape byte, 2 after the bracket
+    uint32_t con_esc;                 // the console is inside an escape sequence: 1 after the escape byte, 2 after the bracket
     uint32_t scr_stat;
-    uint32_t scr_frames;      // number of frames that have reached the screen
+    uint32_t scr_frames;              // number of frames that have reached the screen
 
     /* Utility Fields (not part of a real device) */
 
@@ -729,11 +775,11 @@ typedef struct rp
     uint8_t scr_shown[RP_SCR_SIZE]; // what the screen shows
     size_t scr_steps;               // steps left until the frame on its way arrives
 
-    uint8_t con_out;     // byte that the CPU has printed during the current step
-    bool con_out_valid;  // the `con_out` field holds a byte to show
-    uint8_t *disk;       // contents of the disk (owned by the program that runs the emulator)
-    size_t disk_size;    // size of the disk in bytes
-    size_t disk_steps;   // steps left until the running disk command ends
+    uint8_t con_out;    // byte that the CPU has printed during the current step
+    bool con_out_valid; // the `con_out` field holds a byte to show
+    uint8_t *disk;      // contents of the disk (owned by the program that runs the emulator)
+    size_t disk_size;   // size of the disk in bytes
+    size_t disk_steps;  // steps left until the running disk command ends
 } rp_t;
 
 typedef enum mem_access
@@ -843,29 +889,29 @@ typedef enum cpu_mnem_code
 
     /* Arithmetic and Logic Instructions */
 
-    CPU_MNEM_ADD  = 0x20, // adds two values and stores the result in a register updating flags
-    CPU_MNEM_ADC  = 0x21, // adds two values with carry and stores the result in a register updating flags
-    CPU_MNEM_SUB  = 0x22, // subtracts two values and stores the result in a register updating flags
-    CPU_MNEM_SBB  = 0x23, // subtracts two values with borrow and stores the result in a register updating flags
-    CPU_MNEM_CMP  = 0x24, // subtracts two values and updates flags
-    CPU_MNEM_AND  = 0x25, // bitwise ANDs two values and stores the result in a register updating flags
-    CPU_MNEM_TEST = 0x26, // bitwise ANDs two values and updates flags
-    CPU_MNEM_OR   = 0x27, // bitwise ORs two values and stores the result in a register updating flags
-    CPU_MNEM_XOR  = 0x28, // bitwise XORs two values and stores the result in a register updating flags
-    CPU_MNEM_NOT  = 0x29, // inverts a value and stores the result in a register
-    CPU_MNEM_SHL  = 0x2A, // shifts a value left and stores the result in a register updating flags
-    CPU_MNEM_SHR  = 0x2B, // shifts a value right filling with zeros and stores the result in a register updating flags
-    CPU_MNEM_SAR  = 0x2C, // shifts a value right filling with the sign bit and stores the result in a register updating flags
-    CPU_MNEM_MUL  = 0x2D, // multiplies two values and stores the low 32 bits of the product in a register
-    CPU_MNEM_DOT4 = 0x2E, // multiplies the four signed bytes of one register by the four signed bytes of another and adds the four products to a third register
+    CPU_MNEM_ADD  = 0x20,   // adds two values and stores the result in a register updating flags
+    CPU_MNEM_ADC  = 0x21,   // adds two values with carry and stores the result in a register updating flags
+    CPU_MNEM_SUB  = 0x22,   // subtracts two values and stores the result in a register updating flags
+    CPU_MNEM_SBB  = 0x23,   // subtracts two values with borrow and stores the result in a register updating flags
+    CPU_MNEM_CMP  = 0x24,   // subtracts two values and updates flags
+    CPU_MNEM_AND  = 0x25,   // bitwise ANDs two values and stores the result in a register updating flags
+    CPU_MNEM_TEST = 0x26,   // bitwise ANDs two values and updates flags
+    CPU_MNEM_OR   = 0x27,   // bitwise ORs two values and stores the result in a register updating flags
+    CPU_MNEM_XOR  = 0x28,   // bitwise XORs two values and stores the result in a register updating flags
+    CPU_MNEM_NOT  = 0x29,   // inverts a value and stores the result in a register
+    CPU_MNEM_SHL  = 0x2A,   // shifts a value left and stores the result in a register updating flags
+    CPU_MNEM_SHR  = 0x2B,   // shifts a value right filling with zeros and stores the result in a register updating flags
+    CPU_MNEM_SAR  = 0x2C,   // shifts a value right filling with the sign bit and stores the result in a register updating flags
+    CPU_MNEM_MUL  = 0x2D,   // multiplies two values and stores the low 32 bits of the product in a register
+    CPU_MNEM_DOT4 = 0x2E,   // multiplies the four signed bytes of one register by the four signed bytes of another and adds the four products to a third register
     CPU_MNEM_POPCNT = 0x2F, // counts the bits of a value that are set and stores the count in a register
 
     /* Jump and Subroutine Control Instructions */
 
-    CPU_MNEM_JMP  = 0x30, // jumps to a memory address
-    CPU_MNEM_CALL = 0x31, // calls a function at a memory address leaving the return address in `lr`
-    CPU_MNEM_RET  = 0x32, // returns from a function to the address in `lr`
-    CPU_MNEM_JCC  = 0x40, // jumps to a memory address if a condition holds; the low 4 bits of the opcode select the condition (`je`, `jne`, ...)
+    CPU_MNEM_JMP  = 0x30,  // jumps to a memory address
+    CPU_MNEM_CALL = 0x31,  // calls a function at a memory address leaving the return address in `lr`
+    CPU_MNEM_RET  = 0x32,  // returns from a function to the address in `lr`
+    CPU_MNEM_JCC  = 0x40,  // jumps to a memory address if a condition holds; the low 4 bits of the opcode select the condition (`je`, `jne`, ...)
     CPU_MNEM_SETCC = 0x50, // stores 1 in a register if a condition holds and 0 otherwise; the low 4 bits of the opcode select the condition (`sete`, `setne`, ...)
 
     /* Instructions of the Array of the Dot Products */
@@ -926,8 +972,8 @@ typedef enum cpu_ctrl_reg_code
 
 typedef enum cpu_dot_reg_code
 {
-    CPU_DOT_REG_W0,     // `w0` to `w3`, the weights of the rows of the array; a row that the array does not have is an invalid register
-    CPU_DOT_REG_X0 = 4  // `x0` to `x3`, the inputs of the rows
+    CPU_DOT_REG_W0,    // `w0` to `w3`, the weights of the rows of the array; a row that the array does not have is an invalid register
+    CPU_DOT_REG_X0 = 4 // `x0` to `x3`, the inputs of the rows
 } cpu_dot_reg_code_t;
 
 /* Operands of an instruction, in the order of the assembly line */
@@ -1152,11 +1198,11 @@ typedef struct firmware
 
 #define ELF_MACHINE_ALM 0xA5C2 // machine number of Alm in the ELF header (private, not registered)
 
-#define ELF_RELOC_ALM_NONE  0  // no relocation
-#define ELF_RELOC_ALM_32    1  // 32-bit word in data: S + A
-#define ELF_RELOC_ALM_LO16  2  // immediate value of the instruction at P (`li`): the lower 16 bits of S + A
-#define ELF_RELOC_ALM_HI16  3  // immediate value of the instruction at P (`lih`): the upper 16 bits of S + A
-#define ELF_RELOC_ALM_REL16 4  // immediate value of the jump or `call` at P: (S + A - P) / 4, which must fit in 16 bits with a sign
+#define ELF_RELOC_ALM_NONE  0 // no relocation
+#define ELF_RELOC_ALM_32    1 // 32-bit word in data: S + A
+#define ELF_RELOC_ALM_LO16  2 // immediate value of the instruction at P (`li`): the lower 16 bits of S + A
+#define ELF_RELOC_ALM_HI16  3 // immediate value of the instruction at P (`lih`): the upper 16 bits of S + A
+#define ELF_RELOC_ALM_REL16 4 // immediate value of the jump or `call` at P: (S + A - P) / 4, which must fit in 16 bits with a sign
 
 /*
     The parts of an ELF32 file that the tools read and write. An object file
@@ -1310,11 +1356,11 @@ typedef struct elf_prog_header
 #define RP_SCR_CMD_SHOW    1
 #define RP_SCR_CMD_CLEAR   2
 #define RP_SCR_CMD_CONSOLE 3
-#define RP_SCR_DARK        0    // ways to draw: the pixels go dark,
-#define RP_SCR_LIGHT       1    // they light up,
-#define RP_SCR_FLIP        2    // each becomes its opposite,
-#define RP_SCR_COPY        3    // or (a picture only) they become the pixels of the picture, lit and dark
-#define RP_FONT_FIRST      0x20 // first and last character of the font; any other is drawn as a question mark
+#define RP_SCR_DARK        0          // ways to draw: the pixels go dark,
+#define RP_SCR_LIGHT       1          // they light up,
+#define RP_SCR_FLIP        2          // each becomes its opposite,
+#define RP_SCR_COPY        3          // or (a picture only) they become the pixels of the picture, lit and dark
+#define RP_FONT_FIRST      0x20       // first and last character of the font; any other is drawn as a question mark
 #define RP_FONT_LAST       0x7e
 
 // The characters of the screen: five columns each, the top pixel of a column in its bit 0
@@ -1336,6 +1382,7 @@ static const uint8_t RP_FONT[RP_FONT_LAST - RP_FONT_FIRST + 1][RP_SCR_CHAR_WIDTH
 #define RP_DISK_CMD_WRITE  2
 #define RP_DISK_FLAG_BUSY  0b00000001
 #define RP_DISK_FLAG_ERROR 0b00000010
+#define RP_DISK_FLAG_SUM   0b00000100
 
 /* Answers of the Bus to an Access */
 
@@ -1362,7 +1409,7 @@ static void cpu_init(cpu_t *cpu)
     cpu->r7 = 0;
 
     cpu->fp  = 0;
-    cpu->ksp = 0; // the boot code sets the stack pointer before it uses the stack
+    cpu->ksp = 0;            // the boot code sets the stack pointer before it uses the stack
     cpu->usp = 0;
     cpu->lr  = 0;
     cpu->ip  = CPU_RESET_IP;
@@ -1390,6 +1437,7 @@ static void cpu_init(cpu_t *cpu)
 
     cpu->halted = false;
     cpu->fetch_run = false;
+    cpu->safe = false;
     cpu->double_fault = false;
     memset(cpu->ic_valid, 0, sizeof(cpu->ic_valid));
     memset(cpu->ic_tag, 0, sizeof(cpu->ic_tag));
@@ -1417,8 +1465,8 @@ static void pic_init(pic_t *pic)
 {
     assert(pic != NULL);
 
-    pic->imr = 0b11111111;  // all interrupts are masked at boot
-    pic->irr = 0b00000000;  // no requests are pending at boot
+    pic->imr = 0b11111111;     // all interrupts are masked at boot
+    pic->irr = 0b00000000;     // no requests are pending at boot
     pic->vec_off = CPU_EXCPTS; // the first 8 vectors are reserved for CPU exceptions
     pic->state = PIC_AWAITS_IMR;
 }
@@ -1459,10 +1507,15 @@ static void rp_init(rp_t *rp)
     rp->disk_buf = 0;
     rp->disk_cmd = 0;
     rp->disk_stat = 0;
+    rp->disk_sum = 0;
+    rp->disk_check = false;
+    rp->disk_sum_given = false;
+    rp->disk_write_checked = false;
 
     rp->fetch_addr = 0;
     rp->fetch_valid = false;
     rp->lose_cnt = 0;
+    rp->flip_cnt = 0;
 
     rp->btn_down = false;
     rp->btn_count = 0;
@@ -1471,7 +1524,7 @@ static void rp_init(rp_t *rp)
     rp->scr_point = 0;
     rp->scr_src = 0;
     memset(rp->scr_pic, 0, sizeof(rp->scr_pic));
-    rp->scr_console = true; // the console draws until a program does
+    rp->scr_console = true;          // the console draws until a program does
     rp->scr_dirty = false;
     rp->con_row = 0;
     rp->con_col = 0;
@@ -1912,6 +1965,9 @@ static uint8_t rp_access_reg(device_t *dev, uint32_t addr, bool write, uint32_t 
         } else if (!is_disk_busy) {
             rp->disk_cmd = *data;
             rp->disk_stat = RP_DISK_FLAG_BUSY; // the command ends in `rp_step`
+            rp->disk_check = false;
+            rp->disk_write_checked = rp->disk_sum_given;
+            rp->disk_sum_given = false;
             rp->disk_steps = RP_DISK_STEPS;
         }
     } else if (addr == RP_DISK_STAT_ADDR && !write) {
@@ -1921,6 +1977,24 @@ static uint8_t rp_access_reg(device_t *dev, uint32_t addr, bool write, uint32_t 
             rp->lose_cnt = *data;
         } else {
             *data = rp->lose_cnt;
+        }
+    } else if (addr == RP_DISK_SUM_ADDR) {
+        if (!write) {
+            *data = rp->disk_sum;
+        } else if (!is_disk_busy) {
+            // The first sum after a read is the CPU's sum of what it has got
+            if (rp->disk_check && *data != rp->disk_sum) {
+                rp->disk_stat |= RP_DISK_FLAG_SUM;
+            }
+            rp->disk_sum_given = !rp->disk_check;
+            rp->disk_check = false;
+            rp->disk_sum = *data;
+        }
+    } else if (addr == RP_FLIP_ADDR) {
+        if (write) {
+            rp->flip_cnt = *data;
+        } else {
+            *data = rp->flip_cnt;
         }
     } else if (addr == RP_BTN_STAT_ADDR && !write) {
         *data = rp->btn_down ? RP_BTN_FLAG_DOWN : 0;
@@ -2074,8 +2148,14 @@ static uint8_t bus_access(device_t *dev, uint32_t addr, uint8_t size, mem_access
 
     rp_t *rp = &dev->rp;
 
-    // The test register counts every access after the write that has set it
+    // The test registers count every access after the write that has set them
     bool is_lost = rp->lose_cnt > 0 && --rp->lose_cnt == 0;
+    uint32_t flip = rp->flip_cnt > 0 && --rp->flip_cnt == 0 ? 1 : 0;
+
+    // The RP2040 gets a written value with the bit flipped
+    if (access == MEM_WRITE) {
+        *data ^= flip;
+    }
 
     uint8_t stat;
     if (next && !rp->fetch_valid) {
@@ -2086,6 +2166,9 @@ static uint8_t bus_access(device_t *dev, uint32_t addr, uint8_t size, mem_access
         }
         stat = rp_access(dev, addr, size, access, kernel, data);
     }
+
+    // The chip gets a read value with the bit flipped, and keeps the value that it has written
+    *data ^= flip;
 
     if (access == MEM_FETCH) {
         rp->fetch_addr = addr + size;
@@ -2422,10 +2505,11 @@ static bool cpu_access_mem(device_t *dev, uint32_t addr, uint8_t size, mem_acces
 
     cpu_t *cpu = &dev->cpu;
 
-    // See "Instruction Cache" at the `cr0` register
+    // See "Instruction Cache" and "Safe Start" at the `cr0` register
+    bool ic_on = (cpu->ctrl & CPU_CTRL_C) && !cpu->safe;
     uint32_t ic_line = (addr / 32) % CPU_IC_LINES;
     uint32_t ic_word = (addr / 4) % 8;
-    if (access == MEM_FETCH && (cpu->ctrl & CPU_CTRL_C) && addr % 4 == 0 &&
+    if (access == MEM_FETCH && ic_on && addr % 4 == 0 &&
         cpu->ic_tag[ic_line] == addr / 32 && (cpu->ic_valid[ic_line] & (1u << ic_word))) {
         *data = cpu->ic_data[ic_line * 8 + ic_word];
         cpu->fetch_run = false; // the RP2040 has not seen this fetch
@@ -2437,8 +2521,8 @@ static bool cpu_access_mem(device_t *dev, uint32_t addr, uint8_t size, mem_acces
         return false;
     }
 
-    // See "Sequential Fetch" at the `cr0` register
-    bool next = access == MEM_FETCH && cpu->fetch_run && !(cpu->ctrl & CPU_CTRL_F);
+    // See "Sequential Fetch" and "Safe Start" at the `cr0` register
+    bool next = access == MEM_FETCH && cpu->fetch_run && !(cpu->ctrl & CPU_CTRL_F) && !cpu->safe;
 
     uint8_t stat = bus_access(dev, phys_addr, size, access, !(cpu->flags & CPU_FLAG_U), next, data);
     if (stat != BUS_STAT_OK) {
@@ -2449,7 +2533,7 @@ static bool cpu_access_mem(device_t *dev, uint32_t addr, uint8_t size, mem_acces
     if (access == MEM_FETCH) { // the page after this one may be anywhere in memory
         cpu->fetch_run = (addr & (PAGE_SIZE - 1)) != PAGE_SIZE - CPU_INST_SIZE;
 
-        if (cpu->ctrl & CPU_CTRL_C) {
+        if (ic_on) {
             if (cpu->ic_tag[ic_line] != addr / 32) { // a word of another block takes the line over
                 cpu->ic_tag[ic_line] = addr / 32;
                 cpu->ic_valid[ic_line] = 0;
@@ -3562,6 +3646,17 @@ static void kbdc_step(device_t *dev, bool has_external_scancode, uint8_t externa
     }
 }
 
+// Returns the sum of a sector: the sum of its words, each taken as little-endian, modulo 2^32
+static uint32_t rp_disk_sum(const uint8_t *sec)
+{
+    uint32_t sum = 0;
+    for (size_t i = 0; i < RP_DISK_SEC_SIZE; i += 4) {
+        sum += (uint32_t) sec[i] | ((uint32_t) sec[i + 1] << 8) | ((uint32_t) sec[i + 2] << 16) | ((uint32_t) sec[i + 3] << 24);
+    }
+
+    return sum;
+}
+
 static void rp_step(device_t *dev)
 {
     assert(dev != NULL);
@@ -3576,19 +3671,24 @@ static void rp_step(device_t *dev)
                         (rp->disk_cmd == RP_DISK_CMD_READ || rp->disk_cmd == RP_DISK_CMD_WRITE) &&
                         (uint64_t) rp->disk_sec * RP_DISK_SEC_SIZE + RP_DISK_SEC_SIZE <= rp->disk_size &&
                         rp->disk_buf % 4 == 0 &&
-                        rp->disk_buf >= RAM_BASE && (uint64_t) rp->disk_buf + RP_DISK_SEC_SIZE <= RAM_BASE + RAM_SIZE;
+                        rp->disk_buf >= RAM_BASE && (uint64_t) rp->disk_buf + RP_DISK_SEC_SIZE <= RAM_BASE + RP_DMA_SIZE;
+        uint32_t stat = is_valid ? 0 : RP_DISK_FLAG_ERROR;
         if (is_valid) {
             uint8_t *sec = rp->disk + (size_t) rp->disk_sec * RP_DISK_SEC_SIZE;
             uint8_t *buf = dev->mem.ram + (rp->disk_buf - RAM_BASE);
             if (rp->disk_cmd == RP_DISK_CMD_READ) {
                 memcpy(buf, sec, RP_DISK_SEC_SIZE);
-            } else {
+                rp->disk_sum = rp_disk_sum(buf);
+                rp->disk_check = true;
+            } else if (!rp->disk_write_checked || rp_disk_sum(buf) == rp->disk_sum) {
                 memcpy(sec, buf, RP_DISK_SEC_SIZE);
+            } else {
+                stat = RP_DISK_FLAG_ERROR | RP_DISK_FLAG_SUM;
             }
         }
 
         rp->disk_cmd = 0;
-        rp->disk_stat = is_valid ? 0 : RP_DISK_FLAG_ERROR;
+        rp->disk_stat = stat;
         rp->irq_stat |= RP_IRQ_FLAG_DISK;
     }
 
@@ -3960,8 +4060,8 @@ static void rp_to_string(rp_t *rp, char *buff, size_t buff_size)
         " irq_enable: %u%u\n"
         "             DC\n"
         " disk: sector %" PRIu32 ", buffer 0x%08" PRIx32 "\n"
-        " disk_stat: %u%u\n"
-        "            EB",
+        " disk_stat: %u%u%u\n"
+        "            SEB",
 
         rp->time_us,
         rp->con_in_cnt,
@@ -3970,6 +4070,7 @@ static void rp_to_string(rp_t *rp, char *buff, size_t buff_size)
         (unsigned) ((rp->irq_enable & RP_IRQ_FLAG_DISK) != 0),
         (unsigned) ((rp->irq_enable & RP_IRQ_FLAG_CON) != 0),
         rp->disk_sec, rp->disk_buf,
+        (unsigned) ((rp->disk_stat & RP_DISK_FLAG_SUM) != 0),
         (unsigned) ((rp->disk_stat & RP_DISK_FLAG_ERROR) != 0),
         (unsigned) ((rp->disk_stat & RP_DISK_FLAG_BUSY) != 0)
     );

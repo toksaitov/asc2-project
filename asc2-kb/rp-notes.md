@@ -1,4 +1,5 @@
-# Raspberry Pi notes for asc (RP2040, RP2350, Pico, Pico 2)
+Raspberry Pi notes for asc (RP2040, RP2350, Pico, Pico 2)
+=========================================================
 
 Scope: item 3 of the KB brief. All facts retrieved 2026-11-21. Datasheet page numbers refer to the PDFs in `rp/`. Line numbers refer to the text conversions in `rp/txt/` (made with pdftotext -layout).
 
@@ -24,14 +25,14 @@ All requests to datasheets.raspberrypi.com redirected to pip-assets.raspberrypi.
 * RP2350A has 30 GPIO (QFN-60). RP2350B has 48 GPIO (QFN-80). GPIO 30-47 exist only on QFN-80. [rp2350-datasheet.pdf Table 1 page 13 and page 20, txt lines 826-830 and 1337, retrieved 2026-11-21]
 * Pico 2 uses RP2350A, so it cannot reach GPIO 30-47. [pico-2-datasheet.pdf page 3, retrieved 2026-11-21]
 * TT firmware pin map for the production ETR board (class GPIOMapTTDBv3), RP2350B GPIO numbers: [repos/tt-micropython-firmware/src/ttboard/pins/gpio_map_dbv3.py lines 90-140, commit 15ba5ce, retrieved 2026-11-21]
-  * ctrl_ena GPIO0, ctrl_sel_rst_n GPIO1, ctrl_sel_inc GPIO2
-  * project rst_n GPIO14, manual clock button GPIO15, project clk GPIO16
-  * ui_in[0..7] = GPIO17..24
-  * uio[0..7] = GPIO25..32
-  * uo_out[0..7] = GPIO33..40
-* For asc this means: clk = GPIO16, ACK on ui_in[0] = GPIO17, data uio[7:0] = GPIO25-32, REQ on uo_out[0] = GPIO33, rst_n = GPIO14. [derived from the map above]
-* uio straddles the 32-bit SIO boundary: uio7 = GPIO32 is in the HI registers. The TT firmware reads it with two registers. [repos/tt-micropython-firmware/src/ttboard/util/platform/rp2350.py, retrieved 2026-11-21]
-* Older DB v3 "Alpha" map is different (clk GPIO21, rst GPIO20, uo_out GPIO30-37). The firmware uses the production map by default. Confirm your board. [same gpio_map_dbv3.py; boot/demoboard_detect.py lines 150-182, retrieved 2026-11-21]
+  * `ctrl_ena` GPIO0, `ctrl_sel_rst_n` GPIO1, `ctrl_sel_inc` GPIO2
+  * project `rst_n` GPIO14, manual clock button GPIO15, project `clk` GPIO16
+  * `ui_in[0..7]` = GPIO17..24
+  * `uio[0..7]` = GPIO25..32
+  * `uo_out[0..7]` = GPIO33..40
+* For asc this means: `clk` = GPIO16, `ACK` on `ui_in[0]` = GPIO17, data `uio[7:0]` = GPIO25-32, `REQ` on `uo_out[0]` = GPIO33, `rst_n` = GPIO14. [derived from the map above]
+* `uio` straddles the 32-bit SIO boundary: `uio7` = GPIO32 is in the HI registers. The TT firmware reads it with two registers. [repos/tt-micropython-firmware/src/ttboard/util/platform/rp2350.py, retrieved 2026-11-21]
+* Older DB v3 "Alpha" map is different (`clk` GPIO21, `rst` GPIO20, `uo_out` GPIO30-37). The firmware uses the production map by default. Confirm your board. [same gpio_map_dbv3.py; boot/demoboard_detect.py lines 150-182, retrieved 2026-11-21]
 * Caution: the TT firmware clock_project_PWM() changes the RP system clock to hit a requested project clock. It allows up to 250 MHz when the request is above 66.5 MHz. Any PIO timing you set up shifts with it. [repos/tt-micropython-firmware/src/ttboard/demoboard.py lines 340-392 and 449-460, retrieved 2026-11-21]
 
 ---------------------------------------------------------------------
@@ -46,7 +47,7 @@ All requests to datasheets.raspberrypi.com redirected to pip-assets.raspberrypi.
 * RP2350 has 12 PIO state machines (3 blocks of 4). GPIOBASE is per block, so one block can use base 16 and another base 0. [rp2350-datasheet.pdf section 1 feature list, page 13, txt line 812; SDK pio.h, retrieved 2026-11-21]
 * pico-sdk: pio_set_gpio_base(pio, 0 or 16). It only changes the register and does not protect running state machines. [pico-sdk 2.3.1 src/rp2_common/hardware_pio/include/hardware/pio.h lines 984-1000, https://raw.githubusercontent.com/raspberrypi/pico-sdk/2.3.1/src/rp2_common/hardware_pio/include/hardware/pio.h, retrieved 2026-11-21]
 * pico-sdk: on RP2350B the pio_sm_ functions take real GPIO numbers and subtract the GPIO base internally. PICO_PIO_USE_GPIO_BASE defaults to 1 when the device has more than 32 GPIOs. Programs record which 16-pin ranges they use and are rejected if the base does not fit. [same pio.h lines 66-90, 150-155, 982, retrieved 2026-11-21]
-* For the ETR map: with base 16, clk = PIO pin 0, ui_in = pins 1-8, uio = pins 9-16, uo_out = pins 17-24. rst_n (GPIO14) and the mux control pins (GPIO0-2) are outside that window. Drive them from the CPU or from a second PIO block with base 0. [derived from section 2 map]
+* For the ETR map: with base 16, `clk` = PIO pin 0, `ui_in` = pins 1-8, `uio` = pins 9-16, `uo_out` = pins 17-24. `rst_n` (GPIO14) and the mux control pins (GPIO0-2) are outside that window. Drive them from the CPU or from a second PIO block with base 0. [derived from section 2 map]
 * The RP2350 HSTX coupled mode note confirms the remap: with GPIOBASE 16, PIO outputs that would appear on GPIOs 28-35 are used. [rp2350-datasheet.pdf txt lines 72781-72782, retrieved 2026-11-21]
 
 ### 3.2 Input synchronizer and how to bypass it
@@ -55,7 +56,7 @@ All requests to datasheets.raspberrypi.com redirected to pip-assets.raspberrypi.
 * Bypass per GPIO by setting the bit in INPUT_SYNC_BYPASS (PIO offset 0x038, reset 0x00000000, 1 = bypassed). The datasheet says only do it when the state machine never samples at an unsafe moment, which is generally only possible for synchronous interfaces such as SPI. Sampling a metastable input can make the state machine misbehave. [rp2350-datasheet.pdf page 854 Table 1046 and page 824; rp2040-datasheet.pdf page 359, retrieved 2026-11-21]
 * With GPIOBASE = 16, bit n of INPUT_SYNC_BYPASS is relative to the base. pico-sdk pio_set_input_sync_bypass_with_mask() shifts the mask right by the gpio base before writing. [pico-sdk 2.3.1 src/rp2_common/hardware_pio/pio.c lines 223 and 345-370, retrieved 2026-11-21] The datasheet itself does not state the bit mapping under GPIOBASE. This rests on the SDK code.
 * Latency arithmetic: two sys clocks at 150 MHz is 13.3 ns. [inference]
-* For asc: REQ (uo_out[0]) is asynchronous to the RP2350, so keep its synchronizer. Data on uio is sampled only after REQ is seen, so it is stable and gains nothing from a bypass. TT measured under 2 ns skew between IO pins on the chip side. [inference; skew from https://tinytapeout.com/specs/gpio/, retrieved 2026-11-21]
+* For asc: `REQ` (`uo_out[0]`) is asynchronous to the RP2350, so keep its synchronizer. Data on `uio` is sampled only after `REQ` is seen, so it is stable and gains nothing from a bypass. TT measured under 2 ns skew between IO pins on the chip side. [inference; skew from https://tinytapeout.com/specs/gpio/, retrieved 2026-11-21]
 
 ### 3.3 Maximum PIO clock and clock divider
 
@@ -126,7 +127,7 @@ Steppings:
 * Current stepping today: A4. [datasheet Table 7 and PCN 28, retrieved 2026-11-21]
 * Unknown: the stepping on any given TT ETR board. Check the top marking or read CHIP_ID and the bootrom byte. An early board with A2 would show E9. [inference]
 
-Why E9 matters for asc (inference): during bus turnaround nobody may drive uio. On an A2 part with IE set, a floating uio line would sit near 2.2 V, in the undefined region, and the internal pull-down will not fix it. Use pull-ups, keepers, or always drive the bus. On A3 or A4 this does not apply.
+Why E9 matters for asc (inference): during bus turnaround nobody may drive `uio`. On an A2 part with IE set, a floating `uio` line would sit near 2.2 V, in the undefined region, and the internal pull-down will not fix it. Use pull-ups, keepers, or always drive the bus. On A3 or A4 this does not apply.
 
 ---------------------------------------------------------------------
 

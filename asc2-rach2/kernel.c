@@ -26,6 +26,10 @@
 #include "sys/proc/sched.h"
 #include "sys/proc/slice.h"
 
+#ifdef GDB_SERVER
+#include "sys/debug/gdb.h"
+#endif
+
 #define INIT_PATH "ish" // the program of the first process
 
 // Its one argument, its own name, and its environment: two strings that `ish` looks for
@@ -45,6 +49,9 @@ void kernel_main(void)
     init_proc();
     init_array();
     init_rp();
+#ifdef GDB_SERVER
+    init_gdb();
+#endif
     init_disk();
 
     if (get_disk_size() == 0) {

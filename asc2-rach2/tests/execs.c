@@ -12,20 +12,20 @@
 
 #include "check.h"
 
-#define PROGRAM "args"      // a program of the disk
-#define BAD_PROGRAM "bad"   // the file for the copies of the program with a mistake
+#define PROGRAM "args"    // a program of the disk
+#define BAD_PROGRAM "bad" // the file for the copies of the program with a mistake
 
 #define MAX_PROGRAM_SIZE 4096
-#define MAX_ARGS 32         // arguments that the kernel takes
+#define MAX_ARGS 32 // arguments that the kernel takes
 #define LONG_STRING_SIZE 5000
 
 /* Positions in an ELF file */
 
-#define ELF_TYPE_OFF 16     // a word with two numbers: the kind of the file, and above it the machine
+#define ELF_TYPE_OFF 16  // a word with two numbers: the kind of the file, and above it the machine
 #define ELF_ENTRY_OFF 24
-#define ELF_PHNUM_OFF 44    // a word with two numbers: the number of program headers is the low one
+#define ELF_PHNUM_OFF 44 // a word with two numbers: the number of program headers is the low one
 #define ELF_HEADER_SIZE 52
-#define PART_VADDR_OFF (ELF_HEADER_SIZE + 8)   // the fields of the first program header
+#define PART_VADDR_OFF (ELF_HEADER_SIZE + 8) // the fields of the first program header
 #define PART_FILESZ_OFF (ELF_HEADER_SIZE + 16)
 #define PART_MEMSZ_OFF (ELF_HEADER_SIZE + 20)
 

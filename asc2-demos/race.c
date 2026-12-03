@@ -47,10 +47,10 @@ static unsigned int hidden[3];           /* the weights of the three neurons of 
 static unsigned int output;              /* and of its output */
 static unsigned int plain_weights[3];    /* the twelve weights of the neuron that learns in plain code */
 
-static unsigned int done_fast[RACES];    /* what the last race of a kind has shown */
+static unsigned int done_fast[RACES]; /* what the last race of a kind has shown */
 static unsigned int done_plain[RACES];
-static unsigned int tenths[RACES];       /* how many times faster the accelerator was, times ten; 0 before the race */
-static int is_same[RACES];               /* the answers of both sides were the same */
+static unsigned int tenths[RACES];    /* how many times faster the accelerator was, times ten; 0 before the race */
+static int is_same[RACES];            /* the answers of both sides were the same */
 
 static unsigned int seed = 0x2545f491;
 

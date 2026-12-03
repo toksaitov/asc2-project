@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<!-- The control registers of Alm, numbers 16 to 24, and the kernel's
+     stack pointer, number 25, read and written one by one with `p` and
+     `P`. `cr7` reads 0 and loads a TLB entry when written, and `cr8` is a
+     lock that only closes; a server refuses a write to either, and a
+     debugger neither saves nor restores them. The bits are those of
+     asc.h.
+
+     Copying and distribution of this file, with or without modification,
+     are permitted in any medium without royalty provided the copyright
+     notice and this notice are preserved.  -->
+
+<!DOCTYPE feature SYSTEM "gdb-target.dtd">
+<feature name="org.asc2.alm.sys">
+  <flags id="alm_ctrl" size="4">
+    <field name="P" start="0" end="0"/>
+    <field name="S" start="1" end="1"/>
+    <field name="F" start="2" end="2"/>
+    <field name="T" start="3" end="3"/>
+    <field name="C" start="4" end="4"/>
+    <field name="A" start="5" end="5"/>
+  </flags>
+
+  <flags id="alm_saved_flags" size="4">
+    <field name="C" start="0" end="0"/>
+    <field name="Z" start="1" end="1"/>
+    <field name="S" start="2" end="2"/>
+    <field name="O" start="3" end="3"/>
+    <field name="I" start="4" end="4"/>
+    <field name="U" start="5" end="5"/>
+  </flags>
+
+  <struct id="alm_cause" size="4">
+    <field name="V" start="0" end="7"/>
+    <field name="N" start="8" end="15"/>
+    <field name="P" start="16" end="16"/>
+    <field name="W" start="17" end="17"/>
+    <field name="U" start="18" end="18"/>
+    <field name="F" start="19" end="19"/>
+    <field name="L" start="20" end="21"/>
+    <field name="M" start="22" end="22"/>
+    <field name="S" start="24" end="26"/>
+  </struct>
+
+  <reg name="cr0" bitsize="32" regnum="16" type="alm_ctrl" group="system"/>
+  <reg name="cr1" bitsize="32" regnum="17" type="code_ptr" group="system"/>
+  <reg name="cr2" bitsize="32" regnum="18" type="data_ptr" group="system"/>
+  <reg name="cr3" bitsize="32" regnum="19" type="uint32" group="system"/>
+  <reg name="cr4" bitsize="32" regnum="20" type="alm_saved_flags" group="system"/>
+  <reg name="cr5" bitsize="32" regnum="21" type="alm_cause" group="system"/>
+  <reg name="cr6" bitsize="32" regnum="22" type="data_ptr" group="system"/>
+  <reg name="cr7" bitsize="32" regnum="23" type="uint32" group="system" save-restore="no"/>
+  <reg name="cr8" bitsize="32" regnum="24" type="uint32" group="system" save-restore="no"/>
+  <reg name="ksp" bitsize="32" regnum="25" type="data_ptr" group="system"/>
+</feature>

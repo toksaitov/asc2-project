@@ -46,17 +46,17 @@
     other pool, in their order.
 */
 static char pools[2][POOL_SIZE];
-static int pool;                           // the pool that is in use
-static unsigned int used;                  // its bytes that are taken
-static unsigned short starts[MAX_LINES];   // where the line of each number begins; the first line is the number 1, at the index 0
+static int pool;                         // the pool that is in use
+static unsigned int used;                // its bytes that are taken
+static unsigned short starts[MAX_LINES]; // where the line of each number begins; the first line is the number 1, at the index 0
 static unsigned short lengths[MAX_LINES];
-static int count;                          // lines of the text
-static int current;                        // the number of the current line; 0 while the text is empty
-static int is_changed;                     // the text differs from what was written last
-static int was_asked;                      // the last command was a `q` that was refused
+static int count;                        // lines of the text
+static int current;                      // the number of the current line; 0 while the text is empty
+static int is_changed;                   // the text differs from what was written last
+static int was_asked;                    // the last command was a `q` that was refused
 static char file_name[NAME_SIZE];
 
-static char input[IN_SIZE];                // bytes of the input that no line has taken yet
+static char input[IN_SIZE]; // bytes of the input that no line has taken yet
 static int input_count;
 static int input_next;
 

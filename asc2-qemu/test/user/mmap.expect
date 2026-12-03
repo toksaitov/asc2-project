@@ -1,0 +1,6 @@
+= mmap write-only: write() reads it 1, it runs 1, it takes a store 1
+= mmap exec-only: write() reads it 1, it runs 1, it takes a store 0
+= mmap none: write() reads it 0, it runs 0, it takes a store 0
+= mprotect write-only: write() reads it 1, it runs 1, it takes a store 1
+= mprotect exec-only: write() reads it 1, it runs 1, it takes a store 0
+= mprotect none: write() reads it 0, it runs 0, it takes a store 0

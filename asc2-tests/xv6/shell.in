@@ -1,0 +1,8 @@
+ls
+echo hello | wc
+grep ^xv6.*:$ README
+mkdir dir
+cat README > dir/copy
+ls dir
+forktest
+cat README

@@ -40,10 +40,10 @@
 #define LONG_TICKS 6            /* periods of the timer that the mixed child computes when it computes for long */
 #define LAST_TICKS 20000        /* a child ends by itself after this many timer interrupts, whatever happens to its parent */
 
-#define RECENT     100          /* guesses that the picture shows */
-#define HIDDEN     28           /* guesses that the picture keeps and does not show: 128 less those */
-#define BAR_X      88           /* the column where a weight of zero ends */
-#define TOLD_FRAMES 12          /* pictures that say that the neuron has forgotten */
+#define RECENT     100 /* guesses that the picture shows */
+#define HIDDEN     28  /* guesses that the picture keeps and does not show: 128 less those */
+#define BAR_X      88  /* the column where a weight of zero ends */
+#define TOLD_FRAMES 12 /* pictures that say that the neuron has forgotten */
 
 /* The function of `sched_asm.s` */
 

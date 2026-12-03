@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: GPL-2.0
+#
+# The configuration of Linux for Alm, the instruction set of the Almurut II
+# SoC. Documentation/kbuild/kconfig-language.rst describes the syntax.
+#
+
+config ALM
+	def_bool y
+	select ARCH_HAS_BINFMT_FLAT if !MMU
+	select ARCH_HAS_FAST_MULTIPLIER
+	select CPU_NO_EFFICIENT_FFS
+	select FUNCTION_ALIGNMENT_4B
+	select GENERIC_ATOMIC64
+	select GENERIC_CPU_DEVICES
+	select GENERIC_ENTRY
+	select GENERIC_IRQ_MULTI_HANDLER
+	select GENERIC_IRQ_SHOW
+	select GENERIC_LIB_ASHLDI3
+	select GENERIC_LIB_ASHRDI3
+	select GENERIC_LIB_CMPDI2
+	select GENERIC_LIB_LSHRDI3
+	select GENERIC_LIB_MULDI3
+	select GENERIC_LIB_UCMPDI2
+	select HAVE_ARCH_KGDB
+	select HAVE_ARCH_KGDB_QXFER_PKT
+	select HAVE_GENERIC_TIF_BITS
+	select HAVE_PAGE_SIZE_4KB
+	select HAVE_SYSCALL_TRACEPOINTS
+	select NO_DMA
+	select THREAD_INFO_IN_TASK
+	select TRACE_IRQFLAGS_SUPPORT
+
+# The machine translates addresses, and this kernel does not use that yet:
+# every address is a physical one, in the kernel and in a program alike.
+config MMU
+	def_bool n
+
+config CPU_LITTLE_ENDIAN
+	def_bool y
+
+config GENERIC_HWEIGHT
+	def_bool y
+
+config NO_IOPORT_MAP
+	def_bool y
+
+config GENERIC_CSUM
+	def_bool y
+
+config PGTABLE_LEVELS
+	int
+	default 2
+
+# The address of the start of RAM as the kernel sees it. With no translation
+# it is the physical address 0, where a program sees it too: a program in
+# user mode cannot use the kernel's window at 0x80000000.
+config PAGE_OFFSET
+	hex
+	default 0x00000000
+
+menu "Kernel features"
+
+source "kernel/Kconfig.hz"
+
+endmenu

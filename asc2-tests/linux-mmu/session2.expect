@@ -1,0 +1,4 @@
+# cat /mnt/note
+written before the reboot
+# halt -f
+reboot: System halted

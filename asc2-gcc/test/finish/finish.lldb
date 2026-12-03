@@ -1,0 +1,18 @@
+# Under the GNU General Public License v3 or later, as GCC is; see
+# COPYING3.  SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The session of run.sh with LLDB, which run.sh has connected to the
+# emulator's server, held at reset.
+
+# The result of each function, which `finish' prints
+breakpoint set -n flip
+continue
+finish
+breakpoint set -n dflip
+continue
+finish
+
+# The end of the program, with 0x600d in r0 when main has returned 0
+continue
+register read r0
+process kill

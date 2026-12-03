@@ -30,9 +30,9 @@ import random
 import subprocess
 import sys
 
-OUT_ADDR = 0x80010000  # where the jobs store their results
-RAM_ADDR = 0x80011000  # where a job keeps what it changes
-RAM_BASE = 0x80000000  # the address of the first byte of RAM, as a program sees it
+OUT_ADDR = 0x80010000 # where the jobs store their results
+RAM_ADDR = 0x80011000 # where a job keeps what it changes
+RAM_BASE = 0x80000000 # the address of the first byte of RAM, as a program sees it
 
 FRAME = """.section .data
 {data}

@@ -99,8 +99,9 @@ enum {
 /* long double size and alignment, in bytes */
 #define LDOUBLE_SIZE  8
 #define LDOUBLE_ALIGN 8
-/* maximum alignment (for aligned attribute support) */
-#define MAX_ALIGN     8
+/* alignment of __attribute__((aligned)) with no number: 4, the alignment
+   of the stack, as clang and GCC give it on Alm */
+#define MAX_ALIGN     4
 
 /******************************************************/
 #else /* ! TARGET_DEFS_ONLY */

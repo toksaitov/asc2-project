@@ -1,0 +1,10 @@
+echo hello
+ls /
+ls /bin
+cat /proc/meminfo
+sh
+hello
+badaddr
+restart
+exit
+exit

@@ -1,0 +1,15 @@
+0x80800000 in _start ()
+Breakpoint 1 at 0x80800060: file unavailable.c, line 18.
+
+Breakpoint 1, widen (high=4, low=3) at unavailable.c:18
+18	    return (long long) high << 32 | (unsigned int) low;
+main () at unavailable.c:25
+25	    return wide == 0x400000003LL ? 0 : 1;
+Value returned is $1 = <unavailable>
+$2 = 0x3
+$3 = <unavailable>
+
+Program received signal SIGTRAP, Trace/breakpoint trap.
+0x8080004c in _park ()
+$4 = 0x600d
+[Inferior 1 (Remote target) detached]

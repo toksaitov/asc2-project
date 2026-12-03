@@ -1,0 +1,7 @@
+# The session of session.sh through refuse.py, which refuses the read of r1.
+# `finish` from `wide` gives no result, since its high word is in r1.
+breakpoint set -n wide
+continue
+finish
+register read r1
+process kill

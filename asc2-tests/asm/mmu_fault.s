@@ -21,23 +21,23 @@
 #
 # The top table of this test (at the physical address 0x10000):
 #
-#     entry 1  0x00400000  a second table at 0x11000
-#     entry 2  0x00800000  a second table at 0x12000, without W
-#     entry 3  0x00c00000  a second table at 0x13000, without U
-#     entry 4  0x01000000  a second table above the first 16 MB
-#     entry 5  0x01400000  a second table in the device registers
-#     entry 6  0x01800000  a second table where no memory is
-#     entry 7  0x01c00000  not present, all other bits set
-#     entry 8  0x02000000  a second table in the boot ROM
+#     entry 1 0x00400000 a second table at 0x11000
+#     entry 2 0x00800000 a second table at 0x12000, without W
+#     entry 3 0x00c00000 a second table at 0x13000, without U
+#     entry 4 0x01000000 a second table above the first 16 MB
+#     entry 5 0x01400000 a second table in the device registers
+#     entry 6 0x01800000 a second table where no memory is
+#     entry 7 0x01c00000 not present, all other bits set
+#     entry 8 0x02000000 a second table in the boot ROM
 #
 # The second table at 0x11000:
 #
-#     entries 0-3  0x00400000  the boot ROM, for user programs, read-only
-#     entry 0x10   0x00410000  0x20000, for user programs
-#     entry 0x11   0x00411000  the high page at 0xfffff000, for user programs
-#     entry 0x12   0x00412000  not present, all other bits set
-#     entry 0x13   0x00413000  0x20000, for the kernel, bits 11-3 set
-#     entry 0x14   0x00414000  the device registers, for user programs
+#     entries 0-3 0x00400000 the boot ROM, for user programs, read-only
+#     entry 0x10  0x00410000 0x20000, for user programs
+#     entry 0x11  0x00411000 the high page at 0xfffff000, for user programs
+#     entry 0x12  0x00412000 not present, all other bits set
+#     entry 0x13  0x00413000 0x20000, for the kernel, bits 11-3 set
+#     entry 0x14  0x00414000 the device registers, for user programs
 #
 # The handlers use these registers:
 #

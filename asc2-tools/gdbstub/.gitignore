@@ -1,0 +1,4 @@
+*.dSYM/
+asc_gdb
+asc_gdb_8m
+build/

@@ -31,6 +31,10 @@
 #include "sys/mm/pages.h"
 #include "sys/proc/process.h"
 
+#ifdef GDB_SERVER
+#include "sys/debug/gdb.h"
+#endif
+
 #define PT_ENTRIES 1024
 
 // The entries of a top table that a program can have: its addresses end with its stack
@@ -135,6 +139,9 @@ uint32_t *copy_page_dir(uint32_t *page_dir)
                 return NULL;
             }
             memcpy(page, PHYS_TO_KERN(table[j] & PTE_ADDR_MASK), PAGE_SIZE);
+#ifdef GDB_SERVER
+            gdb_page_copied(PHYS_TO_KERN(table[j] & PTE_ADDR_MASK), page);
+#endif
             table_copy[j] = KERN_TO_PHYS(page) | (table[j] & ~PTE_ADDR_MASK);
         }
     }

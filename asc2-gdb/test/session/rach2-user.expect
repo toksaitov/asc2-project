@@ -1,0 +1,14 @@
+0x80800000 in _start ()
+Breakpoint 1 at 0x8080111c: file sys/pit.c, line 49.
+
+Breakpoint 1, pit_handler (params=<optimized out>) at sys/pit.c:49
+49	    ++ticks;
+#0  pit_handler (params=<optimized out>) at sys/pit.c:49
+#1  0x80800598 in isr_router (params=0x80004fc4) at sys/isr.c:80
+#2  <signal handler called>
+#3  0x004012e4 in ?? ()
+$1 = 0x80004fa4
+#3  0x004012e4 in ?? ()
+$2 = 0x4012e4
+$3 = 0x7fffd4
+[Inferior 1 (Remote target) detached]

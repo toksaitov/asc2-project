@@ -1,0 +1,100 @@
+# Under the GNU General Public License v3 or later, as GCC is; see
+# COPYING3.  SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The runs of the torture tests that clang fails on every target, for
+# behaviour of clang and not of its port to Alm: built by clang 21 of the
+# host for i386, as `clang-21 -m32 -malign-double` with the same flags and
+# glibc, each program aborts or fails its link as here, but for the two
+# whose run goes on past the end of `main`, below. A line is a run as the
+# runner prints it: the program, the level and the outcome. An `abort`
+# names the check that took the way to it, `after FILE:LINE`, or, when the
+# run came to `abort` with no check since `main` began, the line it came
+# from, `at FILE:LINE`: then clang decided the check as it compiled, or
+# there is none. A longjmp before them follows, from the line of the jump
+# to that of the `__builtin_setjmp` it came back to. With CC=clang the
+# runner prints such a run as expected and does not count it among the
+# failures; a run of this list that ends otherwise fails the runner.
+
+# Bit-fields of `unsigned long long` wider than 32 bits, whose arithmetic
+# GCC does in the width of the field and clang in that of the type.
+
+bitfld-3 at -O0 (abort after bitfld-3.c:21)
+bitfld-3 at -O2 (abort after bitfld-3.c:21)
+bitfld-5 at -O0 (abort after bitfld-5.c:16)
+bitfld-5 at -O2 (abort after bitfld-5.c:16)
+pr32244-1 at -O0 (abort after pr32244-1.c:11)
+pr32244-1 at -O2 (abort at pr32244-1.c:12)
+pr34971 at -O0 (abort after pr34971.c:11)
+pr34971 at -O2 (abort at pr34971.c:12)
+
+# GCC's folding of builtins and of the `_chk` functions, which the tests
+# check by a call of `abort` from inside their own library.
+
+builtins/memops-asm at -O0 (abort after builtins/memops-asm-lib.c:87)
+builtins/memops-asm at -O2 (abort after builtins/memops-asm-lib.c:87)
+builtins/strstr-asm at -O0 (abort after builtins/strstr-asm-lib.c:34)
+builtins/strstr-asm at -O2 (abort after builtins/strstr-asm-lib.c:20)
+builtins/strchr at -O2 (abort after builtins/lib/strchr.c:9)
+builtins/strncat at -O2 (abort after builtins/lib/strncat.c:13)
+builtins/strrchr at -O2 (abort after builtins/lib/strrchr.c:11)
+builtins/uabs-1 at -O0 (abort after builtins/uabs-1-lib.c:19)
+builtins/uabs-1 at -O2 (abort after builtins/uabs-1-lib.c:19)
+fprintf-chk-1 at -O2 (abort after fprintf-chk-1.c:16)
+printf-chk-1 at -O2 (abort after printf-chk-1.c:17)
+vfprintf-chk-1 at -O2 (abort after vfprintf-chk-1.c:15)
+vprintf-chk-1 at -O2 (abort after vprintf-chk-1.c:16)
+
+# The same folding, which the tests check by a call of `link_error`, a
+# function that no library has, in code that GCC removes and clang keeps.
+# In abs-3 clang keeps the calls of `__builtin_imaxabs` too, a builtin of
+# GCC that it does not have, which the link misses as well.
+
+builtins/abs-2 at -O2 (the link: undefined link_error)
+builtins/abs-3 at -O2 (the link: undefined __builtin_imaxabs, link_error)
+builtins/uabs-2 at -O2 (the link: undefined link_error)
+ieee/fp-cmp-7 at -O0 (the link: undefined link_error)
+medce-1 at -O0 (the link: undefined link_error)
+
+# A `float` out of the range of `int` converted to `int`, which C leaves
+# undefined and GCC makes INT_MAX.
+
+20031003-1 at -O0 (abort after 20031003-1.c:22)
+
+# Undefined behaviour that clang at -O2 finds on every way through `main`:
+# that conversion in 20031003-1, and in pr79286 a load from an array of no
+# elements, in a loop that never runs. Clang leaves `main` with its
+# prologue alone on Alm and with no instruction on i386, and the run goes
+# on into the code after it: on Alm into `abort` of lib.c, which the link
+# puts next, from the line of the brace of `main`; on i386 into code that
+# ends the run with status 84.
+
+20031003-1 at -O2 (abort at 20031003-1.c:20)
+pr79286 at -O2 (abort at pr79286.c:5)
+
+# The attribute `scalar_storage_order`, which clang does not have.
+
+20230630-2 at -O0 (abort after 20230630-2.c:21)
+20230630-2 at -O2 (abort at 20230630-2.c:22)
+20230630-4 at -O0 (abort after 20230630-4.c:25)
+20230630-4 at -O2 (abort at 20230630-4.c:26)
+
+# An inline function that takes the address of its own label, which clang
+# does not inline, so that both calls store the same address.
+
+990208-1 at -O2 (abort after 990208-1.c:43)
+
+# The attribute `optimize ("-fno-strict-aliasing")`, which clang does not
+# have, so that it keeps a value across a store through a `float *`.
+
+alias-1 at -O2 (abort at alias-1.c:19)
+pr79043 at -O2 (abort at pr79043.c:21)
+
+# A second return from `__builtin_setjmp`, after which clang at -O2 gives
+# other values than GCC: `a` of pr60003, and the address of the next
+# `alloca` in pr64242. Clang decides the check that follows as it
+# compiles, so the last check of the run is the test of the value that
+# `__builtin_setjmp` returns, the same jump on both returns; the longjmp
+# to the line of the setjmp shows that the abort came on the second.
+
+pr60003 at -O2 (abort after pr60003.c:25, after a longjmp from pr60003.c:11 to pr60003.c:25)
+pr64242 at -O2 (abort after pr64242.c:25, after a longjmp from pr64242.c:12 to pr64242.c:25)

@@ -21,13 +21,17 @@
 #include "sys/machine.h"
 #include "sys/pic.h"
 
+#ifdef GDB_SERVER
+#include "sys/debug/gdb.h"
+#endif
+
 #define US_PER_SECOND 1000000
 
 static uint32_t irq_enable; // devices that may interrupt: a copy of the register, which spares a read
 
-static uint32_t uptime;     // seconds since the start of the kernel
-static uint32_t last_us;    // clock of the RP2040 at the last look
-static uint32_t rest_us;    // microseconds that do not make a second yet
+static uint32_t uptime;  // seconds since the start of the kernel
+static uint32_t last_us; // clock of the RP2040 at the last look
+static uint32_t rest_us; // microseconds that do not make a second yet
 
 uint32_t read_rp(uint32_t addr)
 {
@@ -51,7 +55,16 @@ static void rp_handler(isr_params_t *params)
         handle_disk_irq();
     }
     if (requests & RP_IRQ_FLAG_CON) {
+#ifdef GDB_SERVER
+        // The console's bytes are the debugger's while it holds the console
+        if (gdb_is_attached()) {
+            gdb_console_irq(params);
+        } else {
+            handle_console_irq();
+        }
+#else
         handle_console_irq();
+#endif
     }
 }
 

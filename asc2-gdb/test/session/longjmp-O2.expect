@@ -1,0 +1,22 @@
+0x80800000 in _start ()
+Breakpoint 1 at 0x8080005c: file longjmp.c, line 18.
+
+Breakpoint 1, jump (buf=0x8002ffcc) at longjmp.c:18
+18	    if (go)
+   0x8080008c <jump+60>:	lr	0x0(r0) fp
+=> 0x80800090 <jump+64>:	lr	0x4(r0) r1
+#0  0x80800090 in jump (buf=0x8002ffcc) at longjmp.c:19
+#1  0x808000b8 in relay (buf=0x8002ffcc) at longjmp.c:25
+#2  0x80800154 in land () at longjmp.c:34
+#3  0x80800188 in main () at longjmp.c:40
+$1 = 1
+0x80800098 in jump (buf=<error reading variable: Could not find the frame base for "jump".>) at longjmp.c:19
+19	        __builtin_longjmp(buf, 1);
+   0x80800094 <jump+68>:	lr	0x8(r0) sp
+=> 0x80800098 <jump+72>:	jmp	r1
+#0  0x80800098 in jump (buf=<error reading variable: Could not find the frame base for "jump".>) at longjmp.c:19
+
+Program received signal SIGTRAP, Trace/breakpoint trap.
+0x8080004c in _park ()
+$2 = 0x600d
+[Inferior 1 (Remote target) detached]

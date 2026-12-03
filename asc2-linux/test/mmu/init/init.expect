@@ -1,0 +1,21 @@
+mmu: ok a static ELF program runs
+mmu: ok a hundred children have each written their copy of a page, and the parent has its own
+mmu: ok the heap has grown by 2 MB, every page of zeros at first and then as written
+mmu: ok the heap is given back
+mmu: ok the stack has grown by 2 MB
+mmu: ok the program's own file is mapped and starts as an ELF file does
+mmu: ok a swap of a word of the read-only file ends a child with SIGSEGV
+mmu: ok a failed swap of a word of the read-only file ends a child with SIGSEGV
+mmu: ok the file is unmapped
+mmu: ok a read of the unmapped file ends a child with SIGSEGV
+mmu: ok a read of the address 0 ends a child with SIGSEGV
+mmu: ok a write to its code ends a child with SIGSEGV
+mmu: ok a handler of SIGSEGV runs and learns the address
+mmu: ok the thread pointer is kept
+mmu: ok a word that holds the old value is swapped
+mmu: ok a word that holds another value is left
+mmu: ok a word of a page that was never used is swapped
+mmu: ok a child keeps the thread pointer of its parent
+mmu: ok a swap at the address 0 ends a child with SIGSEGV
+mmu: ok a swap that returns -ERESTARTSYS is not made again when a signal comes
+mmu: ok done

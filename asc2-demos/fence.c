@@ -33,11 +33,11 @@
 #define LESSON   16      /* how far an animal moves a line: this many 128ths of its inputs */
 #define REST_US  5000000 /* how long a finished field stays */
 
-#define FIELD_Y  8       /* the field is the screen below the first row of text */
+#define FIELD_Y  8   /* the field is the screen below the first row of text */
 #define FIELD_H  56
-#define MIDDLE_X 64      /* the place 0, 0 of the field on the screen */
+#define MIDDLE_X 64  /* the place 0, 0 of the field on the screen */
 #define MIDDLE_Y 36
-#define ROOM     600     /* how far from an edge of the pasture an animal stands at the least, as the edge measures it */
+#define ROOM     600 /* how far from an edge of the pasture an animal stands at the least, as the edge measures it */
 
 /* The functions of `fence_asm.s` and `lib/array.s` */
 
@@ -49,8 +49,8 @@ void correct_weights(unsigned int errors);
 /* The picture of the animals that the RP2040 copies to the screen for every frame: its size, then 56 rows of 4 words */
 static unsigned int field[1 + 4 * FIELD_H];
 
-static signed char animal_x[ANIMALS];  /* where an animal stands: from -60 to 60, */
-static signed char animal_y[ANIMALS];  /* and from -24 to 24 */
+static signed char animal_x[ANIMALS];   /* where an animal stands: from -60 to 60, */
+static signed char animal_y[ANIMALS];   /* and from -24 to 24 */
 static unsigned char is_sheep[ANIMALS];
 static unsigned char is_wrong[ANIMALS]; /* the fence was wrong about the animal when the neurons looked at it last */
 
@@ -235,7 +235,7 @@ static int limit(int value)
     return value > 400 ? 400 : value < -400 ? -400 : value;
 }
 
-#define FIELD_TOP (FIELD_Y - MIDDLE_Y) /* the top row of the field, counted from its middle */
+#define FIELD_TOP (FIELD_Y - MIDDLE_Y)  /* the top row of the field, counted from its middle */
 #define NOWHERE   SCR_POINT(-100, -100) /* a point outside the screen */
 
 /*

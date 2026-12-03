@@ -1,0 +1,20 @@
+echo hello   world
+ls dir
+ls dir/sub
+ls dir/sub/file nothing
+cat dir/sub/file
+cat nothing
+
+./hello one two
+nothing
+true
+./sleep
+./sleep 0
+./badaddr
+./restart
+mount x
+./sh
+echo inner
+exit 3
+echo back
+exit

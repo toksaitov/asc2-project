@@ -1,0 +1,15 @@
+diff -urN a/scripts/as-version.sh b/scripts/as-version.sh
+--- a/scripts/as-version.sh
++++ b/scripts/as-version.sh
+@@ -58,6 +58,11 @@
+ 	version=$1
+ 	min_version=$($min_tool_version binutils)
+ 	name=GNU
++elif [ "$1" = clang -a "$2" = version ]; then
++	# A GCC whose assembler is the one inside clang, as that of Alm is.
++	version=$3
++	min_version=$($min_tool_version llvm)
++	name=LLVM
+ else
+ 	echo "$orig_args: unknown assembler invoked" >&2
+ 	exit 1

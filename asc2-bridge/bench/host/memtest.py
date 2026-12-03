@@ -52,14 +52,14 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bench_link import BenchError, De10, Pico  # noqa: E402
+from bench_link import BenchError, De10, Pico # noqa: E402
 
-SYS_HZ = 150_000_000
+SYS_HZ = 150000000
 FSEED = 0x5EED0F1A
-MANUAL_DIV = 150                       # 1 MHz
-MATRIX_DIVS = [150, 15, 6, 5, 4, 3]    # 1, 10, 25, 30, 37.5, 50 MHz
+MANUAL_DIV = 150                    # 1 MHz
+MATRIX_DIVS = [150, 15, 6, 5, 4, 3] # 1, 10, 25, 30, 37.5, 50 MHz
 MATRIX_DELAYS = [(0, 0), (2, 2), (4, 4)]
-TT_DELAY = (2, 2)                      # 10-15 ns each way
+TT_DELAY = (2, 2)                   # 10-15 ns each way
 DIV_25 = 6
 
 OK, BUS_ERROR, PROTECTION, MISALIGNED, BAD_NEXT = 0, 1, 2, 3, 4
@@ -67,13 +67,13 @@ ST_NAME = {0: "OK", 1: "BUS_ERROR", 2: "PROTECTION", 3: "MISALIGNED", 4: "BAD_NE
 
 RAM_SIZE = 0x30000
 KERNEL_BASE = 0x2F000
-FLASH_BASE = 0x800000   # the ROM (the DE10 still calls its kinds "flash")
-FLASH_WIN = 0x4000      # 16 KB
+FLASH_BASE = 0x800000 # the ROM (the DE10 still calls its kinds "flash")
+FLASH_WIN = 0x4000    # 16 KB
 DEV_BASE = 0xFF0000
 DEV_ID = 0x324D4C41
 
-STRESS_WORDS = 0xA000    # 160 KB, below the disk buffers at 0x028000
-ALL_USER_WORDS = 0xBC00  # 188 KB, every RAM byte below the kernel page
+STRESS_WORDS = 0xA000   # 160 KB, below the disk buffers at 0x028000
+ALL_USER_WORDS = 0xBC00 # 188 KB, every RAM byte below the kernel page
 FLASH_WORDS = FLASH_WIN // 4
 MASK_ALL = 0xFFF
 
@@ -141,7 +141,7 @@ def decode_bus_dbg(d):
 
 def t_rp_us(hz):
     """The Pico's mid-transaction timeout: about 4096 chip clocks (the
-    chip's own is 65535, and it then stays quiet 65535 more)."""
+    chip's own is 65536, and it then stays quiet 65536 more)."""
     return max(20, math.ceil(4096 * 1e6 / hz))
 
 
@@ -159,7 +159,7 @@ class Model:
         self.scratch = 0
         self.tx = 0
         self.faults = 0
-        self.next = [None, None]   # [data, fetch]
+        self.next = [None, None] # [data, fetch]
         self.con_deliv = 0
         self.con_echo = 0
         self.disk = {"sec": 0, "buf": 0, "cmd": 0, "err": 0, "done": 0}
@@ -190,7 +190,7 @@ class Model:
             self.con_deliv += 1
             return OK, b, True
         if off == 0x18:
-            return OK, 0, True      # interrupts are off in this phase
+            return OK, 0, True # interrupts are off in this phase
         if off in (0x20, 0x24):
             key = "sec" if off == 0x20 else "buf"
             if wr:
@@ -204,7 +204,7 @@ class Model:
                         or wdata not in (1, 2)):
                     d["err"] = 1
                 else:
-                    d["done"] += 1  # finished long before the next transaction
+                    d["done"] += 1 # finished long before the next transaction
                 return OK, 0, True
             return OK, d["cmd"], True
         if off == 0x2C:
@@ -393,8 +393,8 @@ class Bench:
         self.cm_lo = 0
         self.cm_hi = 255
         self.chip_div = 6
-        self.ck_sel = 0       # 1: the chip clock comes from the Pico's CLK wire (torture)
-        self.rp_hz = SYS_HZ   # the Pico's system clock (changed by the pscale phase)
+        self.ck_sel = 0     # 1: the chip clock comes from the Pico's CLK wire (torture)
+        self.rp_hz = SYS_HZ # the Pico's system clock (changed by the pscale phase)
 
     def set_src(self, **fields):
         for name, x in fields.items():
@@ -409,7 +409,7 @@ class Bench:
         v = self.de10.read("T4B")
         out = {name: (v >> (32 * k)) & 0xFFFFFFFF for k, name in enumerate(KINDS[:14])}
         out["ovl_long"] = (v >> 448) & 0xFFFFFFFF
-        out["ovl_events"] = (v >> 480) & 0xFFFF   # wraps at 16 bits
+        out["ovl_events"] = (v >> 480) & 0xFFFF # wraps at 16 bits
         return out
 
     def pico_stats(self):
@@ -432,7 +432,7 @@ class Bench:
         # CLK monitor's bounds stay right) when pscale changes that clock.
         self.pico.cmd(f"c {max(1, round(div * self.rp_hz / SYS_HZ))}")
         self.set_chip_div(div)
-        hz = SYS_HZ // div                # the chip clock: the DE10's 150 MHz / div
+        hz = SYS_HZ // div # the chip clock: the DE10's 150 MHz / div
         time.sleep(0.005)
         self.set_src(dly_in=dly[0], dly_out=dly[1])
         self.pico.cmd("g")
@@ -591,7 +591,7 @@ def run_manual(bench, div, label):
                     ok = False
             timer_prev, t_prev = rd, t_issue
         if "DISK_CMD 1" in name:
-            time.sleep(0.02)   # the sector read finishes long before this
+            time.sleep(0.02) # the sector read finishes long before this
         fails += 0 if ok else 1
         rows.append({"name": name, "hdr": hdr, "addr": addr, "wdata": wdata,
                      "want_status": est, "want_rdata": erd if checked else None,
@@ -639,10 +639,10 @@ def run_stress(bench, div, dly, mask, ram_words, flash_words, log2, irq, uncache
     last = None
     stop_reason = "target"
     stall_polls = 0
-    prev_tx = 0          # restart checked that the DE10 count is 0
+    prev_tx = 0  # restart checked that the DE10 count is 0
     hang = None
-    tx_total = 0         # running total; the 32-bit counter wraps in hours
-    ev_total = 0         # overlap events, from a 16-bit wrapping counter
+    tx_total = 0 # running total; the 32-bit counter wraps in hours
+    ev_total = 0 # overlap events, from a 16-bit wrapping counter
     prev_ev = p0["c0_ovl_events"]
     next_log = t0 + log_every if log_every else None
     while True:
@@ -658,7 +658,7 @@ def run_stress(bench, div, dly, mask, ram_words, flash_words, log2, irq, uncache
             if profile:
                 bench.pico.cmd("p 1")
         if last is None or tx_total != last[2]:
-            last = (a, now, tx_total)   # the rate window ends at the last progress
+            last = (a, now, tx_total) # the rate window ends at the last progress
         if not a["stress_active"]:
             stop_reason = "stopped by itself"
             break
@@ -1132,7 +1132,7 @@ def main():
                 print(f"  {mhz(hz):>10s}  periods {cm['periods']}  short {cm['short']}  long {cm['long']}  "
                       f"per {cm['per_min']}-{cm['per_max']}  high/low >= {cm['high_min']}/{cm['low_min']}", flush=True)
                 save()
-            ok_all = False   # a measurement, not a pass/fail phase
+            ok_all = False # a measurement, not a pass/fail phase
         if "diag25" in args.phases:
             print(f"25 MHz diagnosis: full mix until the first failure, at most "
                   f"{args.diag_seconds:g} s, {args.diag_reps} runs per variant")
@@ -1149,7 +1149,7 @@ def main():
                     res["variant"] = k
                     out["diag25"].append(res)
                     save()
-            ok_all = False   # a diagnosis, not a pass/fail phase
+            ok_all = False # a diagnosis, not a pass/fail phase
         if "faults" in args.phases:
             out["faults"] = phase_faults(bench, top_div, args)
             ok_all &= out["faults"]["pass"]

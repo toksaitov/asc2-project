@@ -1,0 +1,10 @@
+cpu0: starting 0
+probe: started
+xy  help lo
+probe: read 6 bytes: hello
+pid 2 init: trap 3 cause 0x140003 ip 0x? addr 0x0--kill proc
+probe: the child that read page 0 is gone
+probe: child: counter 6, 1 zeros changed
+probe: parent: counter 5, 0 zeros changed
+probe: after exec: counter 5, 0 of 2048 zeros changed
+probe: done

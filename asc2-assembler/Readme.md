@@ -1,7 +1,7 @@
 ASC2 Assembler
 ==============
 
-This directory contains `asa`, the assembler of Alm, the instruction set of ASC2. Its name stands for Almurut's Simple Assembler. It reads one assembly file and writes either a firmware image for the boot ROM or an object file for the linker. The overview of the whole platform is in [../Readme.md](../Readme.md). The assembler takes the instruction encodings from [../asc2-emulated/asc.h](../asc2-emulated/asc.h), so the emulator and the assembler cannot disagree about an instruction.
+This directory contains `asa`, the assembler of Alm, the instruction set of ASC2. Its name stands for Almurut's Simple Assembler. It reads one assembly file and writes either a firmware image for the boot ROM or an object file for the linker. The assembler takes the instruction encodings from [../asc2-emulated/asc.h](../asc2-emulated/asc.h), so the emulator and the assembler cannot disagree about an instruction. The overview of the whole platform is in [../Readme.md](../Readme.md).
 
 ## Building and Running
 
@@ -17,7 +17,7 @@ Without options the output is a firmware image, which the emulator runs:
 ./asa ../asc2-firmware/hello.s ../asc2-firmware/hello
 ```
 
-With `-c` the output is an ELF32 object file instead, for the linker of the C compiler. Object Files below describes it.
+With `-c` the output is an ELF32 object file instead, for the linkers of TinyCC and of LLVM, `ld.lld`. Object Files below describes it.
 
 ## Syntax
 
@@ -48,7 +48,7 @@ _next:
 
 * A register: `r0`-`r7`, `fp`, `sp`, `lr`, `ip`, `flags`.
 * A control register: `cr0`-`cr8`.
-* A register of the array of the dot products: `w0`-`w2`, `x0`-`x2`.
+* A register of the AI accelerator: `w0`-`w2`, `x0`-`x2`.
 * A number: `0x1f` (hexadecimal), `0b1010` (binary), or `25` (decimal), with a minus sign if needed.
 * A label.
 * Memory: a displacement and a register in parentheses, as in `8(fp)` or `-4(sp)`.

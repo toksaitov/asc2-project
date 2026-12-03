@@ -47,7 +47,7 @@
 #define TRACE_EXIT_FAILED       1 // the program parked the CPU with a failure code in `r0`
 #define TRACE_EXIT_ERROR        2 // the tool could not run the program
 #define TRACE_EXIT_DOUBLE_FAULT 3 // the CPU stopped with a double fault
-#define TRACE_EXIT_NO_END       4 // the program did not park the CPU within the limits
+#define TRACE_EXIT_NO_END       4 // the program did not park the CPU within the limits, or parked it before the text that ends the run
 
 #define TRACE_DIRTY_RAM_BYTE 0xff // byte that fills RAM on request: four of them are no instruction and no empty page table entry
 

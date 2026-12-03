@@ -14,9 +14,9 @@
 // After the reset of every run the test presses both keys once more: a
 // press outside the reset must change nothing.
 module asc2_tb;
-    localparam realtime     CLK27_HALF      = 18.519ns;  // the 27 MHz clock of the board
-    localparam int unsigned KEY_BITS        = 3;         // a key counts after 8 clocks here
-    localparam int unsigned KEY_CLOCKS      = 16;        // clocks for a key to count
+    localparam realtime     CLK27_HALF      = 18.519ns; // the 27 MHz clock of the board
+    localparam int unsigned KEY_BITS        = 3;        // a key counts after 8 clocks here
+    localparam int unsigned KEY_CLOCKS      = 16;       // clocks for a key to count
     localparam bit          HAS_STOP_SWITCH = 1'b0;
 
     `include "bridge_tb.svh"

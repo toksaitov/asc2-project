@@ -1,0 +1,21 @@
+# The session of matrix.sh on the kernel, under kgdb and in QEMU. LLDB is
+# connected to the server, which holds the kernel in kgdb's wait or before
+# the loader's first instruction. Each operation follows its marker;
+# matrix.sh gives the end of the session for each server.
+# == break
+# The open of /kgdb-init, the first that a program makes
+breakpoint set -n do_sys_openat2
+continue
+# == bt
+# The frames of the kernel, down to the frame of the entry
+bt 7
+# == print
+p dfd
+p *how
+# == step
+step
+# == finish
+finish
+# == x/4i
+x/4i $pc
+# == end

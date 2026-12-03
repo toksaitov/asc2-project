@@ -1,0 +1,21 @@
+picture 0: digit 6, read 6
+picture 1: digit 2, read 2
+picture 2: digit 8, read 8
+picture 3: digit 8, read 8
+picture 4: digit 3, read 3
+picture 5: digit 3, read 3
+picture 6: digit 5, read 5
+picture 7: digit 0, read 0
+picture 8: digit 6, read 6
+picture 9: digit 1, read 1
+picture 10: digit 2, read 2
+picture 11: digit 1, read 1
+picture 12: digit 7, read 7
+picture 13: digit 0, read 0
+picture 14: digit 4, read 4
+picture 15: digit 9, read 9
+picture 16: digit 4, read 4
+picture 17: digit 7, read 7
+picture 18: digit 5, read 5
+picture 19: digit 9, read 9
+right: 20 of 20

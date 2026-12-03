@@ -41,7 +41,7 @@ static unsigned int cube_sides[SIDE_WORDS * CUBE_SIDES] = {
 #define YURT_POINTS 21
 #define YURT_EDGES  36
 #define YURT_SIDES  17
-#define YURT_DOOR   1 /* the side that is the door: always dark */
+#define YURT_DOOR   1  /* the side that is the door: always dark */
 #define YURT_APEX   16 /* the point at the top of the roof */
 
 static unsigned int yurt_points[YURT_POINTS] = {
@@ -81,7 +81,7 @@ static unsigned int yurt_sides[SIDE_WORDS * YURT_SIDES] = {
 #define BURKUT_POINTS 18
 #define BURKUT_EDGES  27
 #define BURKUT_SIDES  13
-#define BURKUT_WINGS  6 /* the first point of the wings: for each wing the two points at the body, the two of the elbow, and the tip */
+#define BURKUT_WINGS  6     /* the first point of the wings: for each wing the two points at the body, the two of the elbow, and the tip */
 #define BURKUT_WING_SIDES 8 /* the first side of the wings: for each wing the inner part and the outer part */
 
 static unsigned int burkut_points[BURKUT_POINTS] = {

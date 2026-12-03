@@ -1,7 +1,7 @@
 # The dot-product instruction between timer interrupts.
 #
 # The program does what `dot4_random.s` does on 4096 random pairs of words,
-# while the timer interrupts it every 37 steps. The handler runs a `dot4` of
+# while the timer interrupts it every 257 steps. The handler runs a `dot4` of
 # its own between two instructions of the program, also between the `dot4` of
 # the program and the instructions before and after it. The cells of `dot4`
 # keep nothing from one instruction to the next, so neither sum may suffer.
@@ -11,7 +11,11 @@
 # the end the sum must be the number of calls times 32515, and there must
 # have been calls. Their number differs between the emulator, where the timer
 # steps once per instruction, and the chip, where it steps once in 256
-# clocks, so the program does not print it.
+# clocks, so the program does not print it. On the chip 257 steps are 1.3 ms
+# at 50 MHz, so the handler takes a small part of the time between two
+# interrupts also on the 8 MB build of the Tang Nano 20K, where each of its
+# requests goes through the FPGA; with 37 steps it took nearly all of it at
+# 37.5 MHz, and the program came no further than its first line.
 #
 # `fp` holds the state of the generator, `r4` and `r5` the two words, `r6`
 # the sum of `dot4`, `r2` the sum of `mul`, and `r7` the number of pairs that
@@ -52,7 +56,7 @@ main:
     # Open line 0 of the interrupt controller and start the timer.
     li 0xfe r0
     call set_irq_mask
-    li 0x25 r0
+    li 0x101 r0
     call set_timer
 
     li 0x2545f491 fp
