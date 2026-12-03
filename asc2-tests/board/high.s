@@ -10,10 +10,10 @@
 #
 # The page tables give four pages, from 0x00400000 on:
 #
-#     0x00400000  the high RAM at 0xfffff000
-#     0x00401000  the RAM at 0x20000
-#     0x00402000  0x5a5a5000, where no memory is
-#     0x00403000  0xa5a5a000, where no memory is
+#     0x00400000 the high RAM at 0xfffff000
+#     0x00401000 the RAM at 0x20000
+#     0x00402000 0x5a5a5000, where no memory is
+#     0x00403000 0xa5a5a000, where no memory is
 #
 # The program writes one word to the first page and another to the second,
 # and prints both, and the word that the kernel window shows at 0x20000. A

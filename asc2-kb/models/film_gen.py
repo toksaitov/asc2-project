@@ -10,10 +10,10 @@
 import math, os, random, struct, sys, zlib
 
 W, H = 128, 64
-FAR_H, FAR_Y = 36, 12     # the far range: its height and the row of its top
-FAR_BODY = 44             # the rows that the far range hides: it goes on down behind the near hills
-MID_H, MID_Y = 24, 34     # the near hills
-GROUND_Y = 58             # the first row of the ground
+FAR_H, FAR_Y = 36, 12 # the far range: its height and the row of its top
+FAR_BODY = 44         # the rows that the far range hides: it goes on down behind the near hills
+MID_H, MID_Y = 24, 34 # the near hills
+GROUND_Y = 58         # the first row of the ground
 
 
 def grid(width, height): return [[0] * width for _ in range(height)]
@@ -136,7 +136,7 @@ def disc(radius, lit=True, dx=0, dy=0):
 
 
 SUN_R = 6
-RAY_BIAS = 24             # the points of the rays are kept with this added, so that none is negative
+RAY_BIAS = 24 # the points of the rays are kept with this added, so that none is negative
 RAY_PHASES = 8
 
 
@@ -156,10 +156,10 @@ def stars(tops):
     marks = []
     while len(marks) < 28:
         x, y = random.randrange(1, 126), random.randrange(0, 14)
-        if y >= FAR_Y + FAR_H - max(tops) - 2: continue       # behind the range, wherever the film moves it
+        if y >= FAR_Y + FAR_H - max(tops) - 2: continue # behind the range, wherever the film moves it
         if any(abs((m & 127) - x) < 5 and abs((m >> 7 & 63) - y) < 2 for m in marks): continue
         marks.append(rect(x, y, 2 if len(marks) % 5 == 0 else 1, 1, True))
-    marks.sort(key=lambda m: -(m >> 7 & 63))                  # the lowest first: they go out first at dawn
+    marks.sort(key=lambda m: -(m >> 7 & 63)) # the lowest first: they go out first at dawn
     return marks
 
 

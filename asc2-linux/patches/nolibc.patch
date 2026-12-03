@@ -1,0 +1,12 @@
+diff -urN a/tools/include/nolibc/arch.h b/tools/include/nolibc/arch.h
+--- a/tools/include/nolibc/arch.h
++++ b/tools/include/nolibc/arch.h
+@@ -37,6 +37,8 @@
+ #include "arch-m68k.h"
+ #elif defined(__sh__)
+ #include "arch-sh.h"
++#elif defined(__alm__)
++#include "arch-alm.h"
+ #else
+ #error Unsupported Architecture
+ #endif

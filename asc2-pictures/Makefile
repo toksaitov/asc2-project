@@ -1,9 +1,13 @@
 # Makes the pictures of the Readme: the diagrams, and the animated pictures
 # of the showcase from a run of `tour` on the emulator.
+
+FOLDER_VARIABLES=BUILD_DIR RACH2_DIR
+include ../folders.mk
+
 REFTRACE=../asc2-tools/reftrace/asc_reftrace
 RACH2_DIR=../asc2-rach2
 KERNEL=$(RACH2_DIR)/build/rach2.bin
-DISK=$(RACH2_DIR)/build/disk.img
+DISK=$(RACH2_DIR)/build/system.img
 TOUR_IN=../asc2-tests/kernel/tour.in
 BUILD_DIR=build
 TOUR=$(BUILD_DIR)/tour.film
@@ -39,4 +43,7 @@ films: $(TOUR)
 
 .PHONY: clean
 clean:
-	rm -rf $(BUILD_DIR)
+	rm -rf "$(BUILD_DIR)"
+
+# The folder variables listed at the top, now that all of them are set
+$(foreach v,$(FOLDER_VARIABLES),$(call FOLDER_CHECK,$(v)))

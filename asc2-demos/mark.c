@@ -8,7 +8,7 @@
     * processor: plain instructions. A sieve finds the primes below 4096
       and a sort puts 64 numbers in order, both in C, where nearly every
       instruction costs a request on the bus; and a short loop in assembly
-      stirs a number 60,000 times out of the cache of the chip.
+      stirs a number 60000 times out of the cache of the chip.
     * accelerator: a neuron of twelve inputs learns, and a small network
       answers questions, with the instructions of the array (`dotv`,
       `learn`, `dotm`, `dot4`; the jobs of `race.c`). The first answers are
@@ -56,7 +56,7 @@
 #define PICTURES     100
 
 #define RESULT_FILE  "mark.last"
-#define RESULT_US    12000000    /* how long the result stays on the screen */
+#define RESULT_US    12000000 /* how long the result stays on the screen */
 
 /* The kinds of work */
 #define PROCESSOR   0

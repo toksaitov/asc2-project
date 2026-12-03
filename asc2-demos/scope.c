@@ -56,8 +56,8 @@ static signed char filtered[RING]; /* and after the filter */
 static unsigned int oldest;        /* the place of the oldest sample in both */
 
 static unsigned int seed = 0x9e3779b9;
-static int level;                  /* the level of the signal now, */
-static int stays;                  /* and for how many more samples */
+static int level; /* the level of the signal now, */
+static int stays; /* and for how many more samples */
 static unsigned int samples;
 
 static unsigned int rnd(void)

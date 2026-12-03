@@ -1,0 +1,314 @@
+--- a/bfd/Makefile.am
++++ b/bfd/Makefile.am
+@@ -96,6 +96,7 @@
+ # with the decls and initializer in archures.c.
+ ALL_MACHINES = \
+ 	cpu-aarch64.lo \
++	cpu-alm.lo \
+ 	cpu-alpha.lo \
+ 	cpu-amdgcn.lo \
+ 	cpu-arc.lo \
+@@ -179,6 +180,7 @@
+ 
+ ALL_MACHINES_CFILES = \
+ 	cpu-aarch64.c \
++	cpu-alm.c \
+ 	cpu-alpha.c \
+ 	cpu-amdgcn.c \
+ 	cpu-arc.c \
+@@ -295,6 +297,7 @@
+ 	elf-strtab.lo \
+ 	elf-vxworks.lo \
+ 	elf.lo \
++	elf32-alm.lo \
+ 	elf32-am33lin.lo \
+ 	elf32-arc.lo \
+ 	elf32-arm.lo \
+@@ -430,6 +433,7 @@
+ 	elf-strtab.c \
+ 	elf-vxworks.c \
+ 	elf.c \
++	elf32-alm.c \
+ 	elf32-am33lin.c \
+ 	elf32-arc.c \
+ 	elf32-arm.c \
+--- a/bfd/Makefile.in
++++ b/bfd/Makefile.in
+@@ -564,6 +564,7 @@
+ # with the decls and initializer in archures.c.
+ ALL_MACHINES = \
+ 	cpu-aarch64.lo \
++	cpu-alm.lo \
+ 	cpu-alpha.lo \
+ 	cpu-amdgcn.lo \
+ 	cpu-arc.lo \
+@@ -647,6 +648,7 @@
+ 
+ ALL_MACHINES_CFILES = \
+ 	cpu-aarch64.c \
++	cpu-alm.c \
+ 	cpu-alpha.c \
+ 	cpu-amdgcn.c \
+ 	cpu-arc.c \
+@@ -764,6 +766,7 @@
+ 	elf-strtab.lo \
+ 	elf-vxworks.lo \
+ 	elf.lo \
++	elf32-alm.lo \
+ 	elf32-am33lin.lo \
+ 	elf32-arc.lo \
+ 	elf32-arm.lo \
+@@ -899,6 +902,7 @@
+ 	elf-strtab.c \
+ 	elf-vxworks.c \
+ 	elf.c \
++	elf32-alm.c \
+ 	elf32-am33lin.c \
+ 	elf32-arc.c \
+ 	elf32-arm.c \
+@@ -1476,6 +1480,7 @@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/compress.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/corefile.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cpu-aarch64.Plo@am__quote@
++@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cpu-alm.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cpu-alpha.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cpu-amdgcn.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/cpu-arc.Plo@am__quote@
+@@ -1572,6 +1577,7 @@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/elf-vxworks.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/elf.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/elf32-aarch64.Plo@am__quote@
++@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/elf32-alm.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/elf32-am33lin.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/elf32-arc.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/elf32-arm.Plo@am__quote@
+--- a/bfd/archures.c
++++ b/bfd/archures.c
+@@ -590,6 +590,8 @@
+ .#define bfd_mach_amdgcn_gfx1201         0x04e
+ .#define bfd_mach_amdgcn_gfx12_5_generic 0x05b
+ .#define bfd_mach_amdgcn_gfx1250         0x049
++.  bfd_arch_alm,       {* Alm of the Almurut II SoC.  *}
++.#define bfd_mach_alm		1
+ .  bfd_arch_last
+ .  };
+ */
+@@ -644,6 +646,7 @@
+ */
+ 
+ extern const bfd_arch_info_type bfd_aarch64_arch;
++extern const bfd_arch_info_type bfd_alm_arch;
+ extern const bfd_arch_info_type bfd_alpha_arch;
+ extern const bfd_arch_info_type bfd_amdgcn_arch;
+ extern const bfd_arch_info_type bfd_arc_arch;
+@@ -732,6 +735,7 @@
+     SELECT_ARCHITECTURES,
+ #else
+     &bfd_aarch64_arch,
++    &bfd_alm_arch,
+     &bfd_alpha_arch,
+     &bfd_amdgcn_arch,
+     &bfd_arc_arch,
+--- a/bfd/bfd-in2.h
++++ b/bfd/bfd-in2.h
+@@ -1847,6 +1847,8 @@
+ #define bfd_mach_amdgcn_gfx1201         0x04e
+ #define bfd_mach_amdgcn_gfx12_5_generic 0x05b
+ #define bfd_mach_amdgcn_gfx1250         0x049
++  bfd_arch_alm,       /* Alm of the Almurut II SoC.  */
++#define bfd_mach_alm           1
+   bfd_arch_last
+   };
+ 
+--- a/bfd/config.bfd
++++ b/bfd/config.bfd
+@@ -275,6 +275,13 @@
+     targ_selvecs="aarch64_elf64_be_vec aarch64_elf32_le_vec aarch64_elf32_be_vec arm_elf32_le_vec arm_elf32_be_vec"
+     want64=true
+     ;;
++#endif /* BFD64 */
++
++  alm-*-*)
++    targ_defvec=alm_elf32_vec
++    ;;
++
++#ifdef BFD64
+   alpha*-*-freebsd* | alpha*-*-kfreebsd*-gnu)
+     targ_defvec=alpha_elf64_fbsd_vec
+     targ_selvecs="alpha_elf64_vec alpha_ecoff_le_vec"
+--- a/bfd/configure
++++ b/bfd/configure
+@@ -15865,6 +15865,7 @@
+     aarch64_pei_le_vec)		 tb="$tb pei-aarch64.lo pe-aarch64igen.lo $coff"; target_size=64 ;;
+     aarch64_pe_le_vec)		 tb="$tb pe-aarch64.lo pe-aarch64igen.lo $coff"; target_size=64 ;;
+     aarch64_pe_bigobj_le_vec)		 tb="$tb pe-aarch64.lo pe-aarch64igen.lo $coff"; target_size=64 ;;
++    alm_elf32_vec)			 tb="$tb elf32-alm.lo elf32.lo $elf" ;;
+     alpha_ecoff_le_vec)		 tb="$tb coff-alpha.lo ecoff.lo $ecoff"; target_size=64 ;;
+     alpha_elf64_vec)		 tb="$tb elf64-alpha.lo elf64.lo $elf"; target_size=64 ;;
+     alpha_elf64_fbsd_vec)	 tb="$tb elf64-alpha.lo elf64.lo $elf"; target_size=64 ;;
+--- a/bfd/configure.ac
++++ b/bfd/configure.ac
+@@ -406,6 +406,7 @@
+     aarch64_pei_le_vec)		 tb="$tb pei-aarch64.lo pe-aarch64igen.lo $coff"; target_size=64 ;;
+     aarch64_pe_le_vec)		 tb="$tb pe-aarch64.lo pe-aarch64igen.lo $coff"; target_size=64 ;;
+     aarch64_pe_bigobj_le_vec)		 tb="$tb pe-aarch64.lo pe-aarch64igen.lo $coff"; target_size=64 ;;
++    alm_elf32_vec)			 tb="$tb elf32-alm.lo elf32.lo $elf" ;;
+     alpha_ecoff_le_vec)		 tb="$tb coff-alpha.lo ecoff.lo $ecoff"; target_size=64 ;;
+     alpha_elf64_vec)		 tb="$tb elf64-alpha.lo elf64.lo $elf"; target_size=64 ;;
+     alpha_elf64_fbsd_vec)	 tb="$tb elf64-alpha.lo elf64.lo $elf"; target_size=64 ;;
+--- a/bfd/targets.c
++++ b/bfd/targets.c
+@@ -686,6 +686,7 @@
+ extern const bfd_target aarch64_pei_le_vec;
+ extern const bfd_target aarch64_pe_le_vec;
+ extern const bfd_target aarch64_pe_bigobj_le_vec;
++extern const bfd_target alm_elf32_vec;
+ extern const bfd_target alpha_ecoff_le_vec;
+ extern const bfd_target alpha_elf64_vec;
+ extern const bfd_target alpha_elf64_fbsd_vec;
+@@ -997,6 +998,8 @@
+ 	&aarch64_pei_le_vec,
+ #endif
+ 
++	&alm_elf32_vec,
++
+ #ifdef BFD64
+ 	&amdgcn_elf64_le_vec,
+ #endif
+--- a/config.sub
++++ b/config.sub
+@@ -1254,6 +1254,7 @@
+ 			| aarch64_be \
+ 			| aarch64c \
+ 			| abacus \
++			| alm \
+ 			| alpha \
+ 			| alpha64 \
+ 			| alpha64ev56 \
+--- a/gdb/Makefile.in
++++ b/gdb/Makefile.in
+@@ -726,6 +726,7 @@
+ 	aarch64-ravenscar-thread.o \
+ 	aarch64-tdep.o \
+ 	aarch64-windows-tdep.o \
++	alm-tdep.o \
+ 	alpha-bsd-tdep.o \
+ 	alpha-linux-tdep.o \
+ 	alpha-netbsd-tdep.o \
+@@ -1276,6 +1277,7 @@
+ 	ada-exp.h \
+ 	ada-lang.h \
+ 	addrmap.h \
++	alm-tdep.h \
+ 	alpha-bsd-tdep.h \
+ 	alpha-tdep.h \
+ 	amd64-bsd-nat.h \
+--- a/gdb/configure.tgt
++++ b/gdb/configure.tgt
+@@ -160,6 +160,11 @@
+ 	gdb_target_obs="aarch64-windows-tdep.o windows-tdep.o"
+         ;;
+ 
++alm-*-*)
++	# Target: Alm of the Almurut II SoC
++	gdb_target_obs="alm-tdep.o"
++	;;
++
+ alpha*-*-linux*)
+ 	# Target: Little-endian Alpha running Linux
+ 	gdb_target_obs="alpha-linux-tdep.o \
+--- a/include/elf/common.h
++++ b/include/elf/common.h
+@@ -445,6 +445,9 @@
+ 
+ #define EM_CYGNUS_MEP		0xF00D  /* Toshiba MeP */
+ 
++/* Alm of the Almurut II SoC, a private value.  */
++#define EM_ALM			0xA5C2
++
+ /* Old, unofficial value for Moxie.  */
+ #define EM_MOXIE_OLD            0xFEED
+ 
+--- a/opcodes/Makefile.am
++++ b/opcodes/Makefile.am
+@@ -91,6 +91,8 @@
+ 	aarch64-dis-2.c \
+ 	aarch64-opc.c \
+ 	aarch64-opc-2.c \
++	alm-dis.c \
++	alm-opc.c \
+ 	alpha-dis.c \
+ 	alpha-opc.c \
+ 	bpf-dis.c \
+--- a/opcodes/Makefile.in
++++ b/opcodes/Makefile.in
+@@ -497,6 +497,8 @@
+ 	aarch64-dis-2.c \
+ 	aarch64-opc.c \
+ 	aarch64-opc-2.c \
++	alm-dis.c \
++	alm-opc.c \
+ 	alpha-dis.c \
+ 	alpha-opc.c \
+ 	bpf-dis.c \
+@@ -883,6 +885,8 @@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/aarch64-dis.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/aarch64-opc-2.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/aarch64-opc.Plo@am__quote@
++@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/alm-dis.Plo@am__quote@
++@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/alm-opc.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/alpha-dis.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/alpha-opc.Plo@am__quote@
+ @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/arc-dis.Plo@am__quote@
+--- a/opcodes/configure
++++ b/opcodes/configure
+@@ -14324,6 +14324,7 @@
+ 	archdefs="$archdefs -DARCH_$ad"
+ 	case "$arch" in
+ 	bfd_aarch64_arch)	ta="$ta aarch64-asm.lo aarch64-dis.lo aarch64-opc.lo aarch64-asm-2.lo aarch64-dis-2.lo aarch64-opc-2.lo" ;;
++	bfd_alm_arch)		ta="$ta alm-dis.lo alm-opc.lo" ;;
+ 	bfd_alpha_arch)		ta="$ta alpha-dis.lo alpha-opc.lo" ;;
+ 	bfd_amdgcn_arch)	;;
+ 	bfd_arc_arch)		ta="$ta arc-dis.lo arc-opc.lo arc-ext.lo" ;;
+--- a/opcodes/configure.ac
++++ b/opcodes/configure.ac
+@@ -263,6 +263,7 @@
+ 	archdefs="$archdefs -DARCH_$ad"
+ 	case "$arch" in
+ 	bfd_aarch64_arch)	ta="$ta aarch64-asm.lo aarch64-dis.lo aarch64-opc.lo aarch64-asm-2.lo aarch64-dis-2.lo aarch64-opc-2.lo" ;;
++	bfd_alm_arch)		ta="$ta alm-dis.lo alm-opc.lo" ;;
+ 	bfd_alpha_arch)		ta="$ta alpha-dis.lo alpha-opc.lo" ;;
+ 	bfd_amdgcn_arch)	;;
+ 	bfd_arc_arch)		ta="$ta arc-dis.lo arc-opc.lo arc-ext.lo" ;;
+--- a/opcodes/disassemble.c
++++ b/opcodes/disassemble.c
+@@ -37,6 +37,7 @@
+ #define ARCH_score
+ #define ARCH_tilegx
+ #endif
++#define ARCH_alm
+ #define ARCH_arc
+ #define ARCH_arm
+ #define ARCH_avr
+@@ -125,6 +126,11 @@
+       disassemble = print_insn_aarch64;
+       break;
+ #endif
++#ifdef ARCH_alm
++    case bfd_arch_alm:
++      disassemble = print_insn_alm;
++      break;
++#endif
+ #ifdef ARCH_alpha
+     case bfd_arch_alpha:
+       disassemble = print_insn_alpha;
+--- a/opcodes/disassemble.h
++++ b/opcodes/disassemble.h
+@@ -22,6 +22,7 @@
+ #include "dis-asm.h"
+ 
+ extern int print_insn_aarch64		(bfd_vma, disassemble_info *);
++extern int print_insn_alm		(bfd_vma, disassemble_info *);
+ extern int print_insn_alpha		(bfd_vma, disassemble_info *);
+ extern int print_insn_avr		(bfd_vma, disassemble_info *);
+ extern int print_insn_bfin		(bfd_vma, disassemble_info *);

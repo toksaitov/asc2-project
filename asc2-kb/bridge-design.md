@@ -5,9 +5,9 @@ This note records how the firmware of the RP2040 and the board target of Almurut
 
 ## What Is There Already
 
-The bench of Bus Test 4 (`asc1/bench/`): a firmware for the Pico that serves memory over the bus (`pico-mem/mem.c`, 1,400 lines, with the byte handshake in PIO), a design for the DE10-Lite that plays the chip and checks every answer (`de10-mem/bench_mem.sv`), and a script for the Mac that runs the two ([host/memtest.py](../asc2-bridge/bench/host/memtest.py)). It ran for four hours without an error. Its firmware already has most of a bridge: RAM, a small ROM, device registers, a disk in flash sectors, an interrupt line, the recovery rules of the protocol, and line commands over USB.
+The bench of Bus Test 4, from the bench of Almurut I and now in [asc2-bridge/bench/](../asc2-bridge/bench/): a firmware for the Pico that serves memory over the bus ([firmware/mem.c](../asc2-bridge/bench/firmware/mem.c), 1400 lines, with the byte handshake in PIO), a design for the DE10-Lite that plays the chip and checks every answer ([de10-lite/bench_mem.sv](../asc2-bridge/bench/de10-lite/bench_mem.sv)), and a script for the Mac that runs the two ([host/memtest.py](../asc2-bridge/bench/host/memtest.py)). It ran for four hours without an error. Its firmware already has most of a bridge: RAM, a small ROM, device registers, a disk in flash sectors, an interrupt line, the recovery rules of the protocol, and line commands over USB.
 
-## The Directories
+## Directories
 
     asc2-bridge/
         firmware/    the firmware of the RP2040: the bridge itself
@@ -17,7 +17,7 @@ The bench of Bus Test 4 (`asc1/bench/`): a firmware for the Pico that serves mem
 
 The memory test moves as it is, with its own firmware, because it is a test of the wires and of the protocol against a design that is not the chip. The bridge is a second firmware made from the same bus server.
 
-## The Firmware
+## Firmware
 
 Two cores, as on the bench.
 
@@ -33,11 +33,11 @@ What changes against the bench firmware:
 * The ROM is the text section of a firmware image that the monitor loads into the Pico's RAM. The range is 256 KB as in the emulator, and the bytes after the image read as zeros and take no memory. The data section of the image is copied to its place in RAM at every reset of the chip, as the emulator does; the rest of RAM keeps its bytes. On the RP2040 of the bench, with 264 KB in all, an image can have 48 KB next to the 192 KB of RAM. The kernel of phase 4 has 25 KB; see the open points for a larger one.
 * The disk keeps its flash sectors. A command that is running keeps its registers, and its end sets the disk's bit of the interrupt status, as in the emulator.
 
-## The Reset and the Clock
+## Reset and the Clock
 
-The Pico gives the clock and the reset. It follows rule 5 of the protocol: the reset is held for at least 20 clocks, and during them the Pico neither drives the bus nor listens. The clock is a PWM output, the system clock divided by an even number.
+The Pico gives the clock and the reset. It follows rule 5 of the protocol, which asks for at least 20 clocks of reset: the firmware holds the reset for 32 clocks, and during them the Pico neither drives the bus nor listens. The chip ignores a pulse shorter than 8 clocks. The clock is a PWM output, the system clock divided by an even number.
 
-## The Monitor
+## Monitor
 
 A person works with a serial terminal on the USB port of the Pico. What is typed goes to the console of the chip. One key, Ctrl-A, leaves the console for a command line:
 
@@ -57,20 +57,20 @@ The header comment of [bridge.c](../asc2-bridge/firmware/bridge.c) is the home o
 
 The host script, [host/bridge.py](../asc2-bridge/host/bridge.py), loads an image and then becomes a plain terminal, so one command runs a program on the board. Its `check` runs a program and compares what it prints with a file.
 
-## The Watchdog
+## Watchdog
 
 The chip repeats a request that got no answer, so after a broken transaction a healthy chip is back within its timeout. The watchdog counts the time after a transaction that broke off. If no new request comes within a second, the chip has stopped in the middle of its work, and the firmware resets it and says so on the console. A CPU that sleeps until an interrupt breaks no transaction and is left alone. A monitor command turns the watchdog off for work on a chip that is stuck.
 
 ## Stopping and Stepping
 
-The chip has a pin, STOP, that holds the CPU between two instructions while it is high. On the bench two things can raise it: the slide switch SW9 of the board, and the Pico. The Pico uses the wire from GP13 to pin 36 of the board's header. The bench memory test had this wire for a signal of its own, and it had no job since, so stopping and stepping need no new wire.
+The chip has a pin, `STOP`, that holds the CPU between two instructions while it is high. On the bench two things can raise it: the slide switch SW9 of the board, and the Pico. The Pico uses the wire from GP13 to pin 36 of the board's header. The bench memory test had this wire for a signal of its own, and it had no job since, so stopping and stepping need no new wire.
 
 The bridge answers every fetch of the CPU, so it knows where an instruction begins without the debug port of the chip:
 
-* `stop` raises STOP. The CPU ends its instruction and waits.
-* `step` lowers STOP and asks the bus server to raise it again at the next fetch. The server does that before it answers the fetch. The answer takes dozens of clocks of the chip, and STOP needs two to get into the chip. So STOP is high long before the instruction ends, and the CPU runs this one instruction and waits again. The monitor then shows the requests of the instruction: the fetch with its address and the instruction word, and the reads and writes with their values.
-* `go` lowers STOP.
-* `run stopped` resets the chip with STOP high. The first `step` then runs the first instruction of the boot ROM.
+* `stop` raises `STOP`. The CPU ends its instruction and waits.
+* `step` lowers `STOP` and asks the bus server to raise it again at the next fetch. The server does that before it answers the fetch. The answer takes dozens of clocks of the chip, and `STOP` needs two to get into the chip. So `STOP` is high long before the instruction ends, and the CPU runs this one instruction and waits again. The monitor then shows the requests of the instruction: the fetch with its address and the instruction word, and the reads and writes with their values.
+* `go` lowers `STOP`.
+* `run stopped` resets the chip with `STOP` high. The first `step` then runs the first instruction of the boot ROM.
 
 A step shows the requests of the CPU. The command `regs` reads the debug port of the chip over three wires of its own and shows `ip`, the instruction, `cr5`, `flags`, `cr0`, the state of the CPU and of the bus unit, and every register. The chip takes the two inputs of the port through two flops of its clock, so the bridge holds every level for six clocks of the chip.
 
@@ -81,17 +81,17 @@ Two things to know:
 
 The watchdog leaves a stopped chip alone.
 
-## The Keyboard Player
+## Keyboard Player
 
 The firmware sends a byte as a PS/2 frame on two pins, GP16 for the clock line and GP17 for the data line: 11 bits, each valid while the clock line is low, 80 us a bit. Both lines are outputs and high at rest. The chip only listens, so nothing else drives them. The monitor's `key` sends the bytes that follow it in hex: `key 1c f0 1c` is a press and a release of the key A of a PS/2 keyboard.
 
-The receiver of the chip wants the clock line still for three clocks of the chip and drops a byte whose clock stands still for 32,768 clocks. Both hold for a clock of the chip from 125 kHz up.
+The receiver of the chip wants the clock line still for three clocks of the chip and drops a byte whose clock stands still for 32768 clocks. Both hold for a clock of the chip from 125 kHz up.
 
 On the bench the two lines have two wires of their own, from GP16 and GP17 to pins 6 and 26 of the board's header, placed on 2026-11-23, and the keyboard passed on the board at once. These two are the only free pins of the row of the header that carries the other wires (the manual of the DE10-Lite, table 3-7). The FPGA pulls both pins up, so a board without the two wires sees a keyboard that sends nothing. Not written: a command that turns a typed line into scancodes.
 
-## The Board Target
+## Board Target
 
-[asc2-targets/de10-lite/](../asc2-targets/de10-lite/) holds one small top module. It connects the pins of the Tiny Tapeout top module to the same header pins that the bench design uses, so the wires on the table stay where they are. The three wires of the debug port are on the other row of the header; its two inputs have pull-ups in the FPGA, so the port's clock never rises without its wire. The two keyboard lines have pull-ups in the FPGA and read high until their wires are there. STOP is high when the slide switch SW9 is up or the Pico raises its wire.
+[asc2-targets/de10-lite/](../asc2-targets/de10-lite/) holds one small top module. It connects the pins of the Tiny Tapeout top module to the same header pins that the bench design uses, so the wires on the table stay where they are. The three wires of the debug port are on the other row of the header; its two inputs have pull-ups in the FPGA, so the port's clock never rises without its wire. The two keyboard lines have pull-ups in the FPGA and read high until their wires are there. `STOP` is high when the slide switch SW9 is up or the Pico raises its wire.
 
 The clock of the chip is chosen by a second slide switch: the 50 MHz of the board divided by 4, or the clock wire from the Pico. The first plan was the clock wire and nothing else; the next section says why it changed.
 
@@ -111,7 +111,7 @@ One weak point of the bridge showed in the log and is left as it is: the bridge 
 
 The disk ran on the board too ([asc2-tests/board/disk.s](../asc2-tests/board/disk.s)): a sector written to the flash of the Pico, read back, and a command that ends with an interrupt. The CPU asks the status of the disk again and again while the flash is written, and none of these transactions broke off: core 1 serves the bus from RAM while core 0 writes the flash. The rule for a stall of the flash, one of the open bench decisions, is not needed for this firmware.
 
-## The Order of the Work
+## Order of the Work
 
 1. The memory test moves to [asc2-bridge/bench/](../asc2-bridge/bench/) and passes on the bench from there.
 2. The firmware, checked first on the Mac: its function that decides an access is compiled for the Mac and compared with `rp_access` of the emulator on random requests.

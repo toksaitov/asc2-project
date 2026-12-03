@@ -1,0 +1,66 @@
+0x80004094 in gdb_break ()
+== exec
+The next program ish stops at its entry
+Program ish stops at its entry, 0x00401278
+
+Program received signal SIGTRAP, Trace/breakpoint trap.
+0x00401278 in ?? ()
+add symbol table from file "TMP/rach2-gcc/bin/ish"
+#0  0x00401278 in _start ()
+== user
+Breakpoint 1 at 0x4004a4: file ish/ish.c, line 198.
+
+Breakpoint 1, main (argc=1, argv=0x7fffd8, envp=0x7fffe0) at ish/ish.c:198
+198	{
+#0  main (argc=1, argv=0x7fffd8, envp=0x7fffe0) at ish/ish.c:198
+== break
+Breakpoint 2 at 0x80009a3c: parse_path. (8 locations)
+
+Breakpoint 2.3, parse_path (path=0x80013e6b "motd", name=0x80013e1c) at sys/fs/file.c:89
+89	    if (path[0] == '\0') {
+== bt
+#0  parse_path (path=0x80013e6b "motd", name=0x80013e1c) at sys/fs/file.c:89
+#1  file_open (path=path@entry=0x80013e6b "motd", flags=0, mode=0) at sys/fs/file.c:167
+#2  0x800062f4 in sys_open (path_addr=path_addr@entry=4200752, flags=0, mode=mode@entry=0) at sys/syscall.c:74
+#3  0x8000678c in syscall_handler (params=0x80013fc4) at sys/syscall.c:376
+#4  0x800042e4 in isr_router (params=0x80013fc4) at sys/isr.c:80
+#5  <signal handler called>
+#6  0x00401580 in _enter ()
+#7  0x004007fc in main (argc=1, argv=0x7fffd8, envp=0x7fffe0) at ish/ish.c:215
+== print
+$1 = 0x80013e6b "motd"
+$2 = 1
+$3 = "$ "
+== step
+93	    while (*path == '/') {
+== finish
+file_open (path=path@entry=0x80013e6b "motd", flags=0, mode=0) at sys/fs/file.c:168
+168	    if (kind < 0) {
+== x/4i
+=> 0x80009c38 <file_open+72>:	cmp	0x0 r0
+   0x80009c3c <file_open+76>:	jl	0x80009c88 <file_open+152>
+   0x80009c40 <file_open+80>:	lr	0xc(fp) r4
+   0x80009c44 <file_open+84>:	and	0x3 r4
+== write
+$4 = 0x80013e6b "Motd"
+$5 = "% "
+   0x80800000 <_boot>:	li	0x43c8 r0
+   0x80800004 <_boot+4>:	lih	0x8000 r0
+   0x80800008 <_boot+8>:	jmp	r0
+TMP/gdb-qemu-rach2-gcc.gdb:53: Error in sourced command file:
+Cannot access memory at address 0x80800000
+== shell
+Welcome! This is ASC2
+a 32-bit computer and
+its AI accelerator.
+Type tour for a show,
+ls lists the programs
+$ 
+Program received signal SIGINT, Interrupt.
+wait_for_interrupt ()
+#0  wait_for_interrupt ()
+#1  scheduler () at sys/proc/sched.c:61
+#2  kernel_main () at kernel.c:77
+#3  _zero_end ()
+== end
+[Inferior 1 (Remote target) detached]

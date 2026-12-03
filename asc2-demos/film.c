@@ -12,7 +12,7 @@
       the ground, and the clouds pass at their own speeds;
     * home: a yurt in the evening, smoke over it, the sun sets;
     * night: the stars come out, the moon rises, the door of the yurt is lit;
-    * the name of the machine.
+    * the name of the chip.
 
     What is a picture in memory and what is computed: the two ranges, the
     cloud, and the name are pictures, which the RP2040 draws where the
@@ -363,7 +363,7 @@ static void show_night(unsigned int time)
     show_yurt(time + lengths[HOME], STYLE_BRIGHT, NIGHT_LIGHT);
 }
 
-/* The name of the machine: it is uncovered from the left, the lines of what it is follow, and it flashes twice. */
+/* The name of the chip: it is uncovered from the left, the lines of what it is follow, and it flashes twice. */
 static void show_name(unsigned int time)
 {
     int open = (int) (time >> 13);
@@ -375,7 +375,7 @@ static void show_name(unsigned int time)
         scr_rect(left + open, 6, NAME_WIDTH - open, NAME_HEIGHT, SCR_DARK);
     }
     if (time > 2 * SECOND) {
-        scr_text(4, 2, "a 32-bit computer");
+        scr_text(4, 2, "the heart of ASC2");
     }
     if (time > 11 * SECOND / 4) {
         scr_text(5, 4, "with its own");

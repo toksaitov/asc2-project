@@ -1,0 +1,108 @@
+(lldb) target create ../asc2-linux/test/kgdb/build/gcc/vmlinux
+Current executable set to 'asc2-linux/test/kgdb/build/gcc/vmlinux' (alm).
+(lldb) gdb-remote 127.0.0.1:PORT
+Process N stopped
+* thread #N, stop reason = signal SIGTRAP
+       frame #0: 0x80037bb0 vmlinux`arch_kgdb_breakpoint at kgdb.c:585:2
+   582 		asm volatile(".globl kgdb_compiled_break\n"
+   583 			     "kgdb_compiled_break:\n\t"
+   584 			     ".long 0x000000ff\n" ::: "memory");
+-> 585 	}
+    	 ^
+   586 	
+   587 	int kgdb_arch_init(void)
+   588 	{
+(lldb) settings set interpreter.stop-command-source-on-error false
+(lldb) command source -s 0 'test/matrix/kernel.lldb'
+Executing commands in 'asc2-gdb/test/matrix/kernel.lldb'.
+(lldb) # The session of matrix.sh on the kernel, under kgdb and in QEMU. LLDB is
+(lldb) # connected to the server, which holds the kernel in kgdb's wait or before
+(lldb) # the loader's first instruction. Each operation follows its marker;
+(lldb) # matrix.sh gives the end of the session for each server.
+(lldb) # == break
+(lldb) # The open of /kgdb-init, the first that a program makes
+(lldb) breakpoint set -n do_sys_openat2
+Breakpoint 1: where = vmlinux`do_sys_openat2 at open.c:1423:1, address = 0x8011af78
+(lldb) continue
+Process N resuming
+Process N stopped
+* thread #N, stop reason = breakpoint 1.1
+       frame #0: 0x8011af78 vmlinux`do_sys_openat2(dfd=-100, filename="/kgdb-init", how=0x807dff50) at open.c:1423:1
+   1420	
+   1421	static int do_sys_openat2(int dfd, const char __user *filename,
+   1422				  struct open_how *how)
+-> 1423	{
+    	^
+   1424		struct open_flags op;
+   1425		struct filename *tmp;
+   1426		int err, fd;
+(lldb) # == bt
+(lldb) # The frames of the kernel, down to the frame of the entry
+(lldb) bt 7
+* thread #N, stop reason = breakpoint 1.1
+   * frame #0: 0x8011af78 vmlinux`do_sys_openat2(dfd=-100, filename="/kgdb-init", how=0x807dff50) at open.c:1423:1
+     frame #1: 0x8011b20c vmlinux`do_sys_open(dfd=-100, filename="/kgdb-init", flags=32768, mode=0) at open.c:1453:2
+     frame #2: 0x8011b2b4 vmlinux`__do_sys_openat(dfd=-100, filename="/kgdb-init", flags=32768, mode=0) at open.c:1469:9 [inlined]
+     frame #3: 0x8011b284 vmlinux`__se_sys_openat(dfd=-100, filename=N, flags=32768, mode=0) at open.c:1464:1
+     frame #4: 0x80035b0c vmlinux`do_syscall(regs=0x807dffc0) at traps.c:221:14
+     frame #5: 0x80035a6c vmlinux`do_int(regs=0x807dffc0) at traps.c:243:3
+     frame #6: 0x80035254 vmlinux`handle_int + 112
+(lldb) # == print
+(lldb) p dfd
+(int) -100
+(lldb) p *how
+(open_how)  (flags = 32768, mode = 0, resolve = 0)
+(lldb) # == step
+(lldb) step
+Process N stopped
+* thread #N, stop reason = step in
+       frame #0: 0x8011af9c vmlinux`do_sys_openat2(dfd=-100, filename="/kgdb-init", how=0x807dff50) at open.c:1424:2
+   1421	static int do_sys_openat2(int dfd, const char __user *filename,
+   1422				  struct open_how *how)
+   1423	{
+-> 1424		struct open_flags op;
+    		^
+   1425		struct filename *tmp;
+   1426		int err, fd;
+   1427
+(lldb) # == finish
+(lldb) finish
+Process N stopped
+* thread #N, stop reason = step out
+Return value: (int) $0 = 3
+
+       frame #0: 0x8011b20c vmlinux`do_sys_open(dfd=-100, filename="/kgdb-init", flags=32768, mode=0) at open.c:1454:9
+   1451	{
+   1452		struct open_how how = build_open_how(flags, mode);
+   1453		return do_sys_openat2(dfd, filename, &how);
+-> 1454	}
+    	  ^
+   1455	
+   1456	
+   1457	SYSCALL_DEFINE3(open, const char __user *, filename, int, flags, umode_t, mode)
+(lldb) # == x/4i
+(lldb) x/4i $pc
+->  0x8011b20c: lr     -0x4(fp) r4
+    0x8011b210: lr     -0x8(fp) r5
+    0x8011b214: mov    fp sp
+    0x8011b218: pop    fp
+(lldb) # == end
+(lldb) command source -s 0 'TMP/kgdb.lldb'
+Executing commands in 'TMP/kgdb.lldb'.
+(lldb) breakpoint delete -f
+All breakpoints removed. (1 breakpoint)
+(lldb) continue
+Process N resuming
+Process N stopped
+* thread #N, stop reason = signal SIGTRAP
+       frame #0: 0x80037bb0 vmlinux`arch_kgdb_breakpoint at kgdb.c:585:2
+   582 		asm volatile(".globl kgdb_compiled_break\n"
+   583 			     "kgdb_compiled_break:\n\t"
+   584 			     ".long 0x000000ff\n" ::: "memory");
+-> 585 	}
+    	 ^
+   586 	
+   587 	int kgdb_arch_init(void)
+   588 	{
+(lldb) detach
+Process N detached

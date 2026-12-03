@@ -1,0 +1,81 @@
+0x80800000 in _start ()
+Breakpoint 1 at 0x8080111c: file sys/pit.c, line 49.
+
+Breakpoint 1, pit_handler (params=<optimized out>) at sys/pit.c:49
+49	    ++ticks;
+#0  pit_handler (params=<optimized out>) at sys/pit.c:49
+#1  0x80800598 in isr_router (params=0x80000f78) at sys/isr.c:80
+#2  <signal handler called>
+#3  0x808002dc in wait_for_interrupt ()
+#4  0x808082bc in scheduler () at sys/proc/sched.c:61
+#5  0x8080015c in kernel_main () at kernel.c:77
+#6  0x80800040 in _zero_end ()
+#1  0x80800598 in isr_router (params=0x80000f78) at sys/isr.c:80
+80	        isr_handlers[vector](params);
+$1 = {usp = 0x7ffd84, fault_addr = 0x0, cause = 0x8, flags = 0x10, ip = 0x808002dc, r0 = 0x1, r1 = 0x1, r2 = 0x3, r3 = 0x20000000, r4 = 0x0, r5 = 0x800037dc, r6 = 0x1, r7 = 0x8, fp = 0x80000fcc, lr = 0x808082bc}
+#3  0x808002dc in wait_for_interrupt ()
+$2 = 0x808002dc
+$3 = 0x80000fb4
+$4 = 0x808082bc
+$5 = 0x80000fcc
+Breakpoint 2 at 0x808002f4
+
+Breakpoint 2, <signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+<signal handler called>
+ip 808002dc sp 80000fb4 fp 80000fcc lr 808082bc flags 10 r0 1 r1 1 r2 3 r3 20000000 r4 0 r5 800037dc r6 1 r7 8
+isr_router (params=0x80000f78) at sys/isr.c:76
+76	{
+#0  isr_router (params=0x80000f78) at sys/isr.c:76
+#1  <signal handler called>
+#2  0x808002dc in wait_for_interrupt ()
+#3  0x808082bc in scheduler () at sys/proc/sched.c:61
+#4  0x8080015c in kernel_main () at kernel.c:77
+#5  0x80800040 in _zero_end ()
+[Inferior 1 (Remote target) detached]

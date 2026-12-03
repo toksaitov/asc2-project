@@ -1,6 +1,6 @@
 # The presses of the button for `showcase.in`, in instructions since the
-# start. Every program of the list gets the same 2,600,000 instructions: six
-# presses, 200,000 instructions apart, that take it through its pictures,
+# start. Every program of the list gets the same 2600000 instructions: six
+# presses, 200000 instructions apart, that take it through its pictures,
 # and a hold of three seconds that ends it.
 # race
 900000,down

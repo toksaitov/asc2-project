@@ -1,7 +1,7 @@
-Almurut II Assembler
-====================
+ASC2 Assembler
+==============
 
-This directory contains `asa`, the Almurut II assembler. It reads one assembly file and writes either a firmware image for the boot ROM or an object file for the linker. The overview of the whole platform is in [../Readme.md](../Readme.md). The assembler takes the instruction encodings from [../asc2-emulated/asc.h](../asc2-emulated/asc.h), so the emulator and the assembler cannot disagree about an instruction.
+This directory contains `asa`, the assembler of Alm, the instruction set of ASC2. Its name stands for Almurut's Simple Assembler. It reads one assembly file and writes either a firmware image for the boot ROM or an object file for the linker. The assembler takes the instruction encodings from [../asc2-emulated/asc.h](../asc2-emulated/asc.h), so the emulator and the assembler cannot disagree about an instruction. The overview of the whole platform is in [../Readme.md](../Readme.md).
 
 ## Building and Running
 
@@ -17,7 +17,7 @@ Without options the output is a firmware image, which the emulator runs:
 ./asa ../asc2-firmware/hello.s ../asc2-firmware/hello
 ```
 
-With `-c` the output is an ELF32 object file instead, for the linker of the C compiler. Object Files below describes it.
+With `-c` the output is an ELF32 object file instead, for the linkers of TinyCC and of LLVM, `ld.lld`. Object Files below describes it.
 
 ## Syntax
 
@@ -48,7 +48,7 @@ _next:
 
 * A register: `r0`-`r7`, `fp`, `sp`, `lr`, `ip`, `flags`.
 * A control register: `cr0`-`cr8`.
-* A register of the array of the dot products: `w0`-`w2`, `x0`-`x2`.
+* A register of the AI accelerator: `w0`-`w2`, `x0`-`x2`.
 * A number: `0x1f` (hexadecimal), `0b1010` (binary), or `25` (decimal), with a minus sign if needed.
 * A label.
 * Memory: a displacement and a register in parentheses, as in `8(fp)` or `-4(sp)`.
@@ -76,4 +76,4 @@ The text section of a firmware image becomes the boot ROM at the address `0x8080
 
 ## Object Files
 
-An object file is an ELF32 relocatable file with the machine number `0xa5c2`. It has the sections `.text` and `.data`, a symbol table, and the relocation sections `.rela.text` and `.rela.data`. A label that the file uses and does not define becomes an undefined symbol for the linker. The relocation types are the `ELF_RELOC_ASC2_` constants of [asc.h](../asc2-emulated/asc.h): a 4-byte address, the lower and the upper half of an address for `li` and `lih`, and the distance of a jump.
+An object file is an ELF32 relocatable file with the machine number `0xa5c2`. It has the sections `.text` and `.data`, a symbol table, and the relocation sections `.rela.text` and `.rela.data`. A label that the file uses and does not define becomes an undefined symbol for the linker. The relocation types are the `ELF_RELOC_ALM_` constants of [asc.h](../asc2-emulated/asc.h): a 4-byte address, the lower and the upper half of an address for `li` and `lih`, and the distance of a jump.

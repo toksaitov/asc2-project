@@ -1,0 +1,169 @@
+The changes to the files of GCC that all of its targets share, for Alm.
+Under the GNU General Public License v3 or later, as GCC is; see
+COPYING3.  SPDX-License-Identifier: GPL-3.0-or-later
+
+diff -ru a/config.sub b/config.sub
+--- a/config.sub
++++ b/config.sub
+@@ -1177,6 +1177,7 @@
+ 			| a29k \
+ 			| aarch64 | aarch64_be \
+ 			| abacus \
++			| alm \
+ 			| alpha | alphaev[4-8] | alphaev56 | alphaev6[78] \
+ 			| alpha64 | alpha64ev[4-8] | alpha64ev56 | alpha64ev6[78] \
+ 			| alphapca5[67] | alpha64pca5[67] \
+diff -ru a/gcc/config.gcc b/gcc/config.gcc
+--- a/gcc/config.gcc
++++ b/gcc/config.gcc
+@@ -374,6 +374,9 @@
+ 	target_gtfiles="\$(srcdir)/config/aarch64/aarch64-protos.h \$(srcdir)/config/aarch64/aarch64-builtins.h \$(srcdir)/config/aarch64/aarch64-builtins.cc \$(srcdir)/config/aarch64/aarch64-sve-builtins.h \$(srcdir)/config/aarch64/aarch64-sve-builtins.cc"
+ 	target_has_targetm_common=yes
+ 	;;
++alm*)	cpu_type=alm
++	target_has_targetm_common=no
++	;;
+ alpha*-*-*)
+ 	cpu_type=alpha
+ 	extra_options="${extra_options} g.opt"
+@@ -1358,6 +1361,11 @@
+         tm_file="${tm_file} vx-common.h vxworks.h aarch64/aarch64-vxworks.h"
+         tmake_file="${tmake_file} aarch64/t-aarch64 aarch64/t-aarch64-vxworks"
+         ;;
++alm-*-elf*)
++	gas=yes
++	gnu_ld=yes
++	tm_file="elfos.h newlib-stdint.h ${tm_file} alm/alm-elf.h"
++	;;
+ alpha*-*-linux*)
+ 	tm_file="elfos.h ${tm_file} alpha/elf.h alpha/linux.h alpha/linux-elf.h glibc-stdint.h"
+ 	tmake_file="${tmake_file} alpha/t-linux alpha/t-alpha"
+diff -ru a/gcc/configure b/gcc/configure
+--- a/gcc/configure
++++ b/gcc/configure
+@@ -31855,8 +31855,8 @@
+ # ??? Once 2.11 is released, probably need to add first known working
+ # version to the per-target configury.
+ case "$cpu_type" in
+-  aarch64 | alpha | arc | arm | avr | bfin | cris | csky | i386 | loongarch | m32c \
+-  | m68k | microblaze | mips | nds32 | pa | riscv | rs6000 | score | sparc \
++  aarch64 | alm | alpha | arc | arm | avr | bfin | cris | csky | i386 | loongarch \
++  | m32c | m68k | microblaze | mips | nds32 | pa | riscv | rs6000 | score | sparc \
+   | visium | xstormy16 | xtensa | ft32)
+     insn="nop"
+     ;;
+diff -ru a/gcc/configure.ac b/gcc/configure.ac
+--- a/gcc/configure.ac
++++ b/gcc/configure.ac
+@@ -5629,8 +5629,8 @@
+ # ??? Once 2.11 is released, probably need to add first known working
+ # version to the per-target configury.
+ case "$cpu_type" in
+-  aarch64 | alpha | arc | arm | avr | bfin | cris | csky | i386 | loongarch | m32c \
+-  | m68k | microblaze | mips | nds32 | pa | riscv | rs6000 | score | sparc \
++  aarch64 | alm | alpha | arc | arm | avr | bfin | cris | csky | i386 | loongarch \
++  | m32c | m68k | microblaze | mips | nds32 | pa | riscv | rs6000 | score | sparc \
+   | visium | xstormy16 | xtensa | ft32)
+     insn="nop"
+     ;;
+diff -ru a/gcc/function.cc b/gcc/function.cc
+--- a/gcc/function.cc
++++ b/gcc/function.cc
+@@ -2847,7 +2847,14 @@
+ 		   */
+ 		  || (TREE_ADDRESSABLE (parm)
+ 		      && (MEM_ALIGN (stack_parm)
+-			  < MAX_SUPPORTED_STACK_ALIGNMENT))))))
++			  < MAX_SUPPORTED_STACK_ALIGNMENT))))
++	  /* If its address is taken and it asks for more alignment than
++	     a slot of the frame has, make a local copy whose address
++	     assign_parm_setup_block or assign_parm_setup_stack rounds up
++	     at run time.  */
++	  || (TREE_ADDRESSABLE (parm)
++	      && DECL_ALIGN (parm) > MEM_ALIGN (stack_parm)
++	      && DECL_ALIGN (parm) > MAX_SUPPORTED_STACK_ALIGNMENT)))
+     stack_parm = NULL;
+ 
+   /* If parm was passed in memory, and we need to convert it on entry,
+@@ -3511,7 +3518,27 @@
+     {
+       rtx src, dest;
+ 
+-      if (data->stack_parm == 0)
++      /* A slot of the frame is aligned to MAX_SUPPORTED_STACK_ALIGNMENT
++	 at most.  A parameter whose address is taken and that asks for
++	 more lies in a larger slot whose address is rounded up at run
++	 time, as in assign_parm_setup_block.  */
++      if (data->stack_parm == 0
++	  && TREE_ADDRESSABLE (parm)
++	  && DECL_ALIGN (parm) > MAX_SUPPORTED_STACK_ALIGNMENT)
++	{
++	  machine_mode mode = GET_MODE (data->entry_parm);
++	  rtx allocsize = gen_int_mode (GET_MODE_SIZE (mode), Pmode);
++	  get_dynamic_stack_size (&allocsize, 0, DECL_ALIGN (parm), NULL);
++	  rtx slot = assign_stack_local (BLKmode, UINTVAL (allocsize),
++					 MAX_SUPPORTED_STACK_ALIGNMENT);
++	  rtx addr = align_dynamic_address (XEXP (slot, 0),
++					    DECL_ALIGN (parm));
++	  mark_reg_pointer (addr, DECL_ALIGN (parm));
++	  data->stack_parm = gen_rtx_MEM (mode, addr);
++	  MEM_NOTRAP_P (data->stack_parm) = 1;
++	  set_mem_attributes (data->stack_parm, parm, 1);
++	}
++      else if (data->stack_parm == 0)
+ 	{
+ 	  int align = STACK_SLOT_ALIGNMENT (data->arg.type,
+ 					    GET_MODE (data->entry_parm),
+diff -ru a/gcc/lra.cc b/gcc/lra.cc
+--- a/gcc/lra.cc
++++ b/gcc/lra.cc
+@@ -499,7 +499,7 @@
+ lra_emit_move (rtx x, rtx y)
+ {
+   int old;
+-  rtx_insn *insn;
++  rtx_insn *insn, *last, *p;
+ 
+   if ((REG_P (x) || MEM_P (x)) && lra_pointer_equiv_set_in (y))
+      {
+@@ -515,8 +515,17 @@
+ 	return;
+       old = max_reg_num ();
+ 
++      last = get_last_insn ();
+       insn = (GET_CODE (x) != STRICT_LOW_PART
+ 	      ? emit_move_insn (x, y) : emit_insn (gen_rtx_SET (x, y)));
++      /* A move of several words, which emit_move_multi_word makes, begins
++	 with a clobber of X.  It is temporary, as the clobber of
++	 match_reload is: when X and Y get the same hard registers, the
++	 moves of the words are removed as useless, and a clobber left
++	 behind them would kill the value of Y before its use.  */
++      for (p = last ? NEXT_INSN (last) : get_insns (); p; p = NEXT_INSN (p))
++	if (INSN_P (p) && GET_CODE (PATTERN (p)) == CLOBBER)
++	  LRA_TEMP_CLOBBER_P (PATTERN (p)) = 1;
+       /* The move pattern may require scratch registers, so convert them
+ 	 into real registers now.  */
+       if (insn != NULL_RTX)
+diff -ru a/libgcc/config.host b/libgcc/config.host
+--- a/libgcc/config.host
++++ b/libgcc/config.host
+@@ -88,6 +88,8 @@
+ aarch64*-*-*)
+ 	cpu_type=aarch64
+ 	;;
++alm*)	cpu_type=alm
++	;;
+ alpha*-*-*)
+ 	cpu_type=alpha
+ 	;;
+@@ -470,6 +472,10 @@
+ 	tmake_file="${tmake_file} ${cpu_type}/t-lse"
+ 	tmake_file="${tmake_file} t-crtfm"
+ 	;;
++alm-*-elf*)
++	tmake_file="$tmake_file alm/t-alm t-softfp-sfdf t-softfp-excl t-softfp"
++	extra_parts=""
++	;;
+ alpha*-*-linux*)
+ 	tmake_file="${tmake_file} alpha/t-alpha alpha/t-ieee t-crtfm alpha/t-linux"
+ 	extra_parts="$extra_parts crtfastmath.o"

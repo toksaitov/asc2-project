@@ -78,14 +78,14 @@ static uint32_t weights = FIRST_WEIGHTS;
 
 /* Counters for `print_slices` */
 
-static uint32_t sums;            // sums that `dot4` and C have both computed
-static uint32_t ends[3];         // turns by their end (`turn_end_t` values)
-static uint32_t right_guesses;   // turns whose end the network has guessed
-static uint32_t right_repeats;   // turns that ended as the turn of the same process before them
-static uint32_t wrong_long;      // long turns that the timer has ended
-static uint32_t wakeups;         // turns of a process that was woken up before
-static uint32_t wait_ticks;      // timer interrupts between the wakeups and those turns
-static uint32_t longest_wait;    // the most timer interrupts between a wakeup and the turn
+static uint32_t sums;          // sums that `dot4` and C have both computed
+static uint32_t ends[3];       // turns by their end (`turn_end_t` values)
+static uint32_t right_guesses; // turns whose end the network has guessed
+static uint32_t right_repeats; // turns that ended as the turn of the same process before them
+static uint32_t wrong_long;    // long turns that the timer has ended
+static uint32_t wakeups;       // turns of a process that was woken up before
+static uint32_t wait_ticks;    // timer interrupts between the wakeups and those turns
+static uint32_t longest_wait;  // the most timer interrupts between a wakeup and the turn
 
 // Returns the signed byte at the place `i` of a word.
 static int32_t get_byte(uint32_t word, uint32_t i)

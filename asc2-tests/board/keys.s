@@ -13,10 +13,10 @@
 #
 # The I/O ports of the keyboard controller:
 #
-#     0x60  data: the last byte received; reading it clears the bit 0x1 of
-#           the status
-#     0x64  status: 0x1 = a byte has arrived and has not been read,
-#                   0x2 = a byte was lost because it was not read in time
+#     0x60 data: the last byte received; reading it clears the bit 0x1 of
+#          the status
+#     0x64 status: 0x1 = a byte has arrived and has not been read,
+#                  0x2 = a byte was lost because it was not read in time
 #
 # `r6` counts the bytes that are still to come, and `r4` holds the last one.
 # The program ends as the tests of `../asm/` do: with 0x600d in `r0`, or

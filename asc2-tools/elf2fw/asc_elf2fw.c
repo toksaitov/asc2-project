@@ -10,11 +10,17 @@
     The variables without a starting value come after the data in memory, and
     the file has no bytes for them. A program sets them to zero in its first
     instructions.
+
+    The data and these variables must fit in RAM. The Makefile builds the tool
+    a second time as `asc_elf2fw_8m`, for a machine with 8 MB of RAM, with
+    its own `RAM_SIZE` and `PROGRAM_NAME`.
 */
 
 #include "../../asc2-emulated/asc.h"
 
+#ifndef PROGRAM_NAME
 #define PROGRAM_NAME "asc_elf2fw"
+#endif
 
 static uint8_t *read_file(const char *path, size_t *size)
 {
@@ -62,7 +68,7 @@ static bool is_asc2_program(const elf_header_t *header)
 
     return header->ident[0] == 0x7f && header->ident[1] == 'E' && header->ident[2] == 'L' && header->ident[3] == 'F' &&
            header->ident[4] == ELF_CLASS_32 && header->ident[5] == ELF_DATA_LSB &&
-           header->type == ELF_TYPE_EXEC && header->machine == ELF_MACHINE_ASC2;
+           header->type == ELF_TYPE_EXEC && header->machine == ELF_MACHINE_ALM;
 }
 
 int main(int argc, char *argv[])

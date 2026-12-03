@@ -16,8 +16,8 @@
 // delays need the clock of the board, which runs in both. SW9, the switch
 // of STOP, holds the CPU before its first instruction in every run.
 module asc2_tb;
-    localparam realtime CLK50_HALF      = 10ns;  // the 50 MHz clock of the board
-    localparam bit      HAS_STOP_SWITCH = 1'b1;  // SW9
+    localparam realtime CLK50_HALF      = 10ns; // the 50 MHz clock of the board
+    localparam bit      HAS_STOP_SWITCH = 1'b1; // SW9
 
     `include "bridge_tb.svh"
 

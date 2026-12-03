@@ -1,0 +1,63 @@
+# Under the Apache License v2.0 with LLVM Exceptions, as LLVM is.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# Branch relaxation with every register live at the long jump: `r3` is
+# pushed, and the jump goes to a block that pops it before the target.
+# test/frames.sh runs it on the emulator from `relax-run.s`. As in
+# relax.mir, the 132000 bytes are two fillers, each with a jump over it.
+#
+# RUN: llc -mtriple=alm -start-before=prolog-epilog -verify-machineinstrs %s -o - | FileCheck %s
+#
+# CHECK-LABEL: relax_all:
+# CHECK:      li 8 r7
+# CHECK-NEXT: jne .LBB0_1
+# CHECK-NEXT: # %bb.4:
+# CHECK-NEXT: push r3
+# CHECK-NEXT: li [[RESTORE:.LBB0_[0-9]+]] r3
+# CHECK-NEXT: jmp r3
+# CHECK-NEXT: .LBB0_1:
+# CHECK:      .zero 65996
+# CHECK:      .zero 65996
+# CHECK:      [[RESTORE]]:
+# CHECK-NEXT: pop r3
+# CHECK-NEXT: # %bb.2:
+# CHECK-NEXT: add r1 r0
+
+--- |
+  define i32 @relax_all(i32 %x) { ret i32 0 }
+...
+---
+name: relax_all
+tracksRegLiveness: true
+fixedStack:
+  - { id: 0, offset: 0, size: 4, alignment: 4, isImmutable: true }
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $r0 = LRm %fixed-stack.0, 0
+    CMPri 0, killed $r0, implicit-def $flags
+    $r0 = LI 1
+    $r1 = LI 2
+    $r2 = LI 3
+    $r3 = LI 4
+    $r4 = LI 5
+    $r5 = LI 6
+    $r6 = LI 7
+    $r7 = LI 8
+    JEi %bb.2, implicit killed $flags
+  bb.1:
+    INLINEASM &"jmp .Lskip1\0A.space 65996\0A.Lskip1:\0Ajmp .Lskip2\0A.space 65996\0A.Lskip2:", 1
+    $r0 = LI 100
+    RET implicit $r0
+  bb.2:
+    liveins: $r0, $r1, $r2, $r3, $r4, $r5, $r6, $r7
+    $r0 = ADDrr $r0, $r1, implicit-def dead $flags
+    $r0 = ADDrr $r0, $r2, implicit-def dead $flags
+    $r0 = ADDrr $r0, $r3, implicit-def dead $flags
+    $r0 = ADDrr $r0, $r4, implicit-def dead $flags
+    $r0 = ADDrr $r0, $r5, implicit-def dead $flags
+    $r0 = ADDrr $r0, $r6, implicit-def dead $flags
+    $r0 = ADDrr $r0, $r7, implicit-def dead $flags
+    RET implicit $r0
+...

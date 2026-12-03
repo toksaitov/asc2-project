@@ -59,16 +59,16 @@ static unsigned int inputs[ROWS];  /* the letter of this step; cell i is byte i 
 static unsigned int weights[ROWS]; /* the weights of the plain C way */
 
 static unsigned int seed = 0x2545f491;
-static unsigned int letter;        /* the pixels of the letter of this step */
-static int is_t;                   /* it is a T, or an L that is called a T */
+static unsigned int letter; /* the pixels of the letter of this step */
+static int is_t;            /* it is a T, or an L that is called a T */
 static int is_swapped;
-static int answer;                 /* what the neuron has said */
-static int is_in_c;                /* the way: plain C, or the array */
+static int answer;          /* what the neuron has said */
+static int is_in_c;         /* the way: plain C, or the array */
 
-static unsigned int compared;      /* numbers that both ways have computed */
-static unsigned int differ;        /* numbers that were not the same */
+static unsigned int compared; /* numbers that both ways have computed */
+static unsigned int differ;   /* numbers that were not the same */
 
-static unsigned char bars[BARS];   /* mistakes of the last bars */
+static unsigned char bars[BARS]; /* mistakes of the last bars */
 
 static unsigned int rnd(void)
 {

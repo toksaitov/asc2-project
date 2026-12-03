@@ -1,8 +1,11 @@
 # Builds the C compiler of Almurut II: TinyCC with a code generator for the
 # machine. The TinyCC release is kept as its original archive. The build
 # unpacks it, changes the files that all targets share with
-# `asc2-target.patch`, and compiles it together with `asc2-gen.c` and
-# `asc2-link.c`, which stay next to this file.
+# `alm-target.patch`, and compiles it together with `alm-gen.c` and
+# `alm-link.c`, which stay next to this file.
+
+FOLDER_VARIABLES=BUILD SRC
+include ../folders.mk
 
 CC=gcc
 ASA=../asc2-assembler/asa
@@ -16,7 +19,7 @@ TCC=$(BUILD)/tcc
 
 # TinyCC looks for its headers and its runtime library in these directories.
 # `{B}` stands for the directory in `CONFIG_TCCDIR`.
-TCC_DEFS=-DONE_SOURCE=1 -DTCC_TARGET_ASC2 \
+TCC_DEFS=-DONE_SOURCE=1 -DTCC_TARGET_ALM \
          -DCONFIG_TCCDIR='"$(abspath $(BUILD))"' \
          -DCONFIG_TCC_SYSINCLUDEPATHS='"{B}/include"' \
          -DCONFIG_TCC_LIBPATHS='"{B}"' \
@@ -33,16 +36,16 @@ all: $(TCC) $(BUILD)/libtcc1.a $(HEADERS)
 
 # The marker file is newer than the archive and the patch when the tree is
 # unpacked and patched.
-$(SRC)/.patched: $(TARBALL) asc2-target.patch
-	rm -rf $(SRC)
+$(SRC)/.patched: $(TARBALL) alm-target.patch
+	rm -rf "$(SRC)"
 	mkdir -p $(BUILD)
 	(shasum -a 256 $(TARBALL) 2> /dev/null || sha256sum $(TARBALL)) | grep -q '^$(SHA256) '
 	tar -xjf $(TARBALL) -C $(BUILD)
-	patch -s -d $(SRC) -p1 < asc2-target.patch
+	patch -s -d $(SRC) -p1 < alm-target.patch
 	echo '#define TCC_VERSION "$(VERSION)"' > $(SRC)/config.h
 	touch $@
 
-$(TCC): $(SRC)/.patched asc2-gen.c asc2-link.c
+$(TCC): $(SRC)/.patched alm-gen.c alm-link.c
 	$(CC) -O1 $(TCC_WARNINGS) $(TCC_DEFS) -I . -I $(SRC) -o $@ $(SRC)/tcc.c -lm
 
 # The runtime library holds what the compiler calls for the operations that
@@ -72,4 +75,17 @@ $(BUILD)/include/%.h: $(SRC)/.patched
 
 .PHONY: clean
 clean:
-	rm -rf $(BUILD)
+	rm -rf "$(BUILD)"
+
+# The removals above put BUILD before a "/" (through SRC): an empty one would make
+# them paths from the root, and a space would split them, so it must be one word
+# with no space around it
+ifneq ($(words $(BUILD)),1)
+$(error BUILD is empty or has a space, which a removal would turn into a path from the root or split: nothing was done)
+endif
+ifneq "$(BUILD)" "$(strip $(BUILD))"
+$(error BUILD has a space around it, which a removal would split: nothing was done)
+endif
+
+# The folder variables listed at the top, now that all of them are set
+$(foreach v,$(FOLDER_VARIABLES),$(call FOLDER_CHECK,$(v)))

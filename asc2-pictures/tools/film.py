@@ -4,7 +4,7 @@ Turns the frames of a run on the emulator into an animated GIF or a PNG.
 
 The trace tool writes every frame that reaches the screen of the machine to a
 file with `-m` (see ../../asc2-tools/Readme.md): a line holds the number of
-instructions finished, the clock of the bridge in microseconds, and the 1,024
+instructions finished, the clock of the bridge in microseconds, and the 1024
 bytes of the frame in hex, 64 rows of 16 bytes, the low bit of a byte on the
 left.
 

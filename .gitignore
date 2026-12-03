@@ -17,3 +17,6 @@ asc2-kb/tt/
 .DS_Store
 *.fst
 *.fst.hier
+
+# The directory of the start scripts of BusyBox init in the root of Linux
+!/asc2-linux/rootfs/etc/init.d/

@@ -6,7 +6,9 @@ GitHub's light theme and one for its dark theme.
     diagrams.py output_directory
 
 Every diagram is 680 units wide with no text smaller than 20 units (16 in the
-screen of the emulator), so that it still reads on a phone. The width of every
+screen of the emulator), so that it still reads on a phone. The system diagram,
+1056 units, and the chart of the gain, 900, are drawn wide and low as on the
+page of the chip, fill the width of the page, and have no text smaller than 21. The width of every
 text is fixed from the widths of Arial's letters below, so the text takes the
 same room with any font, and the script stops if a text crosses the edge of a
 box, a line, or the drawing.
@@ -17,12 +19,17 @@ cells that the build of the chip counted, and the screen of the emulator is the
 text of ../emulator.txt.
 """
 
+import math
 import sys
 from pathlib import Path
 
 SANS = "Arial, Helvetica, sans-serif"
 MONO = "Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace"
 MONO_ADVANCE = 0.6
+
+# How far the stroke of an arrow stops short of its tip, inside the 12-unit head
+HEAD = 6
+NAME, NOTE = 24, 21 # the bold names and the other texts of the wide system diagram and gain chart
 
 # The widths of Arial's letters, in thousandths of the font size.
 LETTERS = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\u00d7\u00b7\u00b5\u2192\u2013\u00b0"
@@ -90,16 +97,26 @@ class Drawing:
         weight = ' font-weight="bold"' if bold else ""
         family = f' font-family="{MONO}"' if mono else ""
         escaped = string.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        escaped = escaped.encode("ascii", "xmlcharrefreplace").decode() # the files stay ASCII: x as &#215;
         self.parts.append(
             f'<text x="{left:.1f}" y="{y:g}" font-size="{size}"{weight}{family} textLength="{width:.1f}" '
             f'lengthAdjust="spacingAndGlyphs" fill="{self.color(color)}">{escaped}</text>'
         )
 
     def line(self, x1, y1, x2, y2, end=True, start=False, width=2.5, color="ink", dash=None):
+        """A line from x1, y1 to x2, y2, with a head at its end, or a start, whose tip is that point.
+
+        The stroke stops HEAD units short of a tip, inside the head, so that
+        its blunt end never shows past the head's point.
+        """
+        length = math.hypot(x2 - x1, y2 - y1)
+        dx, dy = (x2 - x1) / length, (y2 - y1) / length
+        sx, sy = (x1 + HEAD * dx, y1 + HEAD * dy) if start else (x1, y1)
+        ex, ey = (x2 - HEAD * dx, y2 - HEAD * dy) if end else (x2, y2)
         markers = (' marker-end="url(#head)"' if end else "") + (' marker-start="url(#tail)"' if start else "")
         dashes = f' stroke-dasharray="{dash}"' if dash else ""
         self.parts.append(
-            f'<line x1="{x1:g}" y1="{y1:g}" x2="{x2:g}" y2="{y2:g}" stroke="{self.color(color)}" '
+            f'<line x1="{sx:g}" y1="{sy:g}" x2="{ex:g}" y2="{ey:g}" stroke="{self.color(color)}" '
             f'stroke-width="{width}"{dashes}{markers}/>'
         )
         self.lines.append((min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)))
@@ -135,9 +152,9 @@ class Drawing:
     def svg(self):
         ink = self.color("ink")
         head = (
-            f'<marker id="head" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" '
+            f'<marker id="head" viewBox="0 0 12 12" refX="{12 - HEAD}" refY="6" markerWidth="12" markerHeight="12" '
             f'markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 L12 6 L0 12 z" fill="{ink}"/></marker>'
-            f'<marker id="tail" viewBox="0 0 12 12" refX="1" refY="6" markerWidth="12" markerHeight="12" '
+            f'<marker id="tail" viewBox="0 0 12 12" refX="{HEAD}" refY="6" markerWidth="12" markerHeight="12" '
             f'markerUnits="userSpaceOnUse" orient="auto"><path d="M12 0 L0 6 L12 12 z" fill="{ink}"/></marker>'
         )
         return (
@@ -150,40 +167,122 @@ class Drawing:
         )
 
 
+def arrow(d, x1, y1, x2, y2, both=False, head=15, half=6, width=2.5):
+    """An arrow from the first point to the second, with a head at the first one too if both is set.
+
+    A head is a plain triangle whose tip is the end point. The line stops inside the wide part of the head,
+    so no end of the line shows at the tip.
+    """
+    length = math.hypot(x2 - x1, y2 - y1)
+    ux, uy = (x2 - x1) / length, (y2 - y1) / length
+    ink = d.color("ink")
+    inset = head * 0.8
+    sx, sy = (x1 + ux * inset, y1 + uy * inset) if both else (x1, y1)
+    d.parts.append(f'<line x1="{sx:g}" y1="{sy:g}" x2="{x2 - ux * inset:g}" y2="{y2 - uy * inset:g}" '
+                   f'stroke="{ink}" stroke-width="{width}"/>')
+    for tx, ty, sign in ((x2, y2, 1),) + (((x1, y1, -1),) if both else ()):
+        bx, by = tx - sign * ux * head, ty - sign * uy * head
+        d.parts.append(f'<path d="M{tx:g} {ty:g} L{bx - uy * half:g} {by + ux * half:g} '
+                       f'L{bx + uy * half:g} {by - ux * half:g} z" fill="{ink}"/>')
+    d.lines.append((min(x1, x2) - half * abs(uy), min(y1, y2) - half * abs(ux),
+                    max(x1, x2) + half * abs(uy), max(y1, y2) + half * abs(ux)))
+
+
 def system(theme):
-    """The chip, the bridge beside it, and what goes between them."""
-    d = Drawing(680, 380, theme)
-    top, row, step = 68, 62, 72
+    """The chip, the bridge beside it, and every wire between them.
 
-    parts = (("CPU", "own instruction set", "blue"), ("AI accelerator", "12 weights, 12 inputs", "red"),
-             ("Instruction cache", "32 words", "page"), ("Timer, keyboard", "debug port", "page"))
-    wide = max(max(measure(title, 22, True), measure(note, 20)) for title, note, _ in parts) + 28
-    d.rect(20, 20, wide + 30, 340)
-    d.text(35, 53, "Almurut II chip", 24, "start", bold=True)
-    for i, (title, note, fill) in enumerate(parts):
-        d.cell(35, top + i * step, wide, row, title, note, fill)
-    chip_right = 20 + wide + 30
+    What the picture says by its form:
+    * The CPU is the largest box. Its instruction cache is a compartment of it, under its name: a part the
+      CPU cannot be told from. The MMU and the AI accelerator are boxes inside it: subsystems of their own.
+    * The right column of the chip holds everything that is not the CPU. A unit with wires to the bridge
+      stands level with its wires, and the arrow of the wires ends at the unit itself.
+    * An arrow is a connection and shows its direction. Each one meets the CPU where it belongs: the debug
+      port shows the CPU, so it stands at its name; the bus unit fetches for the instruction cache, so it
+      stands at the cache; the interrupt controller interrupts the CPU, not one subsystem, so its arrow
+      ends between the two. The keyboard controller and the timer ask the interrupt controller.
+    * Everything stands on one grid of 80 units: the rows of the CPU, the units beside it, and the wires.
+    * The clock and the reset are for the whole chip: their arrow ends at its outline, level with its name.
+    * Nothing is colored: no part needs a color to be told from another.
+    """
+    width = 1056
+    edge, pad, inner, head, gap, link = 12, 15, 30, 60, 10, 56
+    box_h, side_w, device_w, bus = 44, 230, 112, 132
+    pitch = 80
+    sides = tuple((name, i * pitch) for i, name in enumerate(("Debug port", "Bus unit", "Keyboard controller",
+                                                              "Interrupt controller", "Timer")))
 
-    devices = (("RAM", "ROM"), ("Disk", "Console"), ("Screen", "Button"), ("Clock", None))
-    narrow = 112
-    left = 660 - 2 * narrow - 10 - 30
-    d.rect(left, 20, 660 - left, 340)
-    d.text(left + 15, 53, "Bridge", 24, "start", bold=True)
-    d.text(645, 53, "microcontroller", 20, "end", color="muted")
-    for i, pair in enumerate(devices):
-        for k, name in enumerate(pair):
-            x, y = left + 15 + k * (narrow + 10), top + i * step
+    cpu_h = sides[-1][1] + box_h
+    top = edge + head
+    bottom = top + cpu_h + pad
+    d = Drawing(width, bottom + edge, theme)
+
+    bridge_w = 2 * device_w + gap + 2 * pad
+    left = width - edge - bridge_w
+    chip_right = left - bus
+    d.rect(edge, edge, chip_right - edge, bottom - edge)
+    d.text(edge + pad, edge + 34, "Almurut II chip", NAME, "start", bold=True)
+
+    # The CPU: its name, the instruction cache as a compartment of it, then its two subsystems as boxes
+    cpu_x = edge + pad
+    side_x = chip_right - inner - side_w
+    cpu_w = side_x - link - cpu_x
+    center = cpu_x + cpu_w / 2
+    name_h, cache_h = pitch, pitch
+    d.rect(cpu_x, top, cpu_w, cpu_h)
+    d.text(center, top + 35, "CPU", NAME, bold=True)
+    d.text(center, top + 61, "32 bits, own instruction set", NOTE)
+    for y in (top + name_h, top + name_h + cache_h):
+        d.line(cpu_x, y, cpu_x + cpu_w, y, end=False, width=3)
+    d.text(center, top + name_h + 35, "Instruction cache", NAME, bold=True)
+    d.text(center, top + name_h + 61, "32 words", NOTE)
+    units = (("MMU", "paging, 4 GB of addresses"), ("AI accelerator", "systolic array, 12 weights"))
+    between_units = 16 # the arrow of the interrupt controller ends level with this gap
+    units_top = top + name_h + cache_h + pad
+    unit_h = (top + cpu_h - pad - units_top - between_units) / 2
+    for i, (name, note) in enumerate(units):
+        d.cell(cpu_x + pad, units_top + i * (unit_h + between_units), cpu_w - 2 * pad, unit_h, name, note, "page",
+               NAME, NOTE)
+
+    # Everything else of the chip, in one column on the side of the bridge
+    rows = [top + y for _, y in sides]
+    for y, (name, _) in zip(rows, sides):
+        d.cell(side_x, y, side_w, box_h, name, size=NOTE)
+    debug_y, bus_y, kbd_y, pic_y, timer_y = (y + box_h / 2 for y in rows)
+    middle_x = side_x + side_w / 2
+    cpu_edge = cpu_x + cpu_w
+    arrow(d, cpu_edge + 2, bus_y, side_x - 2, bus_y, both=True)
+    arrow(d, cpu_edge + 2, debug_y, side_x - 2, debug_y)
+    arrow(d, side_x - 2, pic_y, cpu_edge + 2, pic_y)
+    arrow(d, middle_x, rows[2] + box_h + 2, middle_x, rows[3] - 2)
+    arrow(d, middle_x, rows[4] - 2, middle_x, rows[3] + box_h + 2)
+
+    # The bridge: the keyboard that it plays stands level with the keyboard controller
+    devices = (("RAM", "ROM"), ("Disk", "Console"), ("Keyboard", "Screen"), ("Button", "Clock"), (None,))
+    device_h = (cpu_h - (len(devices) - 1) * gap) / len(devices)
+    d.rect(left, edge, bridge_w, bottom - edge)
+    d.text(left + pad, edge + 34, "Bridge", NAME, "start", bold=True)
+    d.text(width - edge - pad, edge + 34, "microcontroller", NOTE, "end", color="muted")
+    for i, row in enumerate(devices):
+        y = top + i * (device_h + gap)
+        for k, name in enumerate(row):
+            x = left + pad + k * (device_w + gap)
             if name:
-                d.cell(x, y, narrow, row, name)
+                d.cell(x, y, device_w, device_h, name, size=NOTE)
             else:
-                d.cell(x, y, narrow, row, "yours", None, "page", 20, bold=False, color="muted", line="muted", dash="8 6")
+                d.cell(x, y, 2 * device_w + gap, device_h, "yours", None, "page", NOTE, bold=False,
+                       color="muted", line="muted", dash="8 6")
 
-    middle = (chip_right + left) / 2
-    d.text(middle, 150, "bus", 22, bold=True)
-    d.line(chip_right + 4, 164, left - 4, 164, start=True)
-    d.text(middle, 194, "10 wires", 20, color="muted")
-    d.text(middle, 262, "clock, reset", 20, color="muted")
-    d.line(left - 4, 276, chip_right + 4, 276)
+    # The wires. Each runs from the bridge through the outline of the chip to its unit.
+    between = (chip_right + left) / 2
+    unit_edge = side_x + side_w + 2
+    for y, name, note, both in ((debug_y, "debug", "3 wires", True), (bus_y, "bus", "10 wires", True),
+                                (kbd_y, "keyboard", "2 wires", False), (pic_y, "interrupt", "1 wire", False)):
+        d.text(between, y - 14, name, NOTE, bold=True)
+        arrow(d, left - 2, y, unit_edge, y, both=both)
+        d.text(between, y + 26, note, NOTE, color="muted")
+    # The clock and the reset are for the whole chip: to its outline, level with its name, beside no unit
+    d.text(between, edge + 16, "clock, reset", NOTE, bold=True)
+    arrow(d, left - 2, edge + 31, chip_right + 2, edge + 31)
     return d
 
 
@@ -253,67 +352,101 @@ def instruction(theme):
 
 
 def gain(theme):
-    """How much faster six small jobs run, as the board measured them."""
-    d = Drawing(680, 420, theme)
+    """How much faster five small jobs run, as the board measured them."""
     jobs = (
         ("Learning step", 3.4, 38.8),
         ("One-bit neuron", 7.2, 10.0),
         ("Small network", 2.0, 9.9),
         ("Filter output", 6.2, 9.3),
         ("Layer neuron", 4.5, 4.6),
-        ("Vertex transform", 3.9, 3.8),
     )
-    zero, unit, base = 200, 9.0, 374
+    edge, zero, unit = 16, 236, 15.0
+    plain, thick, between, step = 84, 18, 2, 50 # both bars of a job are equally thick
+    pair = 2 * thick + between
+    first = plain + thick + 16
+    base = first + (len(jobs) - 1) * step + pair + 10
+    d = Drawing(900, base + 46, theme)
+
+    def name(y, height, words):
+        d.text(zero - 14, y + height / 2 + 22 * 0.35, words, 22, "end")
+
+    def bar(y, value, fill, bold):
+        d.rect(zero, y, value * unit, thick, fill, None)
+        d.text(zero + value * unit + 10, y + thick / 2 + 22 * 0.35, f"{value:g}\u00d7" if value == 1 else
+               f"{value:.1f}\u00d7", 22, "start", bold=bold)
 
     # Both bars are red, the color of the accelerator: the cache alone in a soft shade, the accelerator in the full one
-    d.text(20, 30, "Times faster than the plain chip. Longer is better.", 22, "start", bold=True)
-    d.rect(20, 50, 18, 18, "red_soft", None)
-    d.text(48, 66, "with the cache", 20, "start")
-    d.rect(214, 50, 18, 18, "red", None)
-    d.text(242, 66, "with the cache and the AI accelerator", 20, "start")
+    d.text(edge, 34, "Times faster than plain code with the cache off. Longer is better.", NAME, "start", bold=True)
+    x = edge
+    for fill, words in (("red_soft", "with the cache"), ("red", "with the cache and the AI accelerator")):
+        d.rect(x, 48, 18, 18, fill, None)
+        d.text(x + 28, 64, words, NOTE, "start")
+        x += 28 + measure(words, NOTE) + 28
 
-    for i, (name, with_cache, with_both) in enumerate(jobs):
-        y = 90 + i * 46
-        d.text(zero - 14, y + 27, name, 22, "end")
-        d.rect(zero, y, with_cache * unit, 12, "red_soft", None)
-        d.rect(zero, y + 14, with_both * unit, 24, "red", None)
-        d.text(zero + with_both * unit + 10, y + 34, f"{with_both:.1f}\u00d7", 22, "start", bold=True)
+    # What every figure is measured against, as a row of its own: the same job as plain code, the cache off
+    name(plain, thick, "Plain code, cache off")
+    bar(plain, 1, "bar", False)
+    for i, (job, with_cache, with_both) in enumerate(jobs):
+        y = first + i * step
+        name(y, pair, job)
+        bar(y, with_cache, "red_soft", False)
+        bar(y + thick + between, with_both, "red", True)
 
-    d.line(zero, 82, zero, base, end=False, width=2, color="muted")
-    d.line(zero, base, zero + 42 * unit, base, end=False, width=2, color="muted")
+    d.line(zero, plain - 8, zero, base, end=False, width=2, color="muted")
+    d.line(zero, base, zero + 41 * unit, base, end=False, width=2, color="muted")
     for mark in (10, 20, 30, 40):
         x = zero + mark * unit
         d.line(x, base, x, base + 8, end=False, width=2, color="muted")
-        d.text(x, base + 34, f"{mark}\u00d7", 20, color="muted")
+        d.text(x, base + 32, f"{mark}\u00d7", NOTE, color="muted")
     return d
 
 
 def cells(theme):
     """What the chip is made of: the cells of the layout, as its build counted them."""
-    d = Drawing(680, 356, theme)
+    d = Drawing(680, 266, theme)
     kinds = (
-        ("Logic gates", 7200), ("Flip-flops", 2791), ("Delay cells", 1761), ("Clock tree", 1366),
-        ("Multiplexers", 1204), ("Buffers", 1037), ("Diodes", 700),
+        ("Logic gates", 8518), ("Buffers", 4651), ("Flip-flops", 2799), ("Diodes", 650), ("Clock tree", 466),
     )
-    zero, unit = 160, 0.058
+    zero, unit = 160, 0.05
     for i, (name, count) in enumerate(kinds):
         y = 20 + i * 46
         d.text(zero - 14, y + 26, name, 22, "end")
         d.rect(zero, y + 4, count * unit, 30, "bar", None)
-        d.text(zero + count * unit + 10, y + 26, f"{count:,}", 22, "start", bold=True)
+        d.text(zero + count * unit + 10, y + 26, f"{count}", 22, "start", bold=True)
     d.line(zero, 14, zero, 20 + len(kinds) * 46, end=False, width=2, color="muted")
     return d
 
 
 def platform(theme):
-    """What runs on what: the programs, the kernel, and the four machines."""
+    """What runs on what: the programs, the three kernels, the instruction set, and the five machines.
+
+    The three C compilers stand beside the programs and the kernels, which they build, and on the
+    instruction set, for which they build them. The instruction set is the one blue box: the single
+    definition that every tool and machine follows. The box of the simulation is wider than the
+    other machines' so that its name fits.
+    """
     d = Drawing(680, 316, theme)
-    d.cell(20, 20, 640, 62, "Programs", "the shell, the utilities, the showcase, your own")
-    d.cell(20, 92, 640, 62, "Rach2 kernel", "processes, virtual memory, files")
-    d.cell(20, 164, 640, 62, "Almurut II instruction set", "one definition for every tool and machine", "blue")
-    machines = (("Emulator", "in C"), ("Simulation", "of the gates"), ("FPGA board", "DE10-Lite"), ("Chip", "TTSKY26e"))
-    for i, (name, note) in enumerate(machines):
-        d.cell(20 + i * 163, 236, 151, 62, name, note)
+    left, column, gap = 468, 160, 12
+    d.cell(20, 20, left, 62, "Programs", "the showcase, BusyBox, your own")
+    kernels = (("Rach2", "own kernel"), ("xv6", "from MIT"), ("Linux 6.18", "with the MMU"))
+    width = (left - 2 * 10) / 3
+    for i, (name, note) in enumerate(kernels):
+        d.cell(20 + i * (width + 10), 92, width, 62, name, note)
+    x = 20 + left + gap
+    d.rect(x, 20, column, 134)
+    d.text(x + column / 2, 51, "C compilers", 22, bold=True)
+    d.text(x + column / 2, 83, "TinyCC", 20)
+    d.text(x + column / 2, 109, "Clang of LLVM", 20)
+    d.text(x + column / 2, 135, "GCC", 20)
+    d.cell(20, 164, 640, 62, "Alm instruction set", "one definition for every tool and machine", "blue")
+    machines = (
+        ("Emulator", "in C", 118), ("QEMU", "with a JIT", 118), ("Simulation", "of the gates", 128),
+        ("FPGA", "two boards", 118), ("Chip", "TTSKY26e", 118),
+    )
+    x = 20
+    for name, note, width in machines:
+        d.cell(x, 236, width, 62, name, note)
+        x += width + 10
     return d
 
 

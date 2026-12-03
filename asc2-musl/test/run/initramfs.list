@@ -1,0 +1,16 @@
+# The files of the initramfs of the run of the test programs, for the
+# kernel's gen_init_cpio: the console, /init and the programs. The build puts
+# the directory of the programs in place of @BIN@ and that of /init in place
+# of @RUN@.
+dir /dev 0755 0 0
+nod /dev/console 0600 0 0 c 5 1
+dir /bin 0755 0 0
+file /init @RUN@/init 0755 0 0
+file /bin/hello @BIN@/hello 0755 0 0
+file /bin/printf @BIN@/printf 0755 0 0
+file /bin/malloc @BIN@/malloc 0755 0 0
+file /bin/qsort @BIN@/qsort 0755 0 0
+file /bin/setjmp @BIN@/setjmp 0755 0 0
+file /bin/string @BIN@/string 0755 0 0
+file /bin/div64 @BIN@/div64 0755 0 0
+file /bin/double @BIN@/double 0755 0 0

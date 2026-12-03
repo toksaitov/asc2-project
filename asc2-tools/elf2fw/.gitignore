@@ -1,2 +1,4 @@
 *.dSYM/
 asc_elf2fw
+asc_elf2fw_8m
+build/

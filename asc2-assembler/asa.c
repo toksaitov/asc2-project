@@ -42,8 +42,8 @@ static section_t sections[SECTION_COUNT];
 typedef struct label_entry
 {
     char label[MAX_TOKEN_LEN];
-    bool defined; // false for a label that is only used here and lives in another object file
-    bool global;  // visible to other object files
+    bool defined;     // false for a label that is only used here and lives in another object file
+    bool global;      // visible to other object files
     section_kind_t section_kind;
     size_t sec_pos;
     uint32_t sym_idx; // index in the symbol table of an object file
@@ -56,7 +56,7 @@ static label_entry_t labels[MAX_LABELS];
     A fixup is a place in a section that needs the address of a label. The
     address is not known while the line is assembled: the label may be defined
     further down the file or in another object file. The kinds of fixups are
-    the relocation types of an object file (`ELF_RELOC_ASC2_` constants).
+    the relocation types of an object file (`ELF_RELOC_ALM_` constants).
 */
 typedef struct fixup_entry
 {
@@ -104,8 +104,8 @@ typedef enum operand_kind
 typedef struct operand
 {
     operand_kind_t kind;
-    uint8_t reg;                // register, control register, or the register of a memory operand
-    uint32_t value;             // number, or the displacement of a memory operand
+    uint8_t reg;    // register, control register, or the register of a memory operand
+    uint32_t value; // number, or the displacement of a memory operand
     char label[MAX_TOKEN_LEN];
 } operand_t;
 
@@ -507,11 +507,11 @@ static bool assemble_inst(section_kind_t section_kind, command_t *cmd, size_t li
 
         uint32_t value = operands[0].value;
         if (operands[0].kind == OPERAND_LABEL) {
-            is_emitted = is_emitted && add_fixup(ELF_RELOC_ASC2_LO16, operands[0].label, section_kind, line_num);
+            is_emitted = is_emitted && add_fixup(ELF_RELOC_ALM_LO16, operands[0].label, section_kind, line_num);
         }
         is_emitted = is_emitted && emit_inst(section_kind, CPU_MNEM_MOV | CPU_OPC_IMM, 0, reg_dst, (uint16_t) value);
         if (operands[0].kind == OPERAND_LABEL) {
-            is_emitted = is_emitted && add_fixup(ELF_RELOC_ASC2_HI16, operands[0].label, section_kind, line_num);
+            is_emitted = is_emitted && add_fixup(ELF_RELOC_ALM_HI16, operands[0].label, section_kind, line_num);
         }
         is_emitted = is_emitted && emit_inst(section_kind, CPU_MNEM_LIH | CPU_OPC_IMM, 0, reg_dst, (uint16_t) (value >> 16));
 
@@ -582,7 +582,7 @@ static bool assemble_inst(section_kind_t section_kind, command_t *cmd, size_t li
         }
         case CPU_FMT_REL: {
             // The distance to the label is filled in when all labels are known
-            is_emitted = add_fixup(ELF_RELOC_ASC2_REL16, operands[0].label, section_kind, line_num) &&
+            is_emitted = add_fixup(ELF_RELOC_ALM_REL16, operands[0].label, section_kind, line_num) &&
                          emit_inst(section_kind, enc->code, 0, 0, 0);
             break;
         }
@@ -645,7 +645,7 @@ static bool assemble_data(section_kind_t section_kind, command_t *cmd, size_t si
     for (uint32_t i = 0; i < cnt; ++i) {
         bool is_emitted = true;
         if (is_label_val) {
-            is_emitted = add_fixup(ELF_RELOC_ASC2_32, cmd->args[0], section_kind, line_num);
+            is_emitted = add_fixup(ELF_RELOC_ALM_32, cmd->args[0], section_kind, line_num);
         }
         is_emitted = is_emitted && emit_bytes(section_kind, val, size);
 
@@ -816,16 +816,16 @@ static bool write_firmware(FILE *out_file)
         uint32_t fixup_addr = SECTION_ADDRS[fixup->section_kind] + (uint32_t) fixup->sec_pos;
         uint8_t *bytes = sections[fixup->section_kind].bytes + fixup->sec_pos;
 
-        if (fixup->kind == ELF_RELOC_ASC2_32) {
+        if (fixup->kind == ELF_RELOC_ALM_32) {
             bytes[0] = (uint8_t) label_addr;
             bytes[1] = (uint8_t) (label_addr >> 8);
             bytes[2] = (uint8_t) (label_addr >> 16);
             bytes[3] = (uint8_t) (label_addr >> 24);
-        } else if (fixup->kind == ELF_RELOC_ASC2_LO16) {
+        } else if (fixup->kind == ELF_RELOC_ALM_LO16) {
             patch_imm(fixup->section_kind, fixup->sec_pos, (uint16_t) label_addr);
-        } else if (fixup->kind == ELF_RELOC_ASC2_HI16) {
+        } else if (fixup->kind == ELF_RELOC_ALM_HI16) {
             patch_imm(fixup->section_kind, fixup->sec_pos, (uint16_t) (label_addr >> 16));
-        } else if (fixup->kind == ELF_RELOC_ASC2_REL16) {
+        } else if (fixup->kind == ELF_RELOC_ALM_REL16) {
             if (!patch_rel(fixup, label_addr, fixup_addr)) {
                 return false;
             }
@@ -926,7 +926,7 @@ static bool write_object(FILE *out_file)
         fixup_entry_t *fixup = &fixups[i];
         label_entry_t *label = get_label(fixup->label);
 
-        if (fixup->kind == ELF_RELOC_ASC2_REL16 && label->defined && label->section_kind == fixup->section_kind) {
+        if (fixup->kind == ELF_RELOC_ALM_REL16 && label->defined && label->section_kind == fixup->section_kind) {
             if (!patch_rel(fixup, (uint32_t) label->sec_pos, (uint32_t) fixup->sec_pos)) {
                 goto end;
             }
@@ -970,7 +970,7 @@ static bool write_object(FILE *out_file)
                 header->type = ELF_SEC_RELA;
                 header->flags = ELF_SEC_FLAG_INFO;
                 header->size = (uint32_t) (relas_count[section_kind] * sizeof(elf_rela_t));
-                header->link = ELF_SEC_IDX_SYMTAB;                                              // the symbols that the relocations name
+                header->link = ELF_SEC_IDX_SYMTAB; // the symbols that the relocations name
                 header->info = section_kind == SECTION_TEXT ? ELF_SEC_IDX_TEXT : ELF_SEC_IDX_DATA; // the section that the relocations change
                 header->entsize = sizeof(elf_rela_t);
                 sec_contents[i] = relas[section_kind];
@@ -1012,7 +1012,7 @@ static bool write_object(FILE *out_file)
     elf_header_t elf_header = {
         .ident = { 0x7f, 'E', 'L', 'F', ELF_CLASS_32, ELF_DATA_LSB, ELF_VERSION },
         .type = ELF_TYPE_REL,
-        .machine = ELF_MACHINE_ASC2,
+        .machine = ELF_MACHINE_ALM,
         .version = ELF_VERSION,
         .shoff = offset,
         .ehsize = sizeof(elf_header_t),

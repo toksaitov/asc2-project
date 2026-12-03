@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Keyboard event for smoke.s: arrives during the wait loop of check 4.
+150,0x1c

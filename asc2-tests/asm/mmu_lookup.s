@@ -23,11 +23,11 @@
 # An access that the entries do not allow raises the page fault exception
 # (vector 3). The address is in `cr2` and the cause is in `cr5`:
 #
-#     bits 7-0:   the vector (3)
-#     0x010000:   the entry was present, and the access was refused
-#     0x020000:   the access was a write
-#     0x040000:   the access came from a user program
-#     0x080000:   the access was the fetch of an instruction
+#     bits 7-0: the vector (3)
+#     0x010000: the entry was present, and the access was refused
+#     0x020000: the access was a write
+#     0x040000: the access came from a user program
+#     0x080000: the access was the fetch of an instruction
 #     bits 21-20: which entry stopped the access: 1 for the top table, 2 for
 #                 the second table, 0 for a remembered translation
 #
@@ -36,10 +36,10 @@
 #
 # This test builds these tables (physical addresses on the right):
 #
-#     0x00400000-0x00403fff  the boot ROM, for user programs, read-only
-#     0x00410000             0x20000, for user programs
-#     0x00411000             0x21000, for user programs, read-only
-#     0x00412000             0x22000, for the kernel only
+#     0x00400000-0x00403fff the boot ROM, for user programs, read-only
+#     0x00410000            0x20000, for user programs
+#     0x00411000            0x21000, for user programs, read-only
+#     0x00412000            0x22000, for the kernel only
 #
 # The user code of this test is in the boot ROM. The kernel runs the ROM at
 # 0x80800000, and a user program sees the same code at 0x00400000.

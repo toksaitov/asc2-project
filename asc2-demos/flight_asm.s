@@ -31,16 +31,16 @@ _draw_marks_next:
 # Draws the land ahead of the eye, from the farthest row to the nearest. The
 # job is nine words:
 #
-#      0  the heights of the land: rows of 64 bytes, 32 rows that repeat
-#      4  the side of a square of the land in 256ths of a pixel at every
-#         distance, a word each; a distance is in 16ths of a square
-#      8  how many squares are seen to each side at every distance, a byte
-#     12  room for the places of the points of two rows, 64 words each
-#     16  how far the eye has flown, in 256ths of a square
-#     20  how far the eye is to the right of the column 32, in the same unit
-#     24  not zero if the land hides what is behind it
-#     28  the register of the RP2040 that draws a rectangle
-#     32  its register that keeps a point; the next one draws a line
+#      0 the heights of the land: rows of 64 bytes, 32 rows that repeat
+#      4 the side of a square of the land in 256ths of a pixel at every
+#        distance, a word each; a distance is in 16ths of a square
+#      8 how many squares are seen to each side at every distance, a byte
+#     12 room for the places of the points of two rows, 64 words each
+#     16 how far the eye has flown, in 256ths of a square
+#     20 how far the eye is to the right of the column 32, in the same unit
+#     24 not zero if the land hides what is behind it
+#     28 the register of the RP2040 that draws a rectangle
+#     32 its register that keeps a point; the next one draws a line
 #
 # The eye looks along the rows, eight of which are drawn. It is 56 high (a
 # height is in 32nds of a square), and what is as high as the eye lies on

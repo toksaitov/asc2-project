@@ -466,19 +466,19 @@ _sort_sides_done:
 # Draws the sides of a model that are seen, in the order of `order`. The
 # job is eleven words:
 #
-#      0  the sides, three words each (see `shapes_models.h`)
-#      4  the places of the points (see `place_points`)
-#      8  the styles of the sides (see `style_sides`); 7 is a side that is
-#         always dark and covers what is behind it
-#     12  the numbers of the sides in the order of drawing, a byte each
-#     16  the number of the sides
-#     20  not zero if a side may cover another one: then every side is made
-#         dark before its lit rows are drawn
-#     24  65536 divided by every number of rows from 1 to 63, a word each
-#     28  room for two bytes for every row of the screen
-#     32  the register of the RP2040 that draws a rectangle
-#     36  its register that keeps a point; the next one draws a line
-#     40  the lit rows for a style and a first row (see `lit_rows`)
+#      0 the sides, three words each (see `shapes_models.h`)
+#      4 the places of the points (see `place_points`)
+#      8 the styles of the sides (see `style_sides`); 7 is a side that is
+#        always dark and covers what is behind it
+#     12 the numbers of the sides in the order of drawing, a byte each
+#     16 the number of the sides
+#     20 not zero if a side may cover another one: then every side is made
+#        dark before its lit rows are drawn
+#     24 65536 divided by every number of rows from 1 to 63, a word each
+#     28 room for two bytes for every row of the screen
+#     32 the register of the RP2040 that draws a rectangle
+#     36 its register that keeps a point; the next one draws a line
+#     40 the lit rows for a style and a first row (see `lit_rows`)
 #
 # A side is drawn in four steps, each a loop that runs out of the cache:
 #
@@ -496,7 +496,7 @@ _sort_sides_done:
 #    the column, the row from bit 7, the width less one from bit 13, and 1
 #    for lit in bit 27.
 # 4. The lit rows of the style are drawn a pixel shorter at each end, and
-#    the top row is left out, so that a dark seam parts the side from its
+#    the top row is left out, so that a dark gap parts the side from its
 #    neighbours.
 #
 # A side in the shade (the styles 1, 2, and 7) gets its edges drawn as lines

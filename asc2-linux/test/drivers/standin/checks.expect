@@ -1,0 +1,50 @@
+ok      pic: every line is masked
+ok      pic: no device of the bridge may interrupt
+ok      pic: the kernel has a handler and a domain
+ok      pit: the line of the timer is open, and no other
+ok      pit: the line of the timer keeps a request until the CPU takes it
+ok      pit: the device ticks by itself
+ok      pit: the third tick comes 0x8000 instructions after the second
+ok      pit: the fourth tick comes 0x8000 instructions after the third
+ok      pit: the driver's handler took every tick
+ok      console: registers as ttyS
+a line of the kernel^M
+ok      tty: the driver registers
+ok      tty: the terminal is ttyS0, the device 4, 64
+ok      tty: the console names the terminal as its own
+ok      tty: closed, the console may not interrupt
+ok      tty: opens
+ok      tty: open, the console may interrupt
+ok      tty: open, the line of the bridge is open
+ok      tty: the line of the bridge is a level, which a device holds until it is served
+ok      tty: the typed line arrives
+ok      tty: no typed byte is left in the bridge
+a line of a program^M
+ok      tty: writes
+ok      tty: has room for more
+almda: 13 sectors of 4096 bytes
+ok      disk: the driver finds the disk
+ok      disk: has 13 sectors
+ok      disk: is almda, with blocks of a sector and one request at a time
+ok      disk: both devices of the bridge may interrupt
+ok      disk: the search for the size leaves no request
+ok      disk: writes two sectors
+ok      disk: moves the request to its end
+ok      disk: reads two sectors
+ok      disk: gives back what was written
+ok      disk: fails a read past the end
+ok      disk: reads the last sector after a failure
+ok      disk: refuses a piece of a sector
+ok      disk: refuses an operation that is no read or write
+ok      line 2: a handler took every request
+ok      line 2: the console's handler left the disk's requests
+ok      line 2: the disk's handler took them
+ok      disk: writes two sectors from above RP_DMA_SIZE through its page
+ok      disk: gives back what was written from above RP_DMA_SIZE
+ok      disk: reads a sector to above RP_DMA_SIZE through its page
+ok      disk: writes from above RP_DMA_SIZE again when the copy into its page goes wrong
+ok      disk: reads to above RP_DMA_SIZE again when the copy out of its page goes wrong
+ok      tty: closed, only the disk may interrupt
+ok      tty: closed, the line of the bridge stays open for the disk
+ok      disk: reads with the terminal closed
+ok      no interrupt came on a line that no driver asked for

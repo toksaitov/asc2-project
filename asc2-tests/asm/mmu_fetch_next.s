@@ -13,12 +13,12 @@
 #
 # The pages of the test:
 #
-#     0x10000  the top page table; its first entry names the second table
-#     0x11000  the second page table
-#     0x13000  the page that backs the virtual page 0x19000 at first
-#     0x15000  the page that backs it later
-#     0x17000  the page that backs the virtual page 0x1a000
-#     0x19000  the page that the address 0x19000 names with paging off
+#     0x10000 the top page table; its first entry names the second table
+#     0x11000 the second page table
+#     0x13000 the page that backs the virtual page 0x19000 at first
+#     0x15000 the page that backs it later
+#     0x17000 the page that backs the virtual page 0x1a000
+#     0x19000 the page that the address 0x19000 names with paging off
 #
 # The code that runs in these pages is copied there four instructions at a
 # time. The requests that the CPU sends on the bus must equal

@@ -17,6 +17,7 @@
 _Static_assert(BOOT_ROM_BASE == ROM_BASE, "the boot ROM is at different addresses");
 _Static_assert(BOOT_ROM_SIZE == ROM_SIZE, "the boot ROM has different sizes");
 _Static_assert(CON_IN_SIZE == RP_CON_BUFF_SIZE, "the console input queues have different sizes");
+_Static_assert(MEM_ARRAY_SIZE == RAM_SIZE, "the array of `mem_array.c` and the emulator have different amounts of RAM");
 
 #define REQUESTS   4000000
 #define RESETS     16     // resets of the devices in the course of the requests
@@ -31,7 +32,7 @@ _Static_assert(CON_IN_SIZE == RP_CON_BUFF_SIZE, "the console input queues have d
 static device_t dev;
 static bridge_t bridge;
 
-static uint8_t bridge_ram[RAM_SIZE];
+static uint8_t bridge_ram[RAM_SIZE]; // a copy of the RAM of `mem_array.c` for the comparison at the end
 static uint8_t bridge_high[HIGH_SIZE];
 static uint8_t bridge_rom[ROM_LEN];
 
@@ -46,6 +47,9 @@ static unsigned long long no_data_cnt;    // reads of the console that found no 
 static unsigned long long full_cnt;       // typed bytes that found no room
 static unsigned long long disk_cnt;       // disk commands that ended
 static unsigned long long disk_error_cnt; // the ones that ended with an error
+static unsigned long long sum_write_cnt;  // writes refused for their sum
+static unsigned long long sum_check_cnt;  // sums of a read that the CPU has written
+static unsigned long long sum_read_cnt;   // those that differed
 static unsigned long long frame_cnt;      // frames that reached the screen
 static unsigned long long press_cnt;      // presses of the button
 static unsigned long long user_cnt;       // accesses of a user program to the page of the screen
@@ -76,7 +80,8 @@ static uint32_t rnd_addr(void)
         RP_DISK_BUF_ADDR, RP_DISK_CMD_ADDR, RP_DISK_STAT_ADDR, RP_LOSE_ADDR,      RP_BTN_STAT_ADDR,
         RP_BTN_COUNT_ADDR, RP_SCR_STAT_ADDR, RP_SCR_CMD_ADDR, RP_SCR_CMD_ADDR,    RP_SCR_FRAMES_ADDR,
         RP_SCR_CHAR_ADDR, RP_SCR_CHAR_ADDR,  RP_SCR_RECT_ADDR,  RP_SCR_RECT_ADDR, RP_SCR_SRC_ADDR,
-        RP_SCR_SRC_ADDR,  RP_SCR_BLIT_ADDR,  RP_SCR_BLIT_ADDR,  RP_SCR_BLIT_ADDR, RP_SCR_LINE_ADDR + 4,
+        RP_SCR_SRC_ADDR,  RP_SCR_BLIT_ADDR,  RP_SCR_BLIT_ADDR,  RP_SCR_BLIT_ADDR, RP_FLIP_ADDR + 4,
+        RP_DISK_SUM_ADDR, RP_DISK_SUM_ADDR, RP_DISK_SUM_ADDR, RP_DISK_SUM_ADDR, RP_FLIP_ADDR,
         RP_SCR_PIC_ADDR,  RP_SCR_PIC_ADDR + 4, RP_SCR_PIC_ADDR + 8, RP_SCR_PIC_ADDR + 12, RP_SCR_PIC_ADDR + 16,
         RP_SCR_PIC_ADDR + 20, RP_SCR_PIC_ADDR + 24, RP_SCR_PIC_ADDR + 28, RP_CON_DATA_ADDR, RP_CON_DATA_ADDR,
         RP_USER_SCR_STAT_ADDR, RP_USER_SCR_CMD_ADDR, RP_USER_SCR_FRAMES_ADDR, RP_USER_SCR_CHAR_ADDR, RP_USER_SCR_RECT_ADDR,
@@ -155,13 +160,21 @@ static uint32_t rnd_data(uint32_t addr)
         if (kind == 1) {
             return RAM_SIZE - RP_DISK_SEC_SIZE + (rnd() % 3) * 4 - 4; // around the last place that holds a sector
         } else if (kind == 2) {
-            return rnd() % (RAM_SIZE - RP_DISK_SEC_SIZE);             // often not a multiple of 4
+            return rnd() % (RAM_SIZE - RP_DISK_SEC_SIZE); // often not a multiple of 4
         }
         return (rnd() % (RAM_SIZE / 4)) * 4;
     } else if (addr == RP_DISK_CMD_ADDR) {
         return rnd() % 4;
-    } else if (addr == RP_LOSE_ADDR) {
+    } else if (addr == RP_LOSE_ADDR || addr == RP_FLIP_ADDR) {
         return rnd() % 6;
+    } else if (addr == RP_DISK_SUM_ADDR) {
+        // The right sum most of the time: the sum of the sector that a read has sent, or of the buffer for a write
+        if (kind < 5 && dev.rp.disk_check) {
+            return dev.rp.disk_sum;
+        } else if (kind < 6 && dev.rp.disk_buf % 4 == 0 && dev.rp.disk_buf <= RAM_SIZE - RP_DISK_SEC_SIZE) {
+            return rp_disk_sum(dev.mem.ram + dev.rp.disk_buf);
+        }
+        return rnd();
     } else if (addr == RP_SCR_CHAR_ADDR) {
         // A character at a place that is on the screen most of the time
         return (rnd() % (RP_SCR_ROWS + 2)) << 16 | (rnd() % (RP_SCR_COLS + 2)) << 8 | (rnd() % 0x90);
@@ -203,8 +216,9 @@ static void put_pictures(void)
         uint32_t height = rnd() % 16 == 0 ? rnd() % 100 : rnd() % RP_SCR_HEIGHT + 1;
         uint32_t addr = PICTURES_ADDR + i * PICTURE_STEP;
         for (uint32_t j = 0; j < 4; ++j) {
-            dev.mem.ram[addr + j] = bridge_ram[addr + j] = (uint8_t) ((width | height << 16) >> (8 * j));
+            dev.mem.ram[addr + j] = (uint8_t) ((width | height << 16) >> (8 * j));
         }
+        mem_write(addr, 4, width | height << 16);
     }
 }
 
@@ -221,9 +235,10 @@ static void step(void)
         fail("one screen is busy and the other is not", 0, 0);
     }
 
-    // Core 0: the frame that the command has copied goes to the screen
+    // Core 0: the frame that the command has copied goes to the screen. The
+    // emulator's screen may show the console already, if the kernel has given it back meanwhile.
     if (was_scr_busy && !is_scr_busy) {
-        if (memcmp(dev.rp.scr_shown, bridge.scr_sent, RP_SCR_SIZE) != 0) {
+        if (memcmp(dev.rp.scr_sent, bridge.scr_sent, RP_SCR_SIZE) != 0) {
             fail("the screens show different frames", 0, 0);
         }
         bridge_screen_finish(&bridge);
@@ -246,20 +261,26 @@ static void step(void)
 
     // Core 0: the work of a disk command
     if (was_busy && !is_busy) {
-        bool is_valid = bridge_disk_is_valid(&bridge, DISK_SECS);
-        if (is_valid) {
+        uint32_t stat = 0;
+        uint32_t sum = 0;
+        if (!bridge_disk_is_valid(&bridge, DISK_SECS)) {
+            stat = RP_DISK_FLAG_ERROR;
+        } else {
             uint8_t *sec = bridge_disk + (size_t) bridge.disk_sec * RP_DISK_SEC_SIZE;
-            uint8_t *buf = bridge_ram + bridge.disk_buf;
             if (bridge.disk_cmd == RP_DISK_CMD_READ) {
-                memcpy(buf, sec, RP_DISK_SEC_SIZE);
+                mem_copy_in(bridge.disk_buf, sec, RP_DISK_SEC_SIZE);
+                sum = bridge_disk_sum(sec);
+            } else if (bridge_disk_write_ok(&bridge)) {
+                mem_copy_out(sec, bridge.disk_buf, RP_DISK_SEC_SIZE);
             } else {
-                memcpy(sec, buf, RP_DISK_SEC_SIZE);
+                stat = RP_DISK_FLAG_ERROR | RP_DISK_FLAG_SUM;
+                ++sum_write_cnt;
             }
         }
-        bridge_disk_finish(&bridge, is_valid);
+        bridge_disk_finish(&bridge, stat, sum);
 
         ++disk_cnt;
-        if (!is_valid) {
+        if (stat != 0) {
             ++disk_error_cnt;
         }
     }
@@ -360,13 +381,37 @@ static void test_full_console(void)
     }
 }
 
+// The rest between two bytes of the keyboard player is longer than the time
+// after which either revision of the chip drops a broken byte, at every
+// clock that the bridge can give the chip (system clocks of 125 and 150 MHz,
+// every divider), and never shorter than 2 ms
+static void check_kbd_gap(void)
+{
+    static const uint32_t sys_hz[] = {125000000u, 150000000u};
+    const uint64_t limit_clocks = 32768u + 256u;
+
+    for (size_t i = 0; i < sizeof(sys_hz) / sizeof(sys_hz[0]); ++i) {
+        for (uint32_t div = 2; div <= 65535; ++div) {
+            uint32_t clock_hz = sys_hz[i] / div;
+            uint64_t gap_us = rp_kbd_gap_us(clock_hz);
+            if (gap_us < 2000 || gap_us * clock_hz < limit_clocks * 1000000u) {
+                fprintf(stderr, "a chip clock of %u Hz gets a rest of %llu us\n", clock_hz, (unsigned long long) gap_us);
+                fail("the rest of the keyboard player is shorter than the chip's limit for a broken byte", 0, 0);
+            }
+        }
+    }
+}
+
 int main(void)
 {
+    check_kbd_gap();
+
     mem_init(&dev.mem);
     rp_init(&dev.rp);
     dev.bus_reqs_cnt = 0;
 
-    bridge.ram = bridge_ram;
+    bridge.ram_size = mem_size();
+    bridge.ram_low = mem_size();
     bridge.rom = bridge_rom;
     bridge.high = bridge_high;
     bridge.rom_len = ROM_LEN;
@@ -379,7 +424,8 @@ int main(void)
     }
 
     for (size_t i = 0; i < RAM_SIZE; ++i) {
-        dev.mem.ram[i] = bridge_ram[i] = (uint8_t) rnd();
+        dev.mem.ram[i] = (uint8_t) rnd();
+        mem_write((uint32_t) i, 1, dev.mem.ram[i]);
     }
     for (size_t i = 0; i < HIGH_SIZE; ++i) {
         dev.mem.high[i] = bridge_high[i] = (uint8_t) rnd();
@@ -413,7 +459,7 @@ int main(void)
         mem_access_t access = kind == 0 ? MEM_WRITE : kind == 1 ? MEM_FETCH : MEM_READ;
         uint32_t addr = rnd_addr();
         bool is_reg = addr >= RP_BASE && addr < RP_BASE + RP_SIZE && rnd() % 8 != 0;
-        uint32_t size_code = access == MEM_FETCH || is_reg ? 2 : rnd() % 3; // an instruction has 4 bytes
+        uint32_t size_code = access == MEM_FETCH || is_reg ? 2 : rnd() % 3;     // an instruction has 4 bytes
         uint8_t size = (uint8_t) (1 << size_code);
         bool is_user_page = addr >= RP_USER_BASE && addr < RP_USER_BASE + RP_USER_SIZE;
         bool kernel = is_user_page ? rnd() % 2 == 0 : is_reg || rnd() % 4 != 0; // a user program reaches the page of the screen
@@ -430,6 +476,9 @@ int main(void)
         hdr |= next ? HDR_NEXT : 0;
         hdr |= kernel ? HDR_KERNEL : 0;
         hdr |= (uint8_t) (rnd() & HDR_SEQ); // the devices do not look at the sequence bit
+
+        bool was_check = dev.rp.disk_check;
+        uint32_t read_sum_errors = bridge.read_sum_errors;
 
         dev.bus_reqs_cnt = 0;
         uint32_t dev_data = wdata;
@@ -458,6 +507,18 @@ int main(void)
             ++stat_cnt[dev_stat];
         }
 
+        // The bridge counts a read whose sum differs when the emulator marks it, with the time and the sector
+        if (was_check && !dev.rp.disk_check && access == MEM_WRITE && addr == RP_DISK_SUM_ADDR) {
+            ++sum_check_cnt;
+        }
+        if (bridge.read_sum_errors != read_sum_errors) {
+            ++sum_read_cnt;
+            if (!was_check || !(dev.rp.disk_stat & RP_DISK_FLAG_SUM) || bridge.read_sum_errors != read_sum_errors + 1 ||
+                bridge.read_sum_time_us != dev.rp.time_us || bridge.read_sum_sec != dev.rp.disk_sec) {
+                fail("the bridge counts a read whose sum differs in another way than the emulator marks it", hdr, addr);
+            }
+        }
+
         if (dev.rp.fetch_valid != bridge.fetch_valid || (dev.rp.fetch_valid && dev.rp.fetch_addr != bridge.fetch_addr)) {
             fail("the places of \"the next word\" differ", hdr, addr);
         }
@@ -483,6 +544,7 @@ int main(void)
         }
     }
 
+    mem_copy_out(bridge_ram, 0, RAM_SIZE);
     if (memcmp(dev.mem.ram, bridge_ram, RAM_SIZE) != 0) {
         fail("RAM differs at the end", 0, 0);
     }
@@ -500,18 +562,21 @@ int main(void)
     if (stat_cnt[BUS_STAT_OK] == 0 || stat_cnt[BUS_STAT_ERROR] == 0 || stat_cnt[BUS_STAT_PROTECTION] == 0 ||
         stat_cnt[BUS_STAT_BAD_NEXT] == 0 || lost_cnt < 100 || no_data_cnt < 100 || full_cnt < 100 ||
         disk_cnt - disk_error_cnt < 100 || disk_error_cnt < 100 || frame_cnt < 100 || press_cnt < 100 ||
-        user_cnt < 100 || console_cnt < 100) {
-        fprintf(stderr, "lost answers %llu, disk commands %llu, with an error %llu, reads of an empty console %llu, bytes for a full one %llu\n",
-                lost_cnt, disk_cnt, disk_error_cnt, no_data_cnt, full_cnt);
+        user_cnt < 100 || console_cnt < 100 || sum_write_cnt < 100 || sum_check_cnt - sum_read_cnt < 100 || sum_read_cnt < 100) {
+        fprintf(stderr, "lost answers %llu, disk commands %llu, with an error %llu, reads of an empty console %llu, bytes for a full one %llu, "
+                "writes refused for their sum %llu, sums of a read %llu, that differed %llu\n",
+                lost_cnt, disk_cnt, disk_error_cnt, no_data_cnt, full_cnt, sum_write_cnt, sum_check_cnt, sum_read_cnt);
         fail("the requests have not met every answer", 0, 0);
     }
 
     printf("passed: devices_test (%d requests: %llu done, %llu errors, %llu refused for protection, "
            "%llu without a next word, %llu lost answers, %llu disk commands, %llu of them with an error, "
+           "%llu writes refused for their sum, %llu sums of a read, %llu of them wrong, "
            "%llu frames on the screen, %llu presses of the button, %llu accesses of a user program to the screen, "
            "%llu bytes of the console on the screen)\n",
            REQUESTS, stat_cnt[BUS_STAT_OK], stat_cnt[BUS_STAT_ERROR], stat_cnt[BUS_STAT_PROTECTION],
-           stat_cnt[BUS_STAT_BAD_NEXT], lost_cnt, disk_cnt, disk_error_cnt, frame_cnt, press_cnt, user_cnt, console_cnt);
+           stat_cnt[BUS_STAT_BAD_NEXT], lost_cnt, disk_cnt, disk_error_cnt, sum_write_cnt, sum_check_cnt, sum_read_cnt,
+           frame_cnt, press_cnt, user_cnt, console_cnt);
 
     return EXIT_SUCCESS;
 }

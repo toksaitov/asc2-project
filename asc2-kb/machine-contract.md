@@ -57,7 +57,7 @@ The kernel is in [asc2-rach2/](../asc2-rach2/), and its [Readme.md](../Readme.md
 * A system call is `int 0x80` with the number in `r0`, the arguments from `r1` on, and the result in `r0`. The numbers and the error numbers are those of Linux for the 32-bit x86.
 * Costs, measured on the emulator:
     * The first boot with its five processes takes 3.2 million instructions.
-    * To clear or to copy a page takes about 12,400 instructions with the C functions of the runtime library, and about 70% of the boot went there. The same loops in assembly would take a third or a quarter of that.
+    * To clear or to copy a page takes about 12400 instructions with the C functions of the runtime library, and about 70% of the boot went there. The same loops in assembly would take a third or a quarter of that.
     * The image of the kernel has 25 KB with its two programs and the 3.7 KB of the runtime library. 600 lines of C give about 10 KB of code, so a kernel with a file system and `fork` and `exec` may need about 85 KB of ROM.
     * 46 of the 48 pages of RAM are free after the start of the kernel, and the five processes use up to 42 of them at once.
 
@@ -69,7 +69,7 @@ The review asked for seven changes, three of them before any freeze. All seven a
     * The reviewer named `cr0`, `cr3`, and `cr7`. The rule says "any control register" because the chip then needs no comparison of the register number, and the cost is one address after a rare instruction.
     * A write to `cr3` alone would not need the rule: the CPU forgets its translations, and the lookup or the miss that follows ends the run anyway. A planted mistake showed that.
     * A reset sets the F bit (every fetch with its address), and boot code clears it. The kernel's [loader.s](../asc2-rach2/loader.s) and the start-up code of the C tests do. A chip whose sequential fetch is broken still boots, and its kernel leaves three instructions out.
-    * Measured on the boot of the kernel: 3,223,066 fetches, 2,735,792 of them (85 percent) without an address. With the 1,475,618 reads and writes that is 19 percent fewer bytes on the bus.
+    * Measured on the boot of the kernel: 3223066 fetches, 2735792 of them (85 percent) without an address. With the 1475618 reads and writes that is 19 percent fewer bytes on the bus.
 * The restart rule is limited to what the chip knows. The registers are untouched after an exception. A translation that a lookup has loaded stays. After the bus status 5 nobody knows whether the RP2040 has done the access, and the emulator shows the case in which it has. A register of the RP2040 at `0xff0030` orders a lost answer for a test; the firmware gets the same register in phase 7.
 * A failed read of a handler's address stops the CPU with the record of the exception that was on its way.
 * A page table must lie in the first 8 MB of physical memory, where RAM is. The chip refuses a table address above that, where the boot ROM and the device registers are, without reading there (a malformed entry, the M bit of the cause). The RP2040 answers for the addresses below 8 MB that hold no RAM. (Until 2026-11-23 the rule said "the lower half" of the 16 MB; the border is the same.)
@@ -82,7 +82,7 @@ The review asked for seven changes, three of them before any freeze. All seven a
 
 Two questions of the earlier phases are answered:
 
-* No instruction that loads the upper half of a register and clears the lower one. The reviewer counted its places in the boot of the kernel: 4,638 of 3,219,508 finished instructions, 0.14 percent.
+* No instruction that loads the upper half of a register and clears the lower one. The reviewer counted its places in the boot of the kernel: 4638 of 3219508 finished instructions, 0.14 percent.
 * The timer keeps running from the reset with the longest period. A first interrupt right after the kernel opens the line is correct.
 
 The reviewer also listed where a chip is most likely to differ from the emulator. The cheap ones are tests now: every bus request in order across a page boundary and a change of the tables, the whole record at a double fault, `call lr`, an addition into `flags`, a bad instruction word in user mode, and `iret` to a bad address. The ones that need a clock (two events at once, keyboard bytes that are zero, repeated, or broken) are listed in [asc2-tests/Coverage.md](../asc2-tests/Coverage.md) and wait for the hardware description. For the kernel of phase 8 the review notes: `exec` needs a defined stack of arguments and checks of the program header, and the disk driver shares its interrupt line with the console.

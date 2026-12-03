@@ -1,0 +1,212 @@
+# Under the Apache License v2.0 with LLVM Exceptions, as LLVM is.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# The stack frame of a function after the register allocator: the prologue
+# and the epilogue of asc2-tcc/Readme.md, the locals and the saved r4-r7
+# below fp, the arguments above it, and a frame of 64 KB, whose far slots
+# are reached through a register. When every register is live there, the
+# register scavenger keeps one in its slot next to fp.
+#
+# RUN: llc -mtriple=alm -start-before=prolog-epilog -verify-machineinstrs %s -o - | FileCheck %s
+#
+# A function with no locals has no `sub`:
+# CHECK-LABEL: leaf:
+# CHECK:      push lr
+# CHECK-NEXT: push fp
+# CHECK-NEXT: mov sp fp
+# CHECK-NEXT: li 1 r0
+# CHECK-NEXT: mov fp sp
+# CHECK-NEXT: pop fp
+# CHECK-NEXT: pop lr
+# CHECK-NEXT: ret
+#
+# CHECK-LABEL: locals:
+# CHECK:      mov sp fp
+# CHECK-NEXT: sub 8 sp
+# CHECK-NEXT: sr r0 -4(fp)
+# CHECK-NEXT: lr -4(fp) r1
+# CHECK-NEXT: sr r1 -8(fp)
+# CHECK-NEXT: mov fp sp
+#
+# r4 and r5 are kept for the caller:
+# CHECK-LABEL: saves:
+# CHECK:      sub 8 sp
+# CHECK-NEXT: sr r4 -4(fp)
+# CHECK-NEXT: sr r5 -8(fp)
+# CHECK:      lr -8(fp) r5
+# CHECK-NEXT: lr -4(fp) r4
+# CHECK-NEXT: mov fp sp
+#
+# The first argument is at 8(fp), the second at 12(fp):
+# CHECK-LABEL: args:
+# CHECK:      sub 4 sp
+# CHECK-NEXT: lr 8(fp) r0
+# CHECK-NEXT: lr 12(fp) r1
+# CHECK-NEXT: sr r1 -4(fp)
+#
+# 65548 bytes do not fit into the 16 bits of `sub`. The scavenger's slot is
+# at -4, then the two small slots, then the 64 KB, whose first word, 65548
+# bytes below fp, is out of the reach of a displacement and whose last word
+# is not:
+# CHECK-LABEL: big:
+# CHECK:      mov sp fp
+# CHECK-NEXT: li 65548 r3
+# CHECK-NEXT: sub r3 sp
+# CHECK-NEXT: sr r0 -8(fp)
+# CHECK-NEXT: sr r0 -12(fp)
+# CHECK-NEXT: li -65548 [[R:r[0-7]]]
+# CHECK-NEXT: add fp [[R]]
+# CHECK-NEXT: sr r0 0([[R]])
+# CHECK-NEXT: lr -16(fp) r1
+#
+# CHECK-LABEL: emergency:
+# CHECK:      li 65544 r3
+# CHECK-NEXT: sub r3 sp
+# CHECK-NEXT: li 3 r3
+# CHECK-NEXT: sr [[R:r[0-7]]] -4(fp)
+# CHECK-NEXT: li -65544 [[R]]
+# CHECK-NEXT: add fp [[R]]
+# CHECK-NEXT: sr r0 0([[R]])
+# CHECK-NEXT: lr -4(fp) [[R]]
+#
+# A local aligned to 8 bytes aligns sp, which is only 4-aligned at a call,
+# and the locals are reached from sp; fp stays at the arguments:
+# CHECK-LABEL: aligned:
+# CHECK:      sub 16 sp
+# CHECK-NEXT: and -8 sp
+# CHECK-NEXT: sr r0 12(sp)
+# CHECK-NEXT: sr r0 0(sp)
+# CHECK-NEXT: sr r0 4(sp)
+# CHECK-NEXT: mov fp sp
+#
+# In an aligned frame with 40000 bytes for the arguments of its calls, the
+# scavenger's slot stays at -4(fp); counted from `sp`, it would be past the
+# arguments, out of the reach of a displacement:
+# CHECK-LABEL: alignedbig:
+# CHECK:      and -8 sp
+# CHECK-NEXT: li 3 r3
+# CHECK-NEXT: sr [[R:r[0-7]]] -4(fp)
+# CHECK:      sr r0 0([[R]])
+# CHECK-NEXT: lr -4(fp) [[R]]
+
+--- |
+  define void @leaf() { ret void }
+  define void @locals() { ret void }
+  define void @saves() { ret void }
+  define void @args() { ret void }
+  define void @big() { ret void }
+  define void @emergency() { ret void }
+  define void @aligned() { ret void }
+  define void @alignedbig() { ret void }
+...
+---
+name: leaf
+tracksRegLiveness: true
+body: |
+  bb.0:
+    $r0 = LI 1
+    RET implicit $r0
+...
+---
+name: locals
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 4, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    liveins: $r0
+    SRm $r0, %stack.0, 0
+    $r1 = LRm %stack.0, 0
+    SRm killed $r1, %stack.1, 0
+    RET
+...
+---
+name: saves
+tracksRegLiveness: true
+body: |
+  bb.0:
+    $r4 = LI 1
+    $r5 = LI 2
+    $r0 = MOV $r4
+    $r0 = ADDrr $r0, $r5, implicit-def dead $flags
+    RET implicit $r0
+...
+---
+name: args
+tracksRegLiveness: true
+fixedStack:
+  - { id: 0, offset: 0, size: 4, alignment: 4, isImmutable: true }
+  - { id: 1, offset: 4, size: 4, alignment: 4, isImmutable: true }
+stack:
+  - { id: 0, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    $r0 = LRm %fixed-stack.0, 0
+    $r1 = LRm %fixed-stack.1, 0
+    SRm $r1, %stack.0, 0
+    $r0 = ADDrr $r0, $r1, implicit-def dead $flags
+    RET implicit $r0
+...
+---
+name: big
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 4, alignment: 4 }
+  - { id: 1, size: 65536, alignment: 4 }
+  - { id: 2, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    liveins: $r0
+    SRm $r0, %stack.0, 0
+    SRm $r0, %stack.2, 0
+    SRm $r0, %stack.1, 0
+    $r1 = LRm %stack.1, 65532
+    RET implicit $r1
+...
+---
+name: emergency
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    liveins: $r0, $r1, $r2, $r4, $r5, $r6, $r7
+    $r3 = LI 3
+    SRm $r0, %stack.0, 0
+    RET implicit $r0, implicit $r1, implicit $r2, implicit $r3, implicit $r4, implicit $r5, implicit $r6, implicit $r7
+...
+---
+name: aligned
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 4, alignment: 4 }
+  - { id: 1, size: 8, alignment: 8 }
+body: |
+  bb.0:
+    liveins: $r0
+    SRm $r0, %stack.0, 0
+    SRm $r0, %stack.1, 0
+    SRm $r0, %stack.1, 4
+    RET
+...
+---
+name: alignedbig
+tracksRegLiveness: true
+frameInfo:
+  adjustsStack: true
+  hasCalls: true
+  maxCallFrameSize: 40000
+stack:
+  - { id: 0, size: 8, alignment: 8 }
+  - { id: 1, size: 65536, alignment: 4 }
+body: |
+  bb.0:
+    liveins: $r0, $r1, $r2, $r4, $r5, $r6, $r7
+    $r3 = LI 3
+    SRm $r0, %stack.0, 0
+    SRm $r0, %stack.1, 0
+    RET implicit $r0, implicit $r1, implicit $r2, implicit $r3, implicit $r4, implicit $r5, implicit $r6, implicit $r7
+...

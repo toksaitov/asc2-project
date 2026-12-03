@@ -7,7 +7,7 @@ This note is the outline of the small network that the kernel `asc2-rach2` runs 
 
 The processes get the CPU in the order of the process table, each for one period of the timer. A turn ends when the timer interrupts, when the process sleeps (it waits for a line of the console, for the disk, for the file system, or for a child), or when it exits.
 
-## The Two Slices
+## Two Slices
 
 The timer ticks four times as often as before, and the handler of the timer counts the ticks that the running process has left. The timer itself is never set anew (a write of the period starts the period again, and counting keeps one tick as the unit everywhere).
 
@@ -18,7 +18,7 @@ A process that is predicted to block gets the long slice: it gives the CPU back 
 
 The other way round (the short slice for a process that will block) was looked at and dropped. A process that blocks does not use its slice, so its length does not matter there, and the long slice for a process that runs on saves only the switches, which are a few hundred instructions against a slice of thousands. Under it the network could do nothing that a fixed long slice does not do.
 
-## The Network
+## Network
 
 One neuron with four inputs, because one `dot4` multiplies four pairs of bytes. The inputs describe the process, and the four weights are the same for all processes, so a process that has just started is judged by what the others have taught.
 
@@ -35,7 +35,7 @@ What the process then does is the label: the turn ends in a sleep, or the timer 
 
 Learning is the rule of the perceptron in whole numbers. After a wrong prediction each weight moves by the label (+1 or -1) times its input, shifted right by three bits, and stays between -64 and 63. The shift divides by 8 and rounds down, so a product of -4 moves the weight by -1 and a product of 4 does not move it. The product is a `mul` in C, as the plan says. The weights that the kernel starts with are those that it has learned in a training run on the emulator, and it goes on learning.
 
-## The Check of `dot4` at Every Prediction
+## Check of `dot4` at Every Prediction
 
 The kernel computes every score a second time in C, with four multiplications, and stops with a message if the two differ. The check stays in the kernel for good: it costs four multiplications per turn, and it makes every session of the kernel a test of `dot4` on live values, on the emulator, on the simulated chip, and on the board. The kernel prints at its end that the two sums were the same every time.
 

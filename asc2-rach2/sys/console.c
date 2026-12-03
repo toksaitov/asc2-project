@@ -26,6 +26,10 @@
 #include "sys/mm/paging.h"
 #include "sys/proc/sched.h"
 
+#ifdef GDB_SERVER
+#include "sys/debug/gdb.h"
+#endif
+
 #define LINE_SIZE 256 // bytes of the longest line, with its new line
 
 #define KEY_END_OF_INPUT 0x04 // `ctrl+d`
@@ -39,6 +43,14 @@ static bool is_line_ready; // the line is complete, and programs may take it
 
 void console_putc(char ch)
 {
+#ifdef GDB_SERVER
+    // A debugger that holds the console prints the kernel's output
+    if (gdb_is_attached()) {
+        gdb_putc(ch);
+        return;
+    }
+#endif
+
     while (!(read_rp(RP_CON_STAT_ADDR) & RP_CON_FLAG_OUTPUT)) {
     }
 

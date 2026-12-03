@@ -1,0 +1,488 @@
+(lldb) target create TMP/frames-O2.elf
+Current executable set to 'TMP/frames-O2.elf' (alm).
+(lldb) gdb-remote 127.0.0.1:PORT
+Process 1 stopped
+* thread #1, stop reason = signal SIGTRAP
+       frame #0: 0x80800000 frames-O2.elf`_start
+frames-O2.elf`_start:
+->  0x80800000 <+0>:  li     0x0 sp
+    0x80800004 <+4>:  lih    0x8003 sp
+    0x80800008 <+8>:  mov    cr0 r0
+    0x8080000c <+12>: and    -0x5 r0
+(lldb) settings set interpreter.stop-command-source-on-error false
+(lldb) command source -s 0 'test/lldb/session.lldb'
+Executing commands in './test/lldb/session.lldb'.
+(lldb) # The session of session.sh. Its command line has created the target,
+(lldb) # connected to asc_gdb, which waits at the reset, and let the session go on
+(lldb) # after a command that fails and prints its error.
+(lldb) register read --all
+general:
+     r0 = 0x00000000
+     r1 = 0x00000000
+     r2 = 0x00000000
+     r3 = 0x00000000
+     r4 = 0x00000000
+     r5 = 0x00000000
+     r6 = 0x00000000
+     r7 = 0x00000000
+     fp = 0x00000000
+     sp = 0x00000000
+     lr = 0x00000000
+     ip = 0x80800000 frames-O2.elf`_start  frames-O2.elf`_start
+  flags = 0x00000002
+
+system:
+  cr0 = 0x00000004
+  cr1 = 0x00000000
+  cr2 = 0x00000000
+  cr3 = 0x00000000
+  cr4 = 0x00000000
+  cr5 = 0x00000000
+  cr6 = 0x00000000
+  cr7 = 0x00000000
+  cr8 = 0x00000000
+  ksp = 0x00000000
+
+vector:
+  w0 = 0x00000000
+  w1 = 0x00000000
+  w2 = 0x00000000
+  x0 = 0x00000000
+  x1 = 0x00000000
+  x2 = 0x00000000
+
+(lldb) # The roles of the registers: no register holds an argument.
+(lldb) register read pc ra fp sp flags
+     ip = 0x80800000 frames-O2.elf`_start  frames-O2.elf`_start
+     lr = 0x00000000
+     fp = 0x00000000
+     sp = 0x00000000
+  flags = 0x00000002
+        = (U = 0, I = 0, O = 0, S = 0, Z = 1, C = 0)
+(lldb) register read arg1
+error: Invalid register name 'arg1'
+(lldb) breakpoint set -f frames.c -l 81
+Breakpoint 1: where = frames-O2.elf`main + 64 at frames.c:81:15, address = 0x808001f4
+(lldb) breakpoint set -n scale
+Breakpoint 2: where = frames-O2.elf`scale + 16 at frames.c:33:18, address = 0x80800060
+(lldb) continue
+Process 1 resuming
+Process 1 stopped
+* thread #1, stop reason = breakpoint 1.1
+       frame #0: 0x808001f4 frames-O2.elf`main at frames.c:81:15
+   78  	    int c;
+   79  	    long long w;
+   80  	
+-> 81  	    a = outer(seed);
+    	              ^
+   82  	    q = mirror(p);
+   83  	    b = relay(twice, a);
+   84  	    c = leaf(b);
+(lldb) step
+Process 1 stopped
+* thread #1, stop reason = step in
+       frame #0: 0x8080011c frames-O2.elf`outer(n=4) at frames.c:50:15
+   47  	
+   48  	__attribute__((noinline)) int outer(int n)
+   49  	{
+-> 50  	    int k = n + 1;
+    	              ^
+   51  	
+   52  	    return middle(k) + 1;
+   53  	}
+(lldb) next
+Process 1 stopped
+* thread #1, stop reason = step over
+       frame #0: 0x80800120 frames-O2.elf`outer(n=4) at frames.c:52:12
+   49  	{
+   50  	    int k = n + 1;
+   51  	
+-> 52  	    return middle(k) + 1;
+    	           ^
+   53  	}
+   54  	
+   55  	__attribute__((noinline)) struct point mirror(struct point p)
+(lldb) continue
+Process 1 resuming
+Process 1 stopped
+* thread #1, stop reason = breakpoint 2.1
+       frame #0: 0x80800060 frames-O2.elf`scale(p=0x8002ffac, values=0x8002ff9c) at frames.c:33:18
+   30  	
+   31  	__attribute__((noinline)) int scale(const struct point *p, const int *values)
+   32  	{
+-> 33  	    int sum = p->x * values[2] + p->y;
+    	                 ^
+   34  	
+   35  	    return sum;
+   36  	}
+(lldb) bt
+* thread #1, stop reason = breakpoint 2.1
+   * frame #0: 0x80800060 frames-O2.elf`scale(p=0x8002ffac, values=0x8002ff9c) at frames.c:33:18
+     frame #1: 0x808000f0 frames-O2.elf`middle(k=5) at frames.c:44:13
+     frame #2: 0x80800128 frames-O2.elf`outer(n=4) at frames.c:52:12
+     frame #3: 0x80800200 frames-O2.elf`main at frames.c:81:9
+     frame #4: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) frame variable p values
+(const point *) p = 0x8002ffac
+(const int *) values = 0x8002ff9c
+(lldb) up
+frame #1: 0x808000f0 frames-O2.elf`middle(k=5) at frames.c:44:13
+   41  	    int values[4] = { k, 2 * k, 3 * k, 4 * k };
+   42  	    int total;
+   43  	
+-> 44  	    total = scale(&p, values);
+    	            ^
+   45  	    return total + values[3];
+   46  	}
+   47  	
+(lldb) frame variable p values k
+(point) p = (x = 5, y = 6)
+(int[4]) values = ([0] = 5, [1] = 10, [2] = 15, [3] = 20)
+(int) k = 5
+(lldb) expression p.y
+(int) $0 = 6
+(lldb) expression values[2] * k + 1
+(int) $1 = 76
+(lldb) down
+frame #0: 0x80800060 frames-O2.elf`scale(p=0x8002ffac, values=0x8002ff9c) at frames.c:33:18
+   30  	
+   31  	__attribute__((noinline)) int scale(const struct point *p, const int *values)
+   32  	{
+-> 33  	    int sum = p->x * values[2] + p->y;
+    	                 ^
+   34  	
+   35  	    return sum;
+   36  	}
+(lldb) finish
+Process 1 stopped
+* thread #1, stop reason = step out
+Return value: (int) $2 = 81
+
+       frame #0: 0x808000f0 frames-O2.elf`middle(k=5) at frames.c:45:18
+   42  	    int total;
+   43  	
+   44  	    total = scale(&p, values);
+-> 45  	    return total + values[3];
+    	                 ^
+   46  	}
+   47  	
+   48  	__attribute__((noinline)) int outer(int n)
+(lldb) disassemble -f
+frames-O2.elf`middle:
+    0x80800088 <+0>:   push   lr
+    0x8080008c <+4>:   push   fp
+    0x80800090 <+8>:   mov    sp fp
+    0x80800094 <+12>:  sub    0x24 sp
+    0x80800098 <+16>:  sr     r4 -0x4(fp)
+    0x8080009c <+20>:  lr     0x8(fp) r4
+    0x808000a0 <+24>:  sr     r4 -0xc(fp)
+    0x808000a4 <+28>:  mov    r4 r0
+    0x808000a8 <+32>:  add    0x1 r0
+    0x808000ac <+36>:  sr     r0 -0x8(fp)
+    0x808000b0 <+40>:  mov    r4 r0
+    0x808000b4 <+44>:  mul    0x3 r0
+    0x808000b8 <+48>:  sr     r0 -0x14(fp)
+    0x808000bc <+52>:  mov    r4 r0
+    0x808000c0 <+56>:  shl    0x1 r0
+    0x808000c4 <+60>:  sr     r0 -0x18(fp)
+    0x808000c8 <+64>:  sr     r4 -0x1c(fp)
+    0x808000cc <+68>:  shl    0x2 r4
+    0x808000d0 <+72>:  sr     r4 -0x10(fp)
+    0x808000d4 <+76>:  mov    fp r0
+    0x808000d8 <+80>:  add    -0x1c r0
+    0x808000dc <+84>:  sr     r0 0x4(sp)
+    0x808000e0 <+88>:  mov    fp r0
+    0x808000e4 <+92>:  add    -0xc r0
+    0x808000e8 <+96>:  sr     r0 0x0(sp)
+    0x808000ec <+100>: call   0x80800050
+->  0x808000f0 <+104>: add    r4 r0
+    0x808000f4 <+108>: lr     -0x4(fp) r4
+    0x808000f8 <+112>: mov    fp sp
+    0x808000fc <+116>: pop    fp
+    0x80800100 <+120>: pop    lr
+    0x80800104 <+124>: ret    
+(lldb) breakpoint set -n mirror
+Breakpoint 3: where = frames-O2.elf`mirror + 12 at frames.c:57:26, address = 0x80800148
+(lldb) continue
+Process 1 resuming
+Process 1 stopped
+* thread #1, stop reason = breakpoint 3.1
+       frame #0: 0x80800148 frames-O2.elf`mirror(p=(x = 3, y = 7)) at frames.c:57:26
+   54  	
+   55  	__attribute__((noinline)) struct point mirror(struct point p)
+   56  	{
+-> 57  	    struct point q = { p.y, p.x };
+    	                         ^
+   58  	
+   59  	    return q;
+   60  	}
+(lldb) finish
+Process 1 stopped
+* thread #1, stop reason = step out
+Return value: (point) $3 = (x = 7, y = 3)
+
+       frame #0: 0x80800224 frames-O2.elf`main at frames.c:82:9
+   79  	    long long w;
+   80  	
+   81  	    a = outer(seed);
+-> 82  	    q = mirror(p);
+    	        ^
+   83  	    b = relay(twice, a);
+   84  	    c = leaf(b);
+   85  	    w = wide(seed);
+(lldb) # relay has no call frame information; LLDB unwinds it by the plan that it
+(lldb) # makes from relay's code, here through the prologue.
+(lldb) breakpoint set -n relay
+Breakpoint 4: where = frames-O2.elf`relay, address = 0x808002d0
+(lldb) continue
+Process 1 resuming
+Process 1 stopped
+* thread #1, stop reason = breakpoint 4.1
+       frame #0: 0x808002d0 frames-O2.elf`relay
+frames-O2.elf`relay:
+->  0x808002d0 <+0>:  push   lr
+    0x808002d4 <+4>:  push   fp
+    0x808002d8 <+8>:  mov    sp fp
+    0x808002dc <+12>: sub    0x4 sp
+(lldb) bt
+* thread #1, stop reason = breakpoint 4.1
+   * frame #0: 0x808002d0 frames-O2.elf`relay
+     frame #1: 0x80800240 frames-O2.elf`main at frames.c:83:9
+     frame #2: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x808002d4 frames-O2.elf`relay + 4
+frames-O2.elf`relay:
+->  0x808002d4 <+4>:  push   fp
+    0x808002d8 <+8>:  mov    sp fp
+    0x808002dc <+12>: sub    0x4 sp
+    0x808002e0 <+16>: lr     0xc(fp) r0
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x808002d4 frames-O2.elf`relay + 4
+     frame #1: 0x80800240 frames-O2.elf`main at frames.c:83:9
+     frame #2: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x808002d8 frames-O2.elf`relay + 8
+frames-O2.elf`relay:
+->  0x808002d8 <+8>:  mov    sp fp
+    0x808002dc <+12>: sub    0x4 sp
+    0x808002e0 <+16>: lr     0xc(fp) r0
+    0x808002e4 <+20>: sr     r0 0x0(sp)
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x808002d8 frames-O2.elf`relay + 8
+     frame #1: 0x80800240 frames-O2.elf`main at frames.c:83:9
+     frame #2: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x808002dc frames-O2.elf`relay + 12
+frames-O2.elf`relay:
+->  0x808002dc <+12>: sub    0x4 sp
+    0x808002e0 <+16>: lr     0xc(fp) r0
+    0x808002e4 <+20>: sr     r0 0x0(sp)
+    0x808002e8 <+24>: lr     0x8(fp) r0
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x808002dc frames-O2.elf`relay + 12
+     frame #1: 0x80800240 frames-O2.elf`main at frames.c:83:9
+     frame #2: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) breakpoint set -n twice
+Breakpoint 5: where = frames-O2.elf`twice + 16 at frames.c:64:14, address = 0x8080017c
+(lldb) continue
+Process 1 resuming
+Process 1 stopped
+* thread #1, stop reason = breakpoint 5.1
+       frame #0: 0x8080017c frames-O2.elf`twice(value=102) at frames.c:64:14
+   61  	
+   62  	__attribute__((noinline)) int twice(int value)
+   63  	{
+-> 64  	    return 2 * value;
+    	             ^
+   65  	}
+   66  	
+   67  	__attribute__((noinline)) long long wide(int value)
+(lldb) bt
+* thread #1, stop reason = breakpoint 5.1
+   * frame #0: 0x8080017c frames-O2.elf`twice(value=102) at frames.c:64:14
+     frame #1: 0x808002f0 frames-O2.elf`relay + 32
+     frame #2: 0x80800240 frames-O2.elf`main at frames.c:83:9
+     frame #3: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) # LLDB calls no function of the program.
+(lldb) expression twice(3)
+                  
+note: Expression evaluation in pure C not supported. Ran expression as 'ISO C++'.
+error: Can't evaluate the expression without a running target due to: Interpreter doesn't handle one of the expression's opcodes
+(lldb) # Back in relay after its call, then through its epilogue to the `ret`.
+(lldb) finish
+Process 1 stopped
+* thread #1, stop reason = step out
+Return value: (int) $4 = 204
+
+       frame #0: 0x808002f0 frames-O2.elf`relay + 32
+frames-O2.elf`relay:
+->  0x808002f0 <+32>: add    0x1 r0
+    0x808002f4 <+36>: mov    fp sp
+    0x808002f8 <+40>: pop    fp
+    0x808002fc <+44>: pop    lr
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x808002f4 frames-O2.elf`relay + 36
+frames-O2.elf`relay:
+->  0x808002f4 <+36>: mov    fp sp
+    0x808002f8 <+40>: pop    fp
+    0x808002fc <+44>: pop    lr
+    0x80800300 <+48>: ret
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x808002f4 frames-O2.elf`relay + 36
+     frame #1: 0x80800240 frames-O2.elf`main at frames.c:83:9
+     frame #2: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x808002f8 frames-O2.elf`relay + 40
+frames-O2.elf`relay:
+->  0x808002f8 <+40>: pop    fp
+    0x808002fc <+44>: pop    lr
+    0x80800300 <+48>: ret    
+
+frames-O2.elf`leaf:
+    0x80800304 <+0>:  lr     0x0(sp) r0
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x808002f8 frames-O2.elf`relay + 40
+     frame #1: 0x80800240 frames-O2.elf`main at frames.c:83:9
+     frame #2: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x808002fc frames-O2.elf`relay + 44
+frames-O2.elf`relay:
+->  0x808002fc <+44>: pop    lr
+    0x80800300 <+48>: ret    
+
+frames-O2.elf`leaf:
+    0x80800304 <+0>:  lr     0x0(sp) r0
+    0x80800308 <+4>:  add    r0 r0
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x808002fc frames-O2.elf`relay + 44
+     frame #1: 0x80800240 frames-O2.elf`main at frames.c:83:9
+     frame #2: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x80800300 frames-O2.elf`relay + 48
+frames-O2.elf`relay:
+->  0x80800300 <+48>: ret    
+
+frames-O2.elf`leaf:
+    0x80800304 <+0>:  lr     0x0(sp) r0
+    0x80800308 <+4>:  add    r0 r0
+    0x8080030c <+8>:  add    0x1 r0
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x80800300 frames-O2.elf`relay + 48
+     frame #1: 0x80800240 frames-O2.elf`main at frames.c:83:9
+     frame #2: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) # leaf keeps no frame: its return address stays in lr throughout.
+(lldb) breakpoint set -n leaf
+Breakpoint 6: where = frames-O2.elf`leaf, address = 0x80800304
+(lldb) continue
+Process 1 resuming
+Process 1 stopped
+* thread #1, stop reason = breakpoint 6.1
+       frame #0: 0x80800304 frames-O2.elf`leaf
+frames-O2.elf`leaf:
+->  0x80800304 <+0>:  lr     0x0(sp) r0
+    0x80800308 <+4>:  add    r0 r0
+    0x8080030c <+8>:  add    0x1 r0
+    0x80800310 <+12>: ret
+(lldb) bt
+* thread #1, stop reason = breakpoint 6.1
+   * frame #0: 0x80800304 frames-O2.elf`leaf
+     frame #1: 0x8080024c frames-O2.elf`main at frames.c:84:9
+     frame #2: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x80800308 frames-O2.elf`leaf + 4
+frames-O2.elf`leaf:
+->  0x80800308 <+4>:  add    r0 r0
+    0x8080030c <+8>:  add    0x1 r0
+    0x80800310 <+12>: ret    
+
+frames-O2.elf`_etext:
+    0x80800314 <+0>:  hlt
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x80800308 frames-O2.elf`leaf + 4
+     frame #1: 0x8080024c frames-O2.elf`main at frames.c:84:9
+     frame #2: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x8080030c frames-O2.elf`leaf + 8
+frames-O2.elf`leaf:
+->  0x8080030c <+8>:  add    0x1 r0
+    0x80800310 <+12>: ret    
+
+frames-O2.elf`_etext:
+    0x80800314 <+0>:  hlt    
+    0x80800318:       hlt
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x8080030c frames-O2.elf`leaf + 8
+     frame #1: 0x8080024c frames-O2.elf`main at frames.c:84:9
+     frame #2: 0x80800040 frames-O2.elf`_zero_end + 4
+(lldb) # A 64-bit result, in r0 and r1.
+(lldb) breakpoint set -n wide
+Breakpoint 7: where = frames-O2.elf`wide + 12 at frames.c:69:12, address = 0x8080019c
+(lldb) continue
+Process 1 resuming
+Process 1 stopped
+* thread #1, stop reason = breakpoint 7.1
+       frame #0: 0x8080019c frames-O2.elf`wide(value=4) at frames.c:69:12
+   66  	
+   67  	__attribute__((noinline)) long long wide(int value)
+   68  	{
+-> 69  	    return (long long)value << 32 | 3;
+    	           ^
+   70  	}
+   71  	
+   72  	int main(void)
+(lldb) finish
+Process 1 stopped
+* thread #1, stop reason = step out
+Return value: (long long) $5 = 17179869187
+
+       frame #0: 0x80800298 frames-O2.elf`main at frames.c:86:21
+   83  	    b = relay(twice, a);
+   84  	    c = leaf(b);
+   85  	    w = wide(seed);
+-> 86  	    return a == 102 && q.x == 7 && q.y == 3 && b == 205 && c == 411 &&
+    	                    ^
+   87  	        w == 0x400000003 ? 0 : 1;
+   88  	}
+(lldb) continue
+Process 1 resuming
+Process 1 stopped
+* thread #1, stop reason = signal SIGTRAP
+       frame #0: 0x8080004c frames-O2.elf`_park
+frames-O2.elf`_park:
+->  0x8080004c <+0>: hlt    
+
+frames-O2.elf`scale:
+    0x80800050 <+0>: push   lr
+    0x80800054 <+4>: push   fp
+    0x80800058 <+8>: mov    sp fp
+(lldb) register read r0
+  r0 = 0x0000600d
+(lldb) process kill
+Process 1 exited with status = 6 (0x00000006) failed to send k packet

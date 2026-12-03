@@ -1,4 +1,4 @@
-CPU State:                                   Welcome to Almurut II
+CPU State:                                   Welcome! This is ASC2
  General-Purpose Registers:                  a 32-bit computer and
   r0: 0x00000000  r4: 0x00000000             its AI accelerator.
   r1: 0x000f4240  r5: 0x00000000             Type tour for a show,

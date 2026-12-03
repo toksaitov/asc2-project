@@ -1,0 +1,60 @@
+# Makefile fragment of libgcc for Alm.
+# Under the GNU General Public License v3 or later, as GCC is, with the
+# GCC Runtime Library Exception; see COPYING3 and COPYING.RUNTIME.
+# SPDX-License-Identifier: GPL-3.0-or-later WITH GCC-exception-3.1
+#
+# The machine has no instruction that divides and none for floating point.
+# `config.host` adds the generic fragments of soft-fp for `float` and
+# `double`, which `sfp-machine.h` describes the machine to.
+#
+# Division and the 64-bit helpers are the files of the runtime library of
+# clang, from `asc2-llvm/lib/`, so that both compilers give the same
+# results where C leaves them open: division by zero gives a quotient of
+# all ones and the dividend as the remainder, and the smallest number
+# divided by -1 gives itself.  The Makefile of `asc2-gcc` copies them into
+# this directory of the unpacked tree with the four functions of memory
+# that the code generator calls for the copy of a structure.  The ones of
+# libgcc2.c that they replace are left out.
+
+# The linker places the members of libgcc where a program's link puts
+# them, which may be farther apart than the 128 KB that a call by name
+# reaches, so every call of libgcc loads the address it calls, as GCC's
+# calls into libgcc do under -mlong-calls.
+HOST_LIBGCC2_CFLAGS += -mlong-calls
+
+LIB2ADD += $(srcdir)/config/alm/division.c \
+           $(srcdir)/config/alm/llong.c \
+           $(srcdir)/config/alm/memcpy.c \
+           $(srcdir)/config/alm/memmove.c \
+           $(srcdir)/config/alm/memset.c \
+           $(srcdir)/config/alm/memcmp.c
+
+# The compiler is one of C alone and has no exceptions, so libgcc has no
+# unwinder: the port has no `__builtin_eh_return`.  For the same reason
+# `config.host` builds no `crtbegin.o` and `crtend.o`: the program's own
+# start code runs `main`, and there is no `.eh_frame` to register.
+LIB2ADDEH =
+
+# libgcc compiles the divisions of LIB2_DIVMOD_FUNCS with -fexceptions
+# -fnon-call-exceptions, so that a division that traps can throw, and
+# emutls.c, which the Makefile adds to LIB2ADDEH after this file, with the
+# -fexceptions of `c_flags`.  Under -fexceptions GCC writes the call frame
+# information into `.eh_frame` instead of `.debug_frame`, where a debugger
+# and `test/cfi.sh` read it.  The division of the machine does not trap,
+# so both are compiled without exceptions, as the rest of libgcc is: the
+# rule of `static-object.mk` takes the flags of emutls.c from the variable
+# below, which this target holds in place of the Makefile's.
+LIB2_DIVMOD_EXCEPTION_FLAGS := -fno-exceptions
+emutls$(objext): c_flags-$(srcdir)/emutls.c := -fno-exceptions
+
+LIB2FUNCS_EXCLUDE += _divdi3 _moddi3 _divmoddi4 _udivdi3 _umoddi3 \
+                     _udivmoddi4 _muldi3 _ashldi3 _lshrdi3 _ashrdi3
+
+# A function of memory must not become a call of itself: GCC turns a loop
+# that copies or fills into a call of `memcpy` or `memset` unless told not
+# to.
+MEM_CFLAGS = -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns
+CFLAGS-memcpy.c += $(MEM_CFLAGS)
+CFLAGS-memmove.c += $(MEM_CFLAGS)
+CFLAGS-memset.c += $(MEM_CFLAGS)
+CFLAGS-memcmp.c += $(MEM_CFLAGS)

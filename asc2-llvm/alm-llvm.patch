@@ -1,0 +1,870 @@
+--- a/clang/include/clang/Basic/TargetBuiltins.h
++++ b/clang/include/clang/Basic/TargetBuiltins.h
+@@ -491,12 +491,23 @@
+   };
+   } // namespace AVR
+ 
++  /// Alm builtins
++  namespace Alm {
++  enum {
++    LastTIBuiltin = clang::Builtin::FirstTSBuiltin - 1,
++#define BUILTIN(ID, TYPE, ATTRS) BI##ID,
++#include "clang/Basic/BuiltinsAlm.def"
++    LastTSBuiltin
++  };
++  } // namespace Alm
++
+   static constexpr uint64_t LargestBuiltinID = std::max<uint64_t>(
+       {ARM::LastTSBuiltin, AArch64::LastTSBuiltin, BPF::LastTSBuiltin,
+        PPC::LastTSBuiltin, NVPTX::LastTSBuiltin, AMDGPU::LastTSBuiltin,
+        X86::LastTSBuiltin, VE::LastTSBuiltin, RISCV::LastTSBuiltin,
+        Hexagon::LastTSBuiltin, Mips::LastTSBuiltin, XCore::LastTSBuiltin,
+-       SystemZ::LastTSBuiltin, WebAssembly::LastTSBuiltin, AVR::LastTSBuiltin});
++       SystemZ::LastTSBuiltin, WebAssembly::LastTSBuiltin, AVR::LastTSBuiltin,
++       Alm::LastTSBuiltin});
+ 
+ } // end namespace clang.
+ 
+--- a/clang/lib/Basic/CMakeLists.txt
++++ b/clang/lib/Basic/CMakeLists.txt
+@@ -97,6 +97,7 @@
+   Targets.cpp
+   Targets/AArch64.cpp
+   Targets/AMDGPU.cpp
++  Targets/Alm.cpp
+   Targets/ARC.cpp
+   Targets/ARM.cpp
+   Targets/AVR.cpp
+--- a/clang/lib/Basic/Targets.cpp
++++ b/clang/lib/Basic/Targets.cpp
+@@ -15,6 +15,7 @@
+ 
+ #include "Targets/AArch64.h"
+ #include "Targets/AMDGPU.h"
++#include "Targets/Alm.h"
+ #include "Targets/ARC.h"
+ #include "Targets/ARM.h"
+ #include "Targets/AVR.h"
+@@ -135,6 +136,11 @@
+   case llvm::Triple::lanai:
+     return std::make_unique<LanaiTargetInfo>(Triple, Opts);
+ 
++  case llvm::Triple::alm:
++    if (os == llvm::Triple::Linux)
++      return std::make_unique<LinuxTargetInfo<AlmTargetInfo>>(Triple, Opts);
++    return std::make_unique<AlmTargetInfo>(Triple, Opts);
++
+   case llvm::Triple::aarch64_32:
+     if (Triple.isOSDarwin())
+       return std::make_unique<DarwinAArch64TargetInfo>(Triple, Opts);
+--- a/clang/lib/CodeGen/CGBuiltin.cpp
++++ b/clang/lib/CodeGen/CGBuiltin.cpp
+@@ -135,6 +135,8 @@
+     return CGF->EmitSPIRVBuiltinExpr(BuiltinID, E);
+   case llvm::Triple::avr:
+     return CGF->EmitAVRBuiltinExpr(BuiltinID, E);
++  case llvm::Triple::alm:
++    return CGF->EmitAlmBuiltinExpr(BuiltinID, E);
+   default:
+     return nullptr;
+   }
+--- a/clang/lib/CodeGen/CMakeLists.txt
++++ b/clang/lib/CodeGen/CMakeLists.txt
+@@ -123,6 +123,7 @@
+   SanitizerMetadata.cpp
+   SwiftCallingConv.cpp
+   TargetBuiltins/ARM.cpp
++  TargetBuiltins/Alm.cpp
+   TargetBuiltins/AVR.cpp
+   TargetBuiltins/AMDGPU.cpp
+   TargetBuiltins/DirectX.cpp
+@@ -137,6 +138,7 @@
+   TargetInfo.cpp
+   Targets/AArch64.cpp
+   Targets/AMDGPU.cpp
++  Targets/Alm.cpp
+   Targets/ARC.cpp
+   Targets/ARM.cpp
+   Targets/AVR.cpp
+--- a/clang/lib/CodeGen/CodeGenFunction.h
++++ b/clang/lib/CodeGen/CodeGenFunction.h
+@@ -4972,6 +4972,7 @@
+                                           const CallExpr *E);
+   llvm::Value *EmitHexagonBuiltinExpr(unsigned BuiltinID, const CallExpr *E);
+   llvm::Value *EmitAVRBuiltinExpr(unsigned BuiltinID, const CallExpr *E);
++  llvm::Value *EmitAlmBuiltinExpr(unsigned BuiltinID, const CallExpr *E);
+   llvm::Value *EmitRISCVBuiltinExpr(unsigned BuiltinID, const CallExpr *E,
+                                     ReturnValueSlot ReturnValue);
+ 
+--- a/clang/lib/CodeGen/CodeGenModule.cpp
++++ b/clang/lib/CodeGen/CodeGenModule.cpp
+@@ -289,6 +289,8 @@
+     return createHexagonTargetCodeGenInfo(CGM);
+   case llvm::Triple::lanai:
+     return createLanaiTargetCodeGenInfo(CGM);
++  case llvm::Triple::alm:
++    return createAlmTargetCodeGenInfo(CGM);
+   case llvm::Triple::r600:
+     return createAMDGPUTargetCodeGenInfo(CGM);
+   case llvm::Triple::amdgpu:
+--- a/clang/lib/CodeGen/TargetInfo.h
++++ b/clang/lib/CodeGen/TargetInfo.h
+@@ -489,6 +489,9 @@
+ createAMDGPUTargetCodeGenInfo(CodeGenModule &CGM);
+ 
+ std::unique_ptr<TargetCodeGenInfo>
++createAlmTargetCodeGenInfo(CodeGenModule &CGM);
++
++std::unique_ptr<TargetCodeGenInfo>
+ createARCTargetCodeGenInfo(CodeGenModule &CGM);
+ 
+ enum class ARMABIKind {
+--- a/clang/lib/Driver/CMakeLists.txt
++++ b/clang/lib/Driver/CMakeLists.txt
+@@ -52,6 +52,7 @@
+   ToolChains/Arch/VE.cpp
+   ToolChains/Arch/X86.cpp
+   ToolChains/AIX.cpp
++  ToolChains/Alm.cpp
+   ToolChains/AMDGPU.cpp
+   ToolChains/AVR.cpp
+   ToolChains/BareMetal.cpp
+--- a/clang/lib/Driver/Driver.cpp
++++ b/clang/lib/Driver/Driver.cpp
+@@ -10,6 +10,7 @@
+ #include "ToolChains/AIX.h"
+ #include "ToolChains/AMDGPU.h"
+ #include "ToolChains/AVR.h"
++#include "ToolChains/Alm.h"
+ #include "ToolChains/Arch/RISCV.h"
+ #include "ToolChains/BareMetal.h"
+ #include "ToolChains/CSKYToolChain.h"
+@@ -7274,6 +7275,9 @@
+       case llvm::Triple::lanai:
+         TC = std::make_unique<toolchains::LanaiToolChain>(*this, Target, Args);
+         break;
++      case llvm::Triple::alm:
++        TC = std::make_unique<toolchains::AlmToolChain>(*this, Target, Args);
++        break;
+       case llvm::Triple::xcore:
+         TC = std::make_unique<toolchains::XCoreToolChain>(*this, Target, Args);
+         break;
+--- a/clang/lib/Driver/ToolChains/CommonArgs.cpp
++++ b/clang/lib/Driver/ToolChains/CommonArgs.cpp
+@@ -7,6 +7,7 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "clang/Driver/CommonArgs.h"
++#include "Alm.h"
+ #include "Arch/AArch64.h"
+ #include "Arch/ARM.h"
+ #include "Arch/CSKY.h"
+@@ -920,6 +921,9 @@
+   case llvm::Triple::msp430:
+     msp430::getMSP430TargetFeatures(D, Args, Features);
+     break;
++  case llvm::Triple::alm:
++    alm::getAlmTargetFeatures(D, Args, Features);
++    break;
+   case llvm::Triple::ve:
+     ve::getVETargetFeatures(D, Args, Features);
+     break;
+--- a/clang/lib/Headers/CMakeLists.txt
++++ b/clang/lib/Headers/CMakeLists.txt
+@@ -155,6 +155,10 @@
+   vecintrin.h
+   )
+ 
++set(alm_files
++  alm_array.h
++  )
++
+ set(ve_files
+   velintrin.h
+   velintrin_gen.h
+@@ -340,6 +344,7 @@
+   ${spirv_files}
+   ${systemz_files}
+   ${ve_files}
++  ${alm_files}
+   ${x86_files}
+   ${gpu_files}
+   ${webassembly_files}
+@@ -575,6 +580,7 @@
+                  "spirv-resource-headers"
+                  "systemz-resource-headers"
+                  "ve-resource-headers"
++                 "alm-resource-headers"
+                  "webassembly-resource-headers"
+                  "x86-resource-headers"
+                  "opencl-resource-headers"
+@@ -600,6 +606,7 @@
+ add_header_target("riscv-resource-headers" "${riscv_files};${riscv_generated_files}")
+ add_header_target("systemz-resource-headers" "${systemz_files};${zos_wrapper_files}")
+ add_header_target("ve-resource-headers" "${ve_files}")
++add_header_target("alm-resource-headers" "${alm_files}")
+ add_header_target("webassembly-resource-headers" "${webassembly_files}")
+ add_header_target("x86-resource-headers" "${x86_files}")
+ add_header_target("gpu-resource-headers" "${gpu_files}")
+@@ -790,6 +797,12 @@
+   COMPONENT ve-resource-headers)
+ 
+ install(
++  FILES ${alm_files}
++  DESTINATION ${header_install_dir}
++  EXCLUDE_FROM_ALL
++  COMPONENT alm-resource-headers)
++
++install(
+   FILES ${webassembly_files}
+   DESTINATION ${header_install_dir}
+   EXCLUDE_FROM_ALL
+@@ -913,6 +926,9 @@
+   add_llvm_install_targets(install-ve-resource-headers
+                            DEPENDS ve-resource-headers
+                            COMPONENT ve-resource-headers)
++  add_llvm_install_targets(install-alm-resource-headers
++                           DEPENDS alm-resource-headers
++                           COMPONENT alm-resource-headers)
+   add_llvm_install_targets(install-x86-resource-headers
+                            DEPENDS x86-resource-headers
+                            COMPONENT x86-resource-headers)
+--- a/clang/lib/Sema/SemaChecking.cpp
++++ b/clang/lib/Sema/SemaChecking.cpp
+@@ -53,6 +53,7 @@
+ #include "clang/Basic/SourceManager.h"
+ #include "clang/Basic/Specifiers.h"
+ #include "clang/Basic/SyncScope.h"
++#include "clang/Basic/TargetBuiltins.h"
+ #include "clang/Basic/TargetInfo.h"
+ #include "clang/Basic/TypeTraits.h"
+ #include "clang/Lex/Lexer.h" // TODO: Extract static functions to fix layering.
+@@ -2188,6 +2189,26 @@
+ static void CheckNonNullArgument(Sema &S, const Expr *ArgExpr,
+                                  SourceLocation CallSiteLoc);
+ 
++// The register of the array that __builtin_alm_array_set and
++// __builtin_alm_array_get name is a constant: the weights w0-w2 are 0-2
++// and the inputs x0-x2 are 4-6, as in the field of `mta` and `mfa`.
++static bool CheckAlmBuiltinFunctionCall(Sema &S, unsigned BuiltinID,
++                                        CallExpr *TheCall) {
++  switch (BuiltinID) {
++  case Alm::BI__builtin_alm_array_set:
++  case Alm::BI__builtin_alm_array_get: {
++    llvm::APSInt Reg;
++    if (S.BuiltinConstantArg(TheCall, 0, Reg))
++      return true;
++    if (Reg.getSExtValue() < 4)
++      return S.BuiltinConstantArgRange(TheCall, 0, 0, 2);
++    return S.BuiltinConstantArgRange(TheCall, 0, 4, 6);
++  }
++  default:
++    return false;
++  }
++}
++
+ bool Sema::CheckTSBuiltinFunctionCall(const TargetInfo &TI, unsigned BuiltinID,
+                                       CallExpr *TheCall) {
+   switch (TI.getTriple().getArch()) {
+@@ -2249,6 +2270,8 @@
+   case llvm::Triple::nvptx:
+   case llvm::Triple::nvptx64:
+     return NVPTX().CheckNVPTXBuiltinFunctionCall(TI, BuiltinID, TheCall);
++  case llvm::Triple::alm:
++    return CheckAlmBuiltinFunctionCall(*this, BuiltinID, TheCall);
+   }
+ }
+ 
+--- a/lld/ELF/CMakeLists.txt
++++ b/lld/ELF/CMakeLists.txt
+@@ -21,6 +21,7 @@
+ add_lld_library(lldELF
+   AArch64ErrataFix.cpp
+   Arch/AArch64.cpp
++  Arch/Alm.cpp
+   Arch/AMDGPU.cpp
+   Arch/ARM.cpp
+   Arch/AVR.cpp
+--- a/lld/ELF/Driver.cpp
++++ b/lld/ELF/Driver.cpp
+@@ -178,6 +178,7 @@
+           .Case("elf64loongarch", {ELF64LEKind, EM_LOONGARCH})
+           .Case("elf64_s390", {ELF64BEKind, EM_S390})
+           .Case("hexagonelf", {ELF32LEKind, EM_HEXAGON})
++          .Case("elf32alm", {ELF32LEKind, EM_ALM})
+           .Default({ELFNoneKind, EM_NONE});
+ 
+   if (ret.first == ELFNoneKind)
+--- a/lld/ELF/InputFiles.cpp
++++ b/lld/ELF/InputFiles.cpp
+@@ -1746,6 +1746,8 @@
+   case Triple::aarch64:
+   case Triple::aarch64_be:
+     return EM_AARCH64;
++  case Triple::alm:
++    return EM_ALM;
+   case Triple::amdgpu:
+   case Triple::r600:
+     return EM_AMDGPU;
+--- a/lld/ELF/ScriptParser.cpp
++++ b/lld/ELF/ScriptParser.cpp
+@@ -484,6 +484,7 @@
+       .Case("elf64-littleriscv", {ELF64LEKind, EM_RISCV})
+       .Case("elf64-sparc", {ELF64BEKind, EM_SPARCV9})
+       .Case("elf32-msp430", {ELF32LEKind, EM_MSP430})
++      .Case("elf32-alm", {ELF32LEKind, EM_ALM})
+       .Case("elf32-loongarch", {ELF32LEKind, EM_LOONGARCH})
+       .Case("elf64-loongarch", {ELF64LEKind, EM_LOONGARCH})
+       .Case("elf64-s390", {ELF64BEKind, EM_S390})
+--- a/lld/ELF/Target.cpp
++++ b/lld/ELF/Target.cpp
+@@ -59,6 +59,8 @@
+     return setAArch64TargetInfo(ctx);
+   case EM_AMDGPU:
+     return setAMDGPUTargetInfo(ctx);
++  case EM_ALM:
++    return setAlmTargetInfo(ctx);
+   case EM_ARM:
+     return setARMTargetInfo(ctx);
+   case EM_AVR:
+--- a/lld/ELF/Target.h
++++ b/lld/ELF/Target.h
+@@ -207,6 +207,7 @@
+ 
+ void setAArch64TargetInfo(Ctx &);
+ void setAMDGPUTargetInfo(Ctx &);
++void setAlmTargetInfo(Ctx &);
+ void setARMTargetInfo(Ctx &);
+ void setAVRTargetInfo(Ctx &);
+ void setHexagonTargetInfo(Ctx &);
+--- a/lld/ELF/Thunks.cpp
++++ b/lld/ELF/Thunks.cpp
+@@ -1818,6 +1818,8 @@
+   switch (ctx.arg.emachine) {
+   case EM_AARCH64:
+     return addThunkAArch64(ctx, isec, rel.type, s, a);
++  case EM_ALM:
++    return addThunkAlm(ctx, isec, rel);
+   case EM_ARM:
+     return addThunkArm(ctx, isec, rel.type, s, a);
+   case EM_AVR:
+--- a/lld/ELF/Thunks.h
++++ b/lld/ELF/Thunks.h
+@@ -79,6 +79,10 @@
+ std::unique_ptr<Thunk> addThunk(Ctx &, const InputSection &isec,
+                                 Relocation &rel);
+ 
++// The Thunk of Alm for a Relocation to symbol S, defined in Arch/Alm.cpp.
++std::unique_ptr<Thunk> addThunkAlm(Ctx &, const InputSection &isec,
++                                   Relocation &rel);
++
+ // Create a landing pad Thunk for use when indirect branches from Thunks
+ // are restricted.
+ std::unique_ptr<Thunk> addLandingPadThunk(Ctx &, Symbol &s, int64_t a);
+--- a/lldb/include/lldb/Utility/ArchSpec.h
++++ b/lldb/include/lldb/Utility/ArchSpec.h
+@@ -238,6 +238,8 @@
+ 
+     eCore_avr,
+ 
++    eCore_alm,
++
+     eCore_wasm32,
+ 
+     eCore_amd_gpu_r600_R600,
+--- a/lldb/source/Plugins/ABI/CMakeLists.txt
++++ b/lldb/source/Plugins/ABI/CMakeLists.txt
+@@ -4,7 +4,7 @@
+   TypeSystem
+ )
+ 
+-foreach(target AArch64 ARM ARC Hexagon LoongArch Mips MSP430 PowerPC RISCV SystemZ X86)
++foreach(target AArch64 Alm ARM ARC Hexagon LoongArch Mips MSP430 PowerPC RISCV SystemZ X86)
+   if (${target} IN_LIST LLVM_TARGETS_TO_BUILD)
+     add_subdirectory(${target})
+   endif()
+--- a/lldb/source/Plugins/UnwindAssembly/CMakeLists.txt
++++ b/lldb/source/Plugins/UnwindAssembly/CMakeLists.txt
+@@ -1,4 +1,5 @@
+ set_property(DIRECTORY PROPERTY LLDB_PLUGIN_KIND UnwindAssembly)
+ 
++add_subdirectory(Alm)
+ add_subdirectory(InstEmulation)
+ add_subdirectory(x86)
+--- a/lldb/source/Target/Platform.cpp
++++ b/lldb/source/Target/Platform.cpp
+@@ -2055,6 +2055,12 @@
+         llvm::ArrayRef<uint8_t>(g_aarch64_opcode, sizeof(g_aarch64_opcode));
+   } break;
+ 
++  case llvm::Triple::alm: {
++    // The opcode 0xff is not an instruction: the CPU refuses it.
++    static const uint8_t g_alm_opcode[] = {0xff, 0x00, 0x00, 0x00};
++    trap_opcode = llvm::ArrayRef<uint8_t>(g_alm_opcode, sizeof(g_alm_opcode));
++  } break;
++
+   case llvm::Triple::arc: {
+     static const uint8_t g_hex_opcode[] = {0xff, 0x7f};
+     trap_opcode = llvm::ArrayRef<uint8_t>(g_hex_opcode, sizeof(g_hex_opcode));
+--- a/lldb/source/Utility/ArchSpec.cpp
++++ b/lldb/source/Utility/ArchSpec.cpp
+@@ -269,6 +269,8 @@
+ 
+     {eByteOrderLittle, 2, 2, 4, llvm::Triple::avr, ArchSpec::eCore_avr, "avr"},
+ 
++    {eByteOrderLittle, 4, 4, 4, llvm::Triple::alm, ArchSpec::eCore_alm, "alm"},
++
+     {eByteOrderLittle, 4, 1, 4, llvm::Triple::wasm32, ArchSpec::eCore_wasm32,
+      "wasm32"},
+     AMD_GPU_CORE_DEF_R600(R600),
+@@ -519,6 +521,7 @@
+     {ArchSpec::eCore_hexagon_generic, llvm::ELF::EM_HEXAGON     }, // HEXAGON
+     {ArchSpec::eCore_arc,             llvm::ELF::EM_ARC_COMPACT2}, // ARC
+     {ArchSpec::eCore_avr,             llvm::ELF::EM_AVR         }, // AVR
++    {ArchSpec::eCore_alm,             llvm::ELF::EM_ALM         }, // Alm
+     {ArchSpec::eCore_riscv32,         llvm::ELF::EM_RISCV,      ArchSpec::eRISCVSubType_riscv32}, // riscv32
+     {ArchSpec::eCore_riscv64,         llvm::ELF::EM_RISCV,      ArchSpec::eRISCVSubType_riscv64}, // riscv64
+     {ArchSpec::eCore_loongarch32,     llvm::ELF::EM_LOONGARCH,  ArchSpec::eLoongArchSubType_loongarch32}, // loongarch32
+--- a/llvm/include/llvm/BinaryFormat/ELF.h
++++ b/llvm/include/llvm/BinaryFormat/ELF.h
+@@ -325,6 +325,7 @@
+   EM_VE = 251,            // NEC SX-Aurora VE
+   EM_CSKY = 252,          // C-SKY 32-bit processor
+   EM_LOONGARCH = 258,     // LoongArch
++  EM_ALM = 0xA5C2,        // Alm of the Almurut II SoC (a private number)
+ };
+ 
+ // Object file classes.
+@@ -707,6 +708,11 @@
+ #include "ELFRelocs/Lanai.def"
+ };
+ 
++// ELF Relocation types for Alm
++enum {
++#include "ELFRelocs/Alm.def"
++};
++
+ // RISCV Specific e_flags
+ enum : unsigned {
+   EF_RISCV_RVC = 0x0001,
+--- /dev/null
++++ b/llvm/include/llvm/BinaryFormat/ELFRelocs/Alm.def
+@@ -0,0 +1,18 @@
++
++#ifndef ELF_RELOC
++#error "ELF_RELOC must be defined"
++#endif
++
++// The relocations of Alm, with the numbers that asc2-emulated/asc.h gives
++// them. A record carries its addend (Elf32_Rela).
++
++// No relocation
++ELF_RELOC(R_ALM_NONE,  0)
++// 32-bit word in data: S + A
++ELF_RELOC(R_ALM_32,    1)
++// Immediate value of `li`: the lower 16 bits of S + A
++ELF_RELOC(R_ALM_LO16,  2)
++// Immediate value of `lih`: the upper 16 bits of S + A
++ELF_RELOC(R_ALM_HI16,  3)
++// Immediate value of a jump or `call`: (S + A - P) / 4 in 16 bits with a sign
++ELF_RELOC(R_ALM_REL16, 4)
+--- a/llvm/include/llvm/CodeGen/TargetFrameLowering.h
++++ b/llvm/include/llvm/CodeGen/TargetFrameLowering.h
+@@ -25,6 +25,7 @@
+   class BitVector;
+   class CalleeSavedInfo;
+   class MachineFunction;
++  class MCSymbol;
+   class RegScavenger;
+ 
+ namespace TargetStackID {
+@@ -492,6 +493,16 @@
+   /// debug info.
+   virtual DwarfFrameBase getDwarfFrameBase(const MachineFunction &MF) const;
+ 
++  /// Add to \p Gaps the ranges of code, each from a label to a label that the
++  /// AsmPrinter has emitted in the function, in which a frame base of the CFA
++  /// kind is no longer valid, in the order of the code. A null end is the end
++  /// of the function. The frame base is then a location list that leaves the
++  /// ranges out.
++  virtual void getDwarfFrameBaseGaps(
++      const MachineFunction &MF,
++      SmallVectorImpl<std::pair<const MCSymbol *, const MCSymbol *>> &Gaps)
++      const {}
++
+   /// If frame pointer or base pointer is clobbered by an instruction, we should
+   /// spill/restore it around that instruction.
+   virtual void spillFPBP(MachineFunction &MF) const {}
+--- a/llvm/include/llvm/IR/CMakeLists.txt
++++ b/llvm/include/llvm/IR/CMakeLists.txt
+@@ -11,6 +11,7 @@
+ tablegen(LLVM IntrinsicsAMDGPU.h -gen-intrinsic-enums -intrinsic-prefix=amdgcn)
+ tablegen(LLVM IntrinsicsARM.h -gen-intrinsic-enums -intrinsic-prefix=arm)
+ tablegen(LLVM IntrinsicsAVR.h -gen-intrinsic-enums -intrinsic-prefix=avr)
++tablegen(LLVM IntrinsicsAlm.h -gen-intrinsic-enums -intrinsic-prefix=alm)
+ tablegen(LLVM IntrinsicsBPF.h -gen-intrinsic-enums -intrinsic-prefix=bpf)
+ tablegen(LLVM IntrinsicsDirectX.h -gen-intrinsic-enums -intrinsic-prefix=dx)
+ tablegen(LLVM IntrinsicsHexagon.h -gen-intrinsic-enums -intrinsic-prefix=hexagon)
+--- a/llvm/include/llvm/IR/Intrinsics.td
++++ b/llvm/include/llvm/IR/Intrinsics.td
+@@ -3215,6 +3215,7 @@
+ include "llvm/IR/IntrinsicsNVVM.td"
+ include "llvm/IR/IntrinsicsMips.td"
+ include "llvm/IR/IntrinsicsAVR.td"
++include "llvm/IR/IntrinsicsAlm.td"
+ include "llvm/IR/IntrinsicsAMDGPU.td"
+ include "llvm/IR/IntrinsicsBPF.td"
+ include "llvm/IR/IntrinsicsSystemZ.td"
+--- a/llvm/include/llvm/IR/RuntimeLibcalls.td
++++ b/llvm/include/llvm/IR/RuntimeLibcalls.td
+@@ -2072,6 +2072,16 @@
+                                 ExceptionModelCallsArm64EC)>;
+ 
+ //===----------------------------------------------------------------------===//
++// Alm Runtime Libcalls
++//===----------------------------------------------------------------------===//
++
++def isAlm : RuntimeLibcallPredicate<"TT.getArch() == Triple::alm">;
++
++def AlmSystemLibrary
++    : SystemRuntimeLibrary<isAlm, (add DefaultRuntimeLibcallImpls,
++                                      DefaultStackProtector)>;
++
++//===----------------------------------------------------------------------===//
+ // AMDGPU Runtime Libcalls
+ //===----------------------------------------------------------------------===//
+ 
+--- a/llvm/include/llvm/Object/ELFObjectFile.h
++++ b/llvm/include/llvm/Object/ELFObjectFile.h
+@@ -1304,6 +1304,8 @@
+       return "elf32-hexagon";
+     case ELF::EM_LANAI:
+       return "elf32-lanai";
++    case ELF::EM_ALM:
++      return "elf32-alm";
+     case ELF::EM_MIPS:
+       return "elf32-mips";
+     case ELF::EM_MSP430:
+@@ -1381,6 +1383,8 @@
+     return Triple::hexagon;
+   case ELF::EM_LANAI:
+     return Triple::lanai;
++  case ELF::EM_ALM:
++    return Triple::alm;
+   case ELF::EM_MIPS:
+     switch (EF.getHeader().e_ident[ELF::EI_CLASS]) {
+     case ELF::ELFCLASS32:
+--- a/llvm/include/llvm/TargetParser/Triple.h
++++ b/llvm/include/llvm/TargetParser/Triple.h
+@@ -54,6 +54,7 @@
+     aarch64,     // AArch64 (little endian): aarch64
+     aarch64_be,  // AArch64 (big endian): aarch64_be
+     aarch64_32,  // AArch64 (little endian) ILP32: aarch64_32
++    alm,         // Alm: the instruction set of the Almurut II SoC
+     arc,         // ARC: Synopsys ARC
+     avr,         // AVR: Atmel AVR microcontroller
+     bpfel,       // eBPF or extended BPF or 64-bit BPF (little endian)
+--- a/llvm/include/module.modulemap
++++ b/llvm/include/module.modulemap
+@@ -80,6 +80,7 @@
+     textual header "llvm/BinaryFormat/SFrameConstants.def"
+     textual header "llvm/BinaryFormat/Swift.def"
+     textual header "llvm/BinaryFormat/ELFRelocs/AArch64.def"
++    textual header "llvm/BinaryFormat/ELFRelocs/Alm.def"
+     textual header "llvm/BinaryFormat/ELFRelocs/AMDGPU.def"
+     textual header "llvm/BinaryFormat/ELFRelocs/ARM.def"
+     textual header "llvm/BinaryFormat/ELFRelocs/ARC.def"
+--- a/llvm/lib/BinaryFormat/ELF.cpp
++++ b/llvm/lib/BinaryFormat/ELF.cpp
+@@ -197,6 +197,7 @@
+       .Case("ve", EM_VE)
+       .Case("csky", EM_CSKY)
+       .Case("loongarch", EM_LOONGARCH)
++      .Case("alm", EM_ALM)
+       .Default(EM_NONE);
+ }
+ 
+@@ -628,6 +629,8 @@
+     return "csky";
+   case EM_LOONGARCH:
+     return "loongarch";
++  case EM_ALM:
++    return "alm";
+   default:
+     return "None";
+   }
+--- a/llvm/lib/CodeGen/AsmPrinter/DebugLocStream.h
++++ b/llvm/lib/CodeGen/AsmPrinter/DebugLocStream.h
+@@ -44,6 +44,10 @@
+   };
+ 
+ private:
++  /// The list of a frame base has no variable and is built without
++  /// ListBuilder (DwarfCompileUnit::addFrameBaseList).
++  friend class DwarfCompileUnit;
++
+   SmallVector<List, 4> Lists;
+   SmallVector<Entry, 32> Entries;
+   SmallString<256> DWARFBytes;
+--- a/llvm/lib/CodeGen/AsmPrinter/DwarfCompileUnit.cpp
++++ b/llvm/lib/CodeGen/AsmPrinter/DwarfCompileUnit.cpp
+@@ -543,6 +543,12 @@
+       break;
+     }
+     case TargetFrameLowering::DwarfFrameBase::CFA: {
++      SmallVector<std::pair<const MCSymbol *, const MCSymbol *>, 1> Gaps;
++      TFI->getDwarfFrameBaseGaps(*Asm->MF, Gaps);
++      if (!Gaps.empty() && !Asm->MF->hasBBSections()) {
++        addFrameBaseList(*SPDie, FrameBase.Location.Offset, Gaps);
++        break;
++      }
+       DIELoc *Loc = new (DIEValueAllocator) DIELoc;
+       addUInt(*Loc, dwarf::DW_FORM_data1, dwarf::DW_OP_call_frame_cfa);
+       if (FrameBase.Location.Offset != 0) {
+@@ -1818,6 +1824,32 @@
+   addAttribute(Die, Attribute, Form, DIELocList(Index));
+ }
+ 
++void DwarfCompileUnit::addFrameBaseList(
++    DIE &Die, int64_t Offset,
++    ArrayRef<std::pair<const MCSymbol *, const MCSymbol *>> Gaps) {
++  DebugLocStream &Locs = DD->getDebugLocs();
++  size_t Index = Locs.startList(this);
++  const MCSymbol *Begin = Asm->getFunctionBegin();
++  for (size_t I = 0; I <= Gaps.size(); ++I) {
++    const MCSymbol *End =
++        I < Gaps.size() ? Gaps[I].first : Asm->getFunctionEnd();
++    if (Begin) {
++      Locs.startEntry(Begin, End);
++      BufferByteStreamer Streamer = Locs.getStreamer();
++      Streamer.emitInt8(dwarf::DW_OP_call_frame_cfa, "DW_OP_call_frame_cfa");
++      if (Offset != 0) {
++        Streamer.emitInt8(dwarf::DW_OP_consts, "DW_OP_consts");
++        Streamer.emitSLEB128(Offset, Twine(Offset));
++        Streamer.emitInt8(dwarf::DW_OP_plus, "DW_OP_plus");
++      }
++      Locs.finalizeEntry();
++    }
++    Begin = I < Gaps.size() ? Gaps[I].second : nullptr;
++  }
++  if (Locs.finalizeList(*Asm))
++    addLocationList(Die, dwarf::DW_AT_frame_base, Index);
++}
++
+ void DwarfCompileUnit::applyCommonDbgVariableAttributes(const DbgVariable &Var,
+                                                         DIE &VariableDie) {
+   StringRef Name = Var.getName();
+--- a/llvm/lib/CodeGen/AsmPrinter/DwarfCompileUnit.h
++++ b/llvm/lib/CodeGen/AsmPrinter/DwarfCompileUnit.h
+@@ -427,6 +427,13 @@
+   /// Add a Dwarf loclistptr attribute data and value.
+   void addLocationList(DIE &Die, dwarf::Attribute Attribute, unsigned Index);
+ 
++  /// Add a DW_AT_frame_base of the CFA plus \p Offset as a location list
++  /// over the function less \p Gaps
++  /// (TargetFrameLowering::getDwarfFrameBaseGaps).
++  void addFrameBaseList(
++      DIE &Die, int64_t Offset,
++      ArrayRef<std::pair<const MCSymbol *, const MCSymbol *>> Gaps);
++
+   /// Add attributes to \p Var which reflect the common attributes of \p
+   /// VariableDie, namely those which are not dependant on the active variant.
+   void applyCommonDbgVariableAttributes(const DbgVariable &Var,
+--- a/llvm/lib/CodeGen/AsmPrinter/DwarfDebug.h
++++ b/llvm/lib/CodeGen/AsmPrinter/DwarfDebug.h
+@@ -913,6 +913,7 @@
+ 
+   /// Returns the entries for the .debug_loc section.
+   const DebugLocStream &getDebugLocs() const { return DebugLocs; }
++  DebugLocStream &getDebugLocs() { return DebugLocs; }
+ 
+   /// Emit an entry for the debug loc section. This can be used to
+   /// handle an entry that's going to be emitted into the debug loc section.
+--- a/llvm/lib/Object/ELF.cpp
++++ b/llvm/lib/Object/ELF.cpp
+@@ -97,6 +97,13 @@
+       break;
+     }
+     break;
++  case ELF::EM_ALM:
++    switch (Type) {
++#include "llvm/BinaryFormat/ELFRelocs/Alm.def"
++    default:
++      break;
++    }
++    break;
+   case ELF::EM_PPC:
+     switch (Type) {
+ #include "llvm/BinaryFormat/ELFRelocs/PowerPC.def"
+@@ -226,6 +233,8 @@
+     return ELF::R_HEX_RELATIVE;
+   case ELF::EM_LANAI:
+     break;
++  case ELF::EM_ALM:
++    break;
+   case ELF::EM_PPC:
+     break;
+   case ELF::EM_PPC64:
+--- a/llvm/lib/Object/RelocationResolver.cpp
++++ b/llvm/lib/Object/RelocationResolver.cpp
+@@ -382,6 +382,15 @@
+   }
+ }
+ 
++static bool supportsAlm(uint64_t Type) { return Type == ELF::R_ALM_32; }
++
++static uint64_t resolveAlm(uint64_t Type, uint64_t Offset, uint64_t S,
++                           uint64_t /*LocData*/, int64_t Addend) {
++  if (Type == ELF::R_ALM_32)
++    return (S + Addend) & 0xFFFFFFFF;
++  llvm_unreachable("Invalid relocation type");
++}
++
+ static bool supportsLanai(uint64_t Type) {
+   return Type == ELF::R_LANAI_32;
+ }
+@@ -863,6 +872,8 @@
+       return {supportsARM, resolveARM};
+     case Triple::avr:
+       return {supportsAVR, resolveAVR};
++    case Triple::alm:
++      return {supportsAlm, resolveAlm};
+     case Triple::lanai:
+       return {supportsLanai, resolveLanai};
+     case Triple::loongarch32:
+--- a/llvm/lib/ObjectYAML/ELFYAML.cpp
++++ b/llvm/lib/ObjectYAML/ELFYAML.cpp
+@@ -358,6 +358,7 @@
+   ECase(EM_VE);
+   ECase(EM_CSKY);
+   ECase(EM_LOONGARCH);
++  ECase(EM_ALM);
+   ECase(EM_INTELGT);
+ #undef ECase
+   IO.enumFallback<Hex16>(Value);
+@@ -893,6 +894,9 @@
+   case ELF::EM_LANAI:
+ #include "llvm/BinaryFormat/ELFRelocs/Lanai.def"
+     break;
++  case ELF::EM_ALM:
++#include "llvm/BinaryFormat/ELFRelocs/Alm.def"
++    break;
+   case ELF::EM_AMDGPU:
+ #include "llvm/BinaryFormat/ELFRelocs/AMDGPU.def"
+     break;
+--- a/llvm/lib/TargetParser/TargetDataLayout.cpp
++++ b/llvm/lib/TargetParser/TargetDataLayout.cpp
+@@ -633,6 +633,8 @@
+     return "e-m:e-p:32:32-i1:8:32-i8:8:32-i16:16:32-i64:32-f64:32-a:0:32-n32";
+   case Triple::xtensa:
+     return "e-m:e-p:32:32-i8:8:32-i16:16:32-i64:64-n32";
++  case Triple::alm:
++    return "e-m:e-p:32:32-i64:64-a:0:32-n32-S32";
+   case Triple::nvptx:
+   case Triple::nvptx64:
+     return computeNVPTXDataLayout(*this, ABIName);
+--- a/llvm/lib/TargetParser/Triple.cpp
++++ b/llvm/lib/TargetParser/Triple.cpp
+@@ -52,6 +52,8 @@
+     return "amdil64";
+   case amdil:
+     return "amdil";
++  case alm:
++    return "alm";
+   case arc:
+     return "arc";
+   case arm:
+@@ -387,6 +389,8 @@
+   case spirv64:
+     return "spv";
+ 
++  case alm:
++    return "alm";
+   case kalimba:
+     return "kalimba";
+   case lanai:
+@@ -558,6 +562,7 @@
+       .Case("spirv64", spirv64)
+       .Case("kalimba", kalimba)
+       .Case("lanai", lanai)
++      .Case("alm", alm)
+       .Case("shave", shave)
+       .Case("wasm32", wasm32)
+       .Case("wasm64", wasm64)
+@@ -710,6 +715,7 @@
+                  Triple::spirv64)
+           .StartsWith("kalimba", Triple::kalimba)
+           .Case("lanai", Triple::lanai)
++          .Case("alm", Triple::alm)
+           .Case("renderscript32", Triple::renderscript32)
+           .Case("renderscript64", Triple::renderscript64)
+           .Case("shave", Triple::shave)
+@@ -1017,6 +1023,7 @@
+   case Triple::csky:
+   case Triple::hexagon:
+   case Triple::hsail64:
++  case Triple::alm:
+   case Triple::hsail:
+   case Triple::kalimba:
+   case Triple::lanai:
+@@ -1783,6 +1790,7 @@
+     return 16;
+ 
+   case llvm::Triple::aarch64_32:
++  case llvm::Triple::alm:
+   case llvm::Triple::amdil:
+   case llvm::Triple::arc:
+   case llvm::Triple::arm:
+@@ -1894,6 +1902,7 @@
+     break;
+ 
+   case Triple::aarch64_32:
++  case Triple::alm:
+   case Triple::amdil:
+   case Triple::arc:
+   case Triple::arm:
+@@ -1997,6 +2006,7 @@
+   Triple T(*this);
+   switch (getArch()) {
+   case Triple::UnknownArch:
++  case Triple::alm:
+   case Triple::arc:
+   case Triple::avr:
+   case Triple::csky:
+@@ -2120,6 +2130,7 @@
+     return T;
+   switch (getArch()) {
+   case Triple::UnknownArch:
++  case Triple::alm:
+   case Triple::amdgpu:
+   case Triple::amdil64:
+   case Triple::amdil:
+@@ -2255,6 +2266,7 @@
+   switch (getArch()) {
+   case Triple::aarch64:
+   case Triple::aarch64_32:
++  case Triple::alm:
+   case Triple::amdgpu:
+   case Triple::amdil64:
+   case Triple::amdil:
+--- a/llvm/tools/llvm-objcopy/ObjcopyOptions.cpp
++++ b/llvm/tools/llvm-objcopy/ObjcopyOptions.cpp
+@@ -369,6 +369,8 @@
+     {"elf64-loongarch", {ELF::EM_LOONGARCH, true, true}},
+     // SystemZ
+     {"elf64-s390", {ELF::EM_S390, true, false}},
++    // Alm
++    {"elf32-alm", {ELF::EM_ALM, false, true}},
+ };
+ 
+ static Expected<TargetInfo>
+--- a/llvm/tools/llvm-readobj/ELFDumper.cpp
++++ b/llvm/tools/llvm-readobj/ELFDumper.cpp
+@@ -1332,6 +1332,7 @@
+   ENUM_ENT(EM_VE,            "NEC SX-Aurora Vector Engine"),
+   ENUM_ENT(EM_LOONGARCH,     "LoongArch"),
+   ENUM_ENT(EM_INTELGT,       "Intel Graphics Technology"),
++  ENUM_ENT(EM_ALM,           "Alm"),
+ };
+ // clang-format on
+ constexpr auto ElfMachineType = BUILD_ENUM_STRINGS(ElfMachineTypeDefs);

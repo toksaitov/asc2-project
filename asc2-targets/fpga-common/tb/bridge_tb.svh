@@ -3,14 +3,14 @@
 // of a board includes this file inside its module, after the parameter
 // HAS_STOP_SWITCH, and adds what is the board's own:
 //
-//   board                 the top module of the board, with the chip in its
-//                         instance `wires` (../bridge_wires.sv) and with the
-//                         signals `is_late` and `stop`
-//   board_start           sets the board's own inputs before the first run
-//   board_choose_clock    chooses the clock of the chip during the reset
-//   board_choose_delays   turns the delays on or off during the reset
-//   board_hold            moves the board's switch of STOP, if it has one
-//   check_leds            checks the LEDs of the board
+//   board               the top module of the board, with the chip in its
+//                       instance `wires` (../bridge_wires.sv) and with the
+//                       signals `is_late` and `stop`
+//   board_start         sets the board's own inputs before the first run
+//   board_choose_clock  chooses the clock of the chip during the reset
+//   board_choose_delays turns the delays on or off during the reset
+//   board_hold          moves the board's switch of STOP, if it has one
+//   check_leds          checks the LEDs of the board
 //
 // A small model of the bridge answers the bus as asc2-kb/bus-protocol-v1.md
 // describes it and serves a program of three instructions. The wires of
@@ -37,33 +37,33 @@
 // four runs every change of the watched pins must come at its time: at
 // once without the delays, and 10 to 15 ns later with them.
 
-    localparam realtime     CLK_HALF   = 40ns;    // a 12.5 MHz clock, as on the bench
-    localparam realtime     PICO_DELAY = 43ns;    // the model answers out of step with the clock
-    localparam realtime     PIN_WAIT   = 16ns;    // longer than a delay of the pins
-    localparam int unsigned WAIT_LIMIT = 100000;  // clocks to wait for the chip before giving up
-    localparam int unsigned END_CLOCKS = 40;      // clocks for the chip to end a transaction and run an instruction
+    localparam realtime     CLK_HALF   = 40ns;   // a 12.5 MHz clock
+    localparam realtime     PICO_DELAY = 43ns;   // the model answers out of step with the clock
+    localparam realtime     PIN_WAIT   = 16ns;   // longer than a delay of the pins
+    localparam int unsigned WAIT_LIMIT = 100000; // clocks to wait for the chip before giving up
+    localparam int unsigned END_CLOCKS = 40;     // clocks for the chip to end a transaction and run an instruction
 
     // The reset by rule 5 of the bus: 20 clocks at least
     localparam int unsigned RESET_CLOCKS = 24;
 
     // Headers of requests without the two low bits, which the bus unit sets
-    localparam logic [7:0]  HDR_FETCH  = 8'h2c;  // a fetch of 4 bytes in kernel mode with its address
-    localparam logic [7:0]  HDR_WRITE  = 8'ha4;  // a write of 4 bytes in kernel mode
+    localparam logic [7:0]  HDR_FETCH  = 8'h2c; // a fetch of 4 bytes in kernel mode with its address
+    localparam logic [7:0]  HDR_WRITE  = 8'ha4; // a write of 4 bytes in kernel mode
 
     // The program, at the start of the boot ROM
-    localparam logic [31:0] INST_LI_R1 = 32'h00fb_0190;  // li  r1, 0xfb
-    localparam logic [31:0] INST_SR    = 32'h0010_1014;  // sr  r1, r0, 16
-    localparam logic [31:0] INST_HLT   = 32'h0000_0000;  // hlt
+    localparam logic [31:0] INST_LI_R1 = 32'h00fb_0190; // li  r1, 0xfb
+    localparam logic [31:0] INST_SR    = 32'h0010_1014; // sr  r1, r0, 16
+    localparam logic [31:0] INST_HLT   = 32'h0000_0000; // hlt
 
     localparam logic [31:0] ROM_START  = 32'h0080_0000;
-    localparam logic [31:0] RAM_WORD   = 32'h0000_0010;    // the word that sr writes
+    localparam logic [31:0] RAM_WORD   = 32'h0000_0010; // the word that sr writes
 
-    localparam logic [7:0]  BUS_FREE   = 8'hff;          // the wires with nobody driving
+    localparam logic [7:0]  BUS_FREE   = 8'hff; // the wires with nobody driving
 
     localparam int unsigned DBG_BITS   = 128;
     localparam logic [31:0] RESET_IP   = 32'h8080_0000;
 
-    logic       tb_clk;     // the clock of this test and of its model of the Pico
+    logic       tb_clk; // the clock of this test and of its model of the Pico
     logic       pi_clk_on;
     logic       pi_clk;
     logic       pi_rst_n;
@@ -83,10 +83,10 @@
     // The Pico's side of the bus wires
     logic       pico_oe;
     logic [7:0] pico_out;
-    logic       seq;       // the sequence bit that the next header must carry
+    logic       seq; // the sequence bit that the next header must carry
 
     int unsigned errors;
-    int unsigned wires_wrong;  // nanoseconds in which the wires of the bus did not follow chip_drives
+    int unsigned wires_wrong; // nanoseconds in which the wires of the bus did not follow chip_drives
 
     assign uio = pico_oe ? pico_out : 8'bzzzz_zzzz;
 
@@ -289,7 +289,7 @@
     // The seven steps with one of the two clocks, without the delays or with them
     task automatic run(input logic is_pi_clk, input logic is_late);
         /* verilator lint_off UNUSEDSIGNAL */
-        logic [DBG_BITS-1:0] shown;  // this test looks at ip, the instruction, and three flags
+        logic [DBG_BITS-1:0] shown; // this test looks at ip, the instruction, and three flags
         /* verilator lint_on UNUSEDSIGNAL */
 
         pi_rst_n  = 1'b0;

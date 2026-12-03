@@ -1,0 +1,50 @@
+# The session of matrix.sh on Rach2's debug server. LLDB is connected to
+# the server, which holds the kernel in its wait for a debugger at start.
+# matrix.sh writes the folder of the built programs into the path of the
+# shell. Each operation follows its marker; matrix.sh gives the end of the
+# session.
+# == exec
+# The first instruction of the shell, the first program, and its symbols
+process plugin packet monitor exec ish
+continue
+target modules add @BIN@/ish
+target modules load --file ish --slide 0
+frame info
+# == user
+# A breakpoint in the program, and its frames
+breakpoint set -n main
+continue
+bt
+# == break
+# The path of motd, the first file that the shell opens, as the kernel
+# parses it
+breakpoint set -n parse_path
+continue
+# == bt
+# The frames of the kernel, down to the frame of the entry: LLDB does not
+# unwind through the trap
+bt 6
+# == print
+p path
+p current_proc->pid
+p Prompt
+# == step
+# With the breakpoints taken away, finish runs on to the caller: GCC's
+# inlined head of parse_path calls the rest of it, parse_path.part.0
+breakpoint delete -f
+step
+# == finish
+finish
+# == x/4i
+x/4i $pc
+# == write
+# The memory of the kernel, and the program's text, each written and put
+# back; the boot ROM is read, and a write there is refused
+memory write -s 1 path 0x4d
+p path
+memory write -s 1 path 0x6d
+memory write -s 1 &Prompt 0x25
+p Prompt
+memory write -s 1 &Prompt 0x24
+disassemble -s 0x80800000 -c 3
+memory write -s 4 0x80800000 0

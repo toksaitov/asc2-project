@@ -1,0 +1,12 @@
+ls -l /
+ps | grep -v ']$'
+free
+seq 1 100 | grep 7 | wc -l | sed 's/^/= /'
+i=0; while [ $i -lt 200 ] && /bin/true; do i=$((i+1)); done
+echo "= started $i"
+/mnt/process
+/mnt/array
+/mnt/digits | tail -n 1 | sed 's/^/= /'
+echo written before the reboot > /mnt/note
+sync
+reboot

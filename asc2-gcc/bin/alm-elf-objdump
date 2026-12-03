@@ -1,0 +1,20 @@
+#!/bin/sh
+# Under the GNU General Public License v3 or later, as GCC is; see
+# COPYING3.  SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The objdump of alm-elf: llvm-objdump of ../../asc2-llvm. The configure
+# script of GCC reads the objects of its checks of the assembler with
+# objdump; -Wf, GNU objdump's dump of the frame information, is
+# llvm-objdump's --dwarf=frames.
+
+dir="$(dirname "$0")/../../asc2-llvm/build/bin"
+
+for arg in "$@"; do
+    shift
+    case "$arg" in
+    -Wf) set -- "$@" --dwarf=frames ;;
+    *)   set -- "$@" "$arg" ;;
+    esac
+done
+
+exec "$dir/llvm-objdump" "$@"

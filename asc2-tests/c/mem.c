@@ -14,7 +14,7 @@
 
 #include "out.h"
 
-#ifdef __asc2__
+#ifdef __alm__
 void *memset(void *dst, int val, unsigned int size);
 void *memcpy(void *dst, const void *src, unsigned int size);
 void *memmove(void *dst, const void *src, unsigned int size);

@@ -6,16 +6,16 @@
 # kernel reaches at 0x80ff0000. Every register takes whole 4-byte reads and
 # writes.
 #
-#     0x80ff0000  identification: the bytes "ALM2"; read-only
-#     0x80ff0004  scratch: keeps what is written to it
-#     0x80ff000c  clock: microseconds since the reset; read-only
-#     0x80ff0010  console status: 0x1 = an input byte is waiting,
-#                                 0x2 = the console can take an output byte
-#     0x80ff0014  console data: a read takes the next input byte, or gives
-#                 0x100 if none is waiting; a write prints a byte
-#     0x80ff0018  interrupt status: 0x1 = a console input byte is waiting
-#     0x80ff001c  interrupt enable: the same bits; a device with its bit set
-#                 here may request an interrupt
+#     0x80ff0000 identification: the bytes "ALM2"; read-only
+#     0x80ff0004 scratch: keeps what is written to it
+#     0x80ff000c clock: microseconds since the reset; read-only
+#     0x80ff0010 console status: 0x1 = an input byte is waiting,
+#                                0x2 = the console can take an output byte
+#     0x80ff0014 console data: a read takes the next input byte, or gives
+#                0x100 if none is waiting; a write prints a byte
+#     0x80ff0018 interrupt status: 0x1 = a console input byte is waiting
+#     0x80ff001c interrupt enable: the same bits; a device with its bit set
+#                here may request an interrupt
 #
 # All devices of the RP2040 share line 2 of the interrupt controller (the
 # vector 10). Unlike the timer, the RP2040 holds the line for as long as it
@@ -74,10 +74,12 @@ main:
     cmp 0x0 r1
     jne fail
 
-    # The clock moves forward.
+    # The clock moves forward. The loop is long so that the check of the
+    # gdbstub, which probes the console after every step, steps the program
+    # more than 1,000 times.
     li 0x3 r7
     lr 0xc(r3) r0
-    li 0x64 r2
+    li 0x200 r2
 _loop_3:
     sub 0x1 r2
     jne _loop_3

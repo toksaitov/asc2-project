@@ -12,7 +12,7 @@ def play(person,rounds,seed):
         e=clamp(((GOAL if c>0 else -GOAL)-s)>>RATE)
         w=[clamp((wi*128+64+e*xi)>>7) for wi,xi in zip(w,x)]; wb=clamp((wb*128+64+e*X)>>7)
         hist.append((c,right))
-        x=[c*X, c*X*(1 if right else -1)]+x[:10]          # two xsh
+        x=[c*X, c*X*(1 if right else -1)]+x[:10] # two xsh
     return won/rounds, late/(rounds-rounds//2)
 people={
  'switches 70% of the time': lambda h,r: (-h[-1][0] if r.random()<.7 else h[-1][0]) if h else 1,

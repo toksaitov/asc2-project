@@ -1,7 +1,7 @@
 What Every FPGA Board Shares
 ============================
 
-This directory contains the modules and the test that every FPGA board of Almurut II uses. A board's own directory adds its top module, its pins, and its build; everything else comes from here and from the chip's repository.
+This directory contains the modules and the test that every FPGA board with the Almurut II chip uses. A board's own directory adds its top module, its pins, and its build; everything else comes from here and from the chip's repository.
 
 ## Layout
 

@@ -1,0 +1,49 @@
+# ls -l /
+drwxr-xr-x N N M N N bin
+drwxr-xr-x N N M N N:N dev
+drwxr-xr-x N N M N N etc
+lrwxrwxrwx N N M N N init -> bin/busybox
+drwxr-xr-x N N M N N mnt
+dr-xr-xr-x N N M N N:N proc
+drwx------ N N M N N root
+drwxr-xr-x N N M N N sbin
+dr-xr-xr-x N N M N N:N sys
+drwxrwxrwt N N M N N tmp
+drwxr-xr-x N N M N N usr
+# ps | grep -v ']$'
+ N N N S /init
+ N N N S -/bin/sh
+ N N N R ps
+ N N N S grep -v ]$
+# free
+ total used free shared buff/cache available
+Mem: N N N N N N
+Swap: N N N
+# seq N N | grep N | wc -l | sed 's/^/= /'
+= 19
+# i=N; while [ $i -lt N ] && /bin/true; do i=$((i+N)); done
+# echo "= started $i"
+= started 200
+# /mnt/process
+= fork: child exit 42, parent's word 1
+= heap: 1024 KB grown, 0 pages wrong, shrunk 1
+= stack: 64 frames, 63 of them 4 KB below the last, 0 bytes wrong
+= bad address: SIGSEGV caught 1, at the address 1
+= bad address: child ended by SIGSEGV 1
+# /mnt/array
+= array switch: 100 rounds, 0 registers wrong in the parent, 0 in the child
+= array signal: the handler wrote 6 of 6, the program kept 6 of 6
+= array fork: the child read 6 of 6, the parent kept 6 of 6
+= array exec: 6 of 6 registers zero
+# /mnt/digits | tail -n N | sed 's/^/= /'
+= right: 20 of 20
+# echo written before the reboot > /mnt/note
+# sync
+# reboot
+starting pid N, tty '': '/bin/umount -a -r'
+# umount: none busy - remounted read-only
+The system is going down NOW!
+Sent SIGTERM to all processes
+Sent SIGKILL to all processes
+Requesting system reboot
+reboot: Restarting system

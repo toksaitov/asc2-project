@@ -19,13 +19,13 @@
 
 /* Flags of `open` */
 
-#define O_RDONLY    00       // for reading
-#define O_WRONLY    01       // for writing
-#define O_RDWR      02       // for both
-#define O_CREAT     0100     // make the file if it is not there
-#define O_TRUNC     01000    // remove the bytes that the file has
-#define O_APPEND    02000    // every write goes to the end of the file
-#define O_DIRECTORY 0200000  // the path must name a directory
+#define O_RDONLY    00      // for reading
+#define O_WRONLY    01      // for writing
+#define O_RDWR      02      // for both
+#define O_CREAT     0100    // make the file if it is not there
+#define O_TRUNC     01000   // remove the bytes that the file has
+#define O_APPEND    02000   // every write goes to the end of the file
+#define O_DIRECTORY 0200000 // the path must name a directory
 
 /* Starting points of `lseek` */
 

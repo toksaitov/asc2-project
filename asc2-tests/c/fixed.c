@@ -16,7 +16,7 @@
 
 #include "out.h"
 
-#ifdef __asc2__
+#ifdef __alm__
 #define WORDS ((volatile int *) 0x80020000)
 #define BYTES ((volatile unsigned char *) 0x80020010)
 #define LOW   ((volatile int *) 0x7000)

@@ -28,29 +28,29 @@
 // keyboard. asc2-tests/bus/ tests the bus unit with every disturbance of
 // the wires.
 module tt_um_tb;
-    localparam realtime     CLK_HALF   = 10ns;    // a 50 MHz clock
-    localparam realtime     RP_DELAY   = 43ns;    // the model answers out of step with the clock
-    localparam int unsigned WAIT_LIMIT = 100000;  // clocks to wait for the chip before giving up
-    localparam int unsigned END_CLOCKS = 40;      // clocks for the chip to end a transaction and run an instruction
-    localparam int unsigned DBG_BITS   = 643;
+    localparam realtime     CLK_HALF   = 10ns;   // a 50 MHz clock
+    localparam realtime     RP_DELAY   = 43ns;   // the model answers out of step with the clock
+    localparam int unsigned WAIT_LIMIT = 100000; // clocks to wait for the chip before giving up
+    localparam int unsigned END_CLOCKS = 40;     // clocks for the chip to end a transaction and run an instruction
+    localparam int unsigned DBG_BITS   = 644;
 
     // Headers of requests without the two low bits, which the bus unit sets
-    localparam logic [7:0]  HDR_FETCH    = 8'h2c;  // a fetch of 4 bytes in kernel mode with its address
-    localparam logic [7:0]  HDR_WRITE    = 8'ha4;  // a write of 4 bytes in kernel mode
-    localparam logic [7:0]  HDR_OWN_READ = 8'h24;  // a read of 4 bytes by the CPU itself
+    localparam logic [7:0]  HDR_FETCH    = 8'h2c; // a fetch of 4 bytes in kernel mode with its address
+    localparam logic [7:0]  HDR_WRITE    = 8'ha4; // a write of 4 bytes in kernel mode
+    localparam logic [7:0]  HDR_OWN_READ = 8'h24; // a read of 4 bytes by the CPU itself
 
     // The program, at the start of the boot ROM
-    localparam logic [31:0] INST_LI_R1   = 32'h00fb_0190;  // li   r1, 0xfb   the mask that lets line 2 in
-    localparam logic [31:0] INST_LI_R2   = 32'h0021_0290;  // li   r2, 0x21   the data port of the interrupt controller
-    localparam logic [31:0] INST_OUTB    = 32'h0000_1207;  // outb r1, r2
-    localparam logic [31:0] INST_SR      = 32'h0010_1014;  // sr   r1, r0, 16
-    localparam logic [31:0] INST_STI     = 32'h0000_0003;  // sti
-    localparam logic [31:0] INST_HLT     = 32'h0000_0000;  // hlt
+    localparam logic [31:0] INST_LI_R1   = 32'h00fb_0190; // li   r1, 0xfb   the mask that lets line 2 in
+    localparam logic [31:0] INST_LI_R2   = 32'h0021_0290; // li   r2, 0x21   the data port of the interrupt controller
+    localparam logic [31:0] INST_OUTB    = 32'h0000_1207; // outb r1, r2
+    localparam logic [31:0] INST_SR      = 32'h0010_1014; // sr   r1, r0, 16
+    localparam logic [31:0] INST_STI     = 32'h0000_0003; // sti
+    localparam logic [31:0] INST_HLT     = 32'h0000_0000; // hlt
 
     localparam logic [31:0] RESET_IP     = 32'h8080_0000;
     localparam logic [31:0] ROM_START    = 32'h0080_0000;
-    localparam logic [31:0] RAM_WORD     = 32'h0000_0010;    // the word that sr writes
-    localparam logic [31:0] VECTOR_WORD  = 32'h0000_0028;    // vector 10: line 2 of the interrupt controller
+    localparam logic [31:0] RAM_WORD     = 32'h0000_0010; // the word that sr writes
+    localparam logic [31:0] VECTOR_WORD  = 32'h0000_0028; // vector 10: line 2 of the interrupt controller
     localparam logic [31:0] HANDLER      = 32'h8080_0040;
 
     // Values of the debug port: flags Z, I; cr0 F, T
@@ -59,8 +59,8 @@ module tt_um_tb;
     localparam logic [3:0]  CR0_RESET     = 4'h4;
     localparam logic [3:0]  CR0_IN_TRAP   = 4'hc;
     localparam logic [26:0] CAUSE_LINE_2  = 27'h000_000a;
-    localparam logic [4:0]  CPU_AT_REST   = 5'd0;  // the state between two instructions
-    localparam logic [2:0]  BUS_DONE      = 3'd0;  // the status of a transaction that has gone well
+    localparam logic [4:0]  CPU_AT_REST   = 5'd0; // the state between two instructions
+    localparam logic [2:0]  BUS_DONE      = 3'd0; // the status of a transaction that has gone well
 
     logic       clk;
     logic       rst_n;
@@ -82,11 +82,14 @@ module tt_um_tb;
     logic       kbd_clk;
     logic       kbd_data;
     logic       stop;
+    // SAFE_N, which the chip reads at its reset: high for the chip as it
+    // is. A run with +safe holds it low, and the chip takes the safe start.
+    logic       safe_n;
 
     // The RP2040's side of the bus pins. The board pulls a free pin up.
     logic       rp_drives;
     logic [7:0] rp_out;
-    logic       seq;       // the sequence bit that the next header must carry
+    logic       seq; // the sequence bit that the next header must carry
 
     int unsigned errors;
 
@@ -106,7 +109,7 @@ module tt_um_tb;
         dbg_do      = uo_out[1];
         chip_drives = uo_out[2];
         frame       = uo_out[3];
-        ui_in       = {stop, kbd_data, kbd_clk, dbg_di, 1'b0, dbg_ck, irq, ack};
+        ui_in       = {stop, kbd_data, kbd_clk, dbg_di, safe_n, dbg_ck, irq, ack};
         uio_in      = rp_drives ? rp_out : 8'hff;
     end
 
@@ -277,11 +280,12 @@ module tt_um_tb;
 
     initial begin
         /* verilator lint_off UNUSEDSIGNAL */
-        logic [DBG_BITS-1:0] shown;  // bits 126:111 are the bus unit's own state, which this test leaves alone
+        logic [DBG_BITS-1:0] shown; // bits 126:111 are the bus unit's own state, which this test leaves alone
         /* verilator lint_on UNUSEDSIGNAL */
         logic                old_req;
 
         errors    = 0;
+        safe_n    = !$test$plusargs("safe");
         rst_n     = 1'b0;
         ack       = 1'b0;
         irq       = 1'b0;
@@ -308,6 +312,7 @@ module tt_um_tb;
         check(shown[96:91] == FLAGS_RESET && shown[100:97] == CR0_RESET, "the debug port does not show flags and cr0 after a reset");
         check(shown[127] && shown[105:101] == CPU_AT_REST && !shown[106] && !shown[107], "the debug port does not show a CPU that waits between two instructions");
         check(shown[642:640] == 3'b000, "the debug port does not show an open port and zeros in the upper bits of cr0 after a reset");
+        check(shown[643] == !safe_n, "the debug port does not show whether the chip has taken the safe start");
 
         // 3. The program
         stop = 1'b0;
@@ -356,7 +361,7 @@ module tt_um_tb;
         check(shown[191:160] == 32'h0000_00fb, "the debug port does not show r1 inside the handler");
 
         if (errors == 0) begin
-            $display("passed: tt_um_tb");
+            $display("passed: tt_um_tb%s", safe_n ? "" : " (the safe start)");
             $finish;
         end else begin
             $display("FAILED: tt_um_tb, %0d checks", errors);

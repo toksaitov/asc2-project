@@ -1,0 +1,41 @@
+ok      the variables without a value are zeros
+ok      the stack is the one of the first task
+ok      the amount of RAM of the loader is kept
+ok      the command line is copied before its place is cleared
+ok      the command line stays in its room
+ok      the control register is the kernel's
+ok      every vector has its handler
+ok      an exception in the kernel has its vector
+ok      an exception in the kernel has the address of its instruction
+ok      an exception in the kernel has the registers
+ok      an exception in the kernel has its frame below the stack pointer
+ok      the trap record is free in a handler
+ok      the kernel goes on after an exception with its registers
+ok      the exception of the kernel was one
+ok      a new task learns which task ran before
+ok      a new task gets the address of its frame
+ok      a system call comes from user mode
+ok      a system call has its vector and its number
+ok      a system call has the registers
+ok      a system call has the first argument twice
+ok      a system call has the stack pointer of the program
+ok      a system call continues after its instruction
+ok      a system call has its frame on the top of the kernel stack
+ok      the task that slept in a system call ran last
+ok      the current task is the one that runs
+ok      the program made one system call
+ok      a new task learns which task ran before
+ok      a new task gets the address of its frame
+ok      a kernel thread gets its argument
+ok      a kernel thread is the current task
+ok      the kernel thread ran last
+ok      a task that runs again learns which task ran before
+ok      a privileged instruction of a program has its vector
+ok      a privileged instruction of a program has its address
+ok      a misaligned access of a program has its vector
+ok      a misaligned access of a program has its address
+ok      the program ran to its end
+ok      the program made two exceptions
+ok      the timer has interrupted the kernel
+ok      an interrupt has the vector of its line and the mode it came from
+PASSED

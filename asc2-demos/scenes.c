@@ -31,7 +31,7 @@ static void scene_text(void)
 {
     scr_clear();
     scr_text(0, 0, "Almurut II");
-    scr_text(1, 0, "a 32-bit computer");
+    scr_text(1, 0, "the heart of ASC2");
     scr_text(2, 0, "with its own");
     scr_text(3, 0, "instruction set");
     scr_text(5, 0, "!\"#$%&'()*+,-./:;<=>?");

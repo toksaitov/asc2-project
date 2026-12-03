@@ -1,0 +1,12 @@
+# A P and a G that move sp, at a trap taken in kernel mode, leave it where
+# the frame is; the G writes r4 as well.
+set $sp0 = $sp
+set $r4_0 = $r4
+set $sp = $sp0 - 64
+maint flush register-cache
+printf "= P sp %d ksp %d\n", $sp == $sp0, $ksp == $sp0
+eval "maint packet G%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x", ((unsigned long)($r0) >> 0) & 0xff, ((unsigned long)($r0) >> 8) & 0xff, ((unsigned long)($r0) >> 16) & 0xff, ((unsigned long)($r0) >> 24) & 0xff, ((unsigned long)($r1) >> 0) & 0xff, ((unsigned long)($r1) >> 8) & 0xff, ((unsigned long)($r1) >> 16) & 0xff, ((unsigned long)($r1) >> 24) & 0xff, ((unsigned long)($r2) >> 0) & 0xff, ((unsigned long)($r2) >> 8) & 0xff, ((unsigned long)($r2) >> 16) & 0xff, ((unsigned long)($r2) >> 24) & 0xff, ((unsigned long)($r3) >> 0) & 0xff, ((unsigned long)($r3) >> 8) & 0xff, ((unsigned long)($r3) >> 16) & 0xff, ((unsigned long)($r3) >> 24) & 0xff, ((unsigned long)(0x1234) >> 0) & 0xff, ((unsigned long)(0x1234) >> 8) & 0xff, ((unsigned long)(0x1234) >> 16) & 0xff, ((unsigned long)(0x1234) >> 24) & 0xff, ((unsigned long)($r5) >> 0) & 0xff, ((unsigned long)($r5) >> 8) & 0xff, ((unsigned long)($r5) >> 16) & 0xff, ((unsigned long)($r5) >> 24) & 0xff, ((unsigned long)($r6) >> 0) & 0xff, ((unsigned long)($r6) >> 8) & 0xff, ((unsigned long)($r6) >> 16) & 0xff, ((unsigned long)($r6) >> 24) & 0xff, ((unsigned long)($r7) >> 0) & 0xff, ((unsigned long)($r7) >> 8) & 0xff, ((unsigned long)($r7) >> 16) & 0xff, ((unsigned long)($r7) >> 24) & 0xff, ((unsigned long)($fp) >> 0) & 0xff, ((unsigned long)($fp) >> 8) & 0xff, ((unsigned long)($fp) >> 16) & 0xff, ((unsigned long)($fp) >> 24) & 0xff, ((unsigned long)($sp0 - 128) >> 0) & 0xff, ((unsigned long)($sp0 - 128) >> 8) & 0xff, ((unsigned long)($sp0 - 128) >> 16) & 0xff, ((unsigned long)($sp0 - 128) >> 24) & 0xff, ((unsigned long)($lr) >> 0) & 0xff, ((unsigned long)($lr) >> 8) & 0xff, ((unsigned long)($lr) >> 16) & 0xff, ((unsigned long)($lr) >> 24) & 0xff, ((unsigned long)($pc) >> 0) & 0xff, ((unsigned long)($pc) >> 8) & 0xff, ((unsigned long)($pc) >> 16) & 0xff, ((unsigned long)($pc) >> 24) & 0xff, ((unsigned long)($flags) >> 0) & 0xff, ((unsigned long)($flags) >> 8) & 0xff, ((unsigned long)($flags) >> 16) & 0xff, ((unsigned long)($flags) >> 24) & 0xff
+maint flush register-cache
+printf "= G sp %d ksp %d r4 %08x\n", $sp == $sp0, $ksp == $sp0, $r4
+set $r4 = $r4_0
+detach

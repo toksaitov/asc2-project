@@ -31,7 +31,7 @@ module tb_bench_mem;
     logic        pi_clk = 1'b0;
     logic        pi_rst_n = 1'b0;
     logic        pi_ack = 1'b0;
-    logic        ack_gl = 1'b0;   // XORed onto ACK: glitch injection
+    logic        ack_gl = 1'b0; // XORed onto ACK: glitch injection
     logic        pi_irq = 1'b0;
     logic        pdrv = 1'b0;
     logic        req;
@@ -117,10 +117,10 @@ module tb_bench_mem;
 
     function automatic logic [31:0] count(input int k);
         if (k == 14) begin
-            return {16'h0, dut.probe_b[495:480]};  // overlap events
+            return {16'h0, dut.probe_b[495:480]}; // overlap events
         end
         if (k == 15) begin
-            return dut.probe_b[479:448];           // long overlap events
+            return dut.probe_b[479:448]; // long overlap events
         end
         return dut.probe_b[32 * k +: 32];
     endfunction
@@ -366,9 +366,9 @@ module tb_bench_mem;
         end
     endtask
 
-    int unsigned frame_hdr_bad = 0;   // a header arrived with frame low
-    int unsigned frame_hdr_torn = 0;  // of those, torn by the tear test
-    bit          last_ok = 1'b0;   // the copy of the last answer is valid
+    int unsigned frame_hdr_bad = 0;  // a header arrived with frame low
+    int unsigned frame_hdr_torn = 0; // of those, torn by the tear test
+    bit          last_ok = 1'b0;     // the copy of the last answer is valid
     logic [7:0]  last_hd = '0;
     int unsigned last_a = 0;
     int unsigned last_w = 0;
@@ -377,8 +377,8 @@ module tb_bench_mem;
     int unsigned replays = 0;
     int unsigned rp_timeouts = 0;
     int unsigned ack_fixes = 0;
-    int unsigned inj_mode = 0;     // 0 none, 1 drop the answer, 2 wrong SEQ, 3 stall after the header,
-                                   // 4 do the access, then lose the answer
+    int unsigned inj_mode = 0;       // 0 none, 1 drop the answer, 2 wrong SEQ, 3 stall after the header,
+                                     // 4 do the access, then lose the answer
     int unsigned inj_every = 0;
     int unsigned inj_n = 0;
     int unsigned injected = 0;
@@ -388,7 +388,7 @@ module tb_bench_mem;
     // from REQ), wait for the middle of the chip's quiet time (RP_FIX
     // after the last REQ change: 1.5 chip timeouts) and set ACK equal to
     // REQ there.
-    localparam int RP_FIX = 30700;   // 1.5 x 1023 clocks at 50 MHz
+    localparam int RP_FIX = 30700; // 1.5 x 1023 clocks at 50 MHz
 
     task automatic rp_resync();
         int   t;
@@ -452,7 +452,7 @@ module tb_bench_mem;
         bit          fail;
         forever begin
             wait (pi_rst_n);
-            wait_req();          // header; no timeout while idle
+            wait_req(); // header; no timeout while idle
             hd = uio;
             if (!dut.frame_d) begin
                 frame_hdr_bad++;
@@ -461,7 +461,7 @@ module tb_bench_mem;
             inj = (inj_mode != 0 && inj_every != 0 && (inj_n % inj_every) == 0) ? inj_mode : 0;
             toggle_ack();
             fail = 1'b0;
-            if (inj == 3) begin  // stall: take the header, then nothing
+            if (inj == 3) begin // stall: take the header, then nothing
                 injected++;
                 #(RP_TO);
                 fail = 1'b1;
@@ -492,10 +492,10 @@ module tb_bench_mem;
                 end
             end
             if (!fail) begin
-                wait_req_to(ok);  // handoff
+                wait_req_to(ok); // handoff
                 fail = !ok;
             end
-            if (!fail && inj == 1) begin  // drop: no answer, nothing done
+            if (!fail && inj == 1) begin // drop: no answer, nothing done
                 injected++;
                 #(RP_TO);
                 fail = 1'b1;
@@ -505,7 +505,7 @@ module tb_bench_mem;
                 continue;
             end
             if (last_ok && hd == last_hd && a == last_a && w == last_w) begin
-                st = last_st;   // a repeat: the same answer, no second side effect
+                st = last_st; // a repeat: the same answer, no second side effect
                 rd = last_rd;
                 replays++;
             end else begin
@@ -518,7 +518,7 @@ module tb_bench_mem;
                 last_rd = rd;
             end
             n = (st == 0 && !hd[7]) ? size : 0;
-            if (inj == 4) begin   // done, but the answer never arrives
+            if (inj == 4) begin // done, but the answer never arrives
                 injected++;
                 #(RP_TO);
                 rp_resync();
@@ -526,7 +526,7 @@ module tb_bench_mem;
             end
             if (inj == 2) begin
                 injected++;
-                drive({~hd[0], hd[0], 3'b000, st[2:0]});   // wrong SEQ
+                drive({~hd[0], hd[0], 3'b000, st[2:0]}); // wrong SEQ
             end else begin
                 drive({hd[0], ~hd[0], 3'b000, st[2:0]});
             end
@@ -539,7 +539,7 @@ module tb_bench_mem;
                 drive(rd[8 * i +: 8]);
             end
             if (!fail) begin
-                wait_req_to(ok);  // last byte taken
+                wait_req_to(ok); // last byte taken
                 fail = !ok;
             end
             if (fail) begin
@@ -550,7 +550,7 @@ module tb_bench_mem;
             #2;
             pdrv = 1'b0;
             #2;
-            toggle_ack();  // handback
+            toggle_ack(); // handback
         end
     end
 
@@ -610,15 +610,15 @@ module tb_bench_mem;
 
     initial begin : main
         logic [63:0] tx0;
-        put(2, 1, 1);           // stop on the first error
-        put(16, 4, 2);          // 10 to 15 ns in
-        put(20, 4, 2);          // and out
+        put(2, 1, 1);      // stop on the first error
+        put(16, 4, 2);     // 10 to 15 ns in
+        put(20, 4, 2);     // and out
         put(88, 32, 64'(SEED));
         put(120, 32, 64'(FSEED));
-        put(152, 16, 512);      // RAM words
+        put(152, 16, 512); // RAM words
         put(168, 18, 64'(FLASH_WIN / 4));
-        put(186, 4, 3);         // runs of 8
-        dut.u_issp_c.src_v = 26'(3) << 17;   // chip clock 50 MHz
+        put(186, 4, 3);    // runs of 8
+        dut.u_issp_c.src_v = 26'(3) << 17; // chip clock 50 MHz
         #3000;
         pi_rst_n = 1'b1;
         con_t0   = now_us();
@@ -677,14 +677,14 @@ module tb_bench_mem;
         // The same at 25 MHz with the longest delays: 75 to 80 ns each way.
         pi_rst_n = 1'b0;
         #2000;
-        req_level = 1'b0;  // the chip leaves reset with REQ low
-        pi_ack    = 1'b0;  // the RP restarts its server with ACK low
-        last_ok   = 1'b0;  // and with SEQ 0
+        req_level = 1'b0; // the chip leaves reset with REQ low
+        pi_ack    = 1'b0; // the RP restarts its server with ACK low
+        last_ok   = 1'b0; // and with SEQ 0
         clk_half = 20.0;
-        dut.u_issp_c.src_v = 26'(6) << 17;   // chip clock 25 MHz
+        dut.u_issp_c.src_v = 26'(6) << 17; // chip clock 25 MHz
         put(16, 4, 15);
         put(20, 4, 15);
-        put(152, 16, 64);       // a short fill so the run gets to the mix
+        put(152, 16, 64); // a short fill so the run gets to the mix
         #2000;
         pi_rst_n = 1'b1;
         #4000;
@@ -702,7 +702,7 @@ module tb_bench_mem;
         pi_ack    = 1'b0;
         last_ok   = 1'b0;
         clk_half  = 10.0;
-        dut.u_issp_c.src_v = 26'(3) << 17;   // chip clock 50 MHz
+        dut.u_issp_c.src_v = 26'(3) << 17; // chip clock 50 MHz
         put(16, 4, 2);
         put(20, 4, 2);
         put(152, 16, 32);
@@ -847,7 +847,7 @@ module tb_bench_mem;
         begin
             int unsigned e0;
             e0 = link(3);
-            put(2, 1, 0);       // keep running past errors
+            put(2, 1, 0); // keep running past errors
             inj_mode  = 1;
             inj_every = 1;
             put(3, 1, 64'(~src[3]));

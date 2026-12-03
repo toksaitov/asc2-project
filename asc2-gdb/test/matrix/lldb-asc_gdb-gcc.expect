@@ -1,0 +1,101 @@
+(lldb) target create TMP/gcc.elf
+Current executable set to 'TMP/gcc.elf' (alm).
+(lldb) gdb-remote 127.0.0.1:PORT
+Process N stopped
+* thread #N, stop reason = signal SIGTRAP
+       frame #0: 0x80800000 gcc.elf`_start
+gcc.elf`_start:
+->  0x80800000 <+0>:  li     0x0 sp
+    0x80800004 <+4>:  lih    0x8003 sp
+    0x80800008 <+8>:  mov    cr0 r0
+    0x8080000c <+12>: and    -0x5 r0
+(lldb) settings set interpreter.stop-command-source-on-error false
+(lldb) command source -s 0 'test/matrix/program.lldb'
+Executing commands in 'asc2-gdb/test/matrix/program.lldb'.
+(lldb) # The session of matrix.sh on matrix.c, in firmware and under qemu-alm.
+(lldb) # LLDB is connected to the server, which holds the program before its
+(lldb) # first instruction. Each operation follows its marker; matrix.sh gives the
+(lldb) # end of the session for each server.
+(lldb) # == break
+(lldb) breakpoint set -f matrix.c -l 34
+Breakpoint 1: where = gcc.elf`middle + 24 at matrix.c:34:5, address = 0x808000a4
+(lldb) continue
+Process N resuming
+Process N stopped
+* thread #N, stop reason = breakpoint 1.1
+       frame #0: 0x808000a4 gcc.elf`middle(a=5, b=8) at matrix.c:34:5
+   31  	
+   32  	KEEP int middle(int a, int b)
+   33  	{
+-> 34  	    int r = inner(a, b, a + b);
+    	    ^
+   35  	
+   36  	    return r + 1;
+   37  	}
+(lldb) # == bt
+(lldb) bt
+* thread #N, stop reason = breakpoint 1.1
+   * frame #0: 0x808000a4 gcc.elf`middle(a=5, b=8) at matrix.c:34:5
+     frame #1: 0x80800104 gcc.elf`outer(n=5) at matrix.c:43:29
+     frame #2: 0x80800164 gcc.elf`main at matrix.c:51:9
+     frame #3: 0x80800040 gcc.elf`_zero_end + 4
+(lldb) # == print
+(lldb) p a
+(int) 5
+(lldb) p origin
+(point)  (x = 3, y = -4)
+(lldb) # == step
+(lldb) step
+Process N stopped
+* thread #N, stop reason = step in
+       frame #0: 0x80800050 gcc.elf`inner(a=5, b=8, c=13) at matrix.c:26:1
+   23  	volatile int turns = 3;
+   24  	
+   25  	KEEP int inner(int a, int b, int c)
+-> 26  	{
+    	^
+   27  	    int sum = a + b * 2 + c * 3;
+   28  	
+   29  	    return sum * 2;
+(lldb) # == finish
+(lldb) finish
+Process N stopped
+* thread #N, stop reason = step out
+Return value: (int) $0 = 120
+
+       frame #0: 0x808000bc gcc.elf`middle(a=5, b=8) at matrix.c:37:5
+   34  	    int r = inner(a, b, a + b);
+   35  	
+   36  	    return r + 1;
+-> 37  	}
+    	  ^
+   38  	
+   39  	KEEP int outer(int n)
+   40  	{
+(lldb) # == x/4i
+(lldb) x/4i $pc
+->  0x808000bc: add    0x1 r0
+    0x808000c0: mov    fp sp
+    0x808000c4: pop    fp
+    0x808000c8: pop    lr
+(lldb) # == end
+(lldb) command source -s 0 'TMP/park.lldb'
+Executing commands in 'TMP/park.lldb'.
+(lldb) breakpoint delete -f
+All breakpoints removed. (1 breakpoint)
+(lldb) continue
+Process N resuming
+Process N stopped
+* thread #N, stop reason = signal SIGTRAP
+       frame #0: 0x8080004c gcc.elf`_park
+gcc.elf`_park:
+->  0x8080004c <+0>: hlt    
+
+gcc.elf`inner:
+    0x80800050 <+0>: push   lr
+    0x80800054 <+4>: push   fp
+    0x80800058 <+8>: mov    sp fp
+(lldb) register read r0
+  r0 = 0x0000600d
+(lldb) detach
+Process N detached

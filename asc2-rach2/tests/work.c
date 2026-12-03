@@ -77,13 +77,27 @@ static int use_variables(void)
     return checks_done == 1 && zeros[15] == 0x5678 ? 0 : 1;
 }
 
+// Returns `bytes`. `use_stack` calls it through `hide_array`.
+static char *pass_array(char *bytes)
+{
+    return bytes;
+}
+
+/*
+    A compiler cannot see which function a volatile pointer holds, so the
+    array passed to it must lie whole on the stack. Without the call clang
+    splits the array into three one-byte variables and touches no new page.
+*/
+static char *(*volatile hide_array)(char *bytes) = pass_array;
+
 /*
     Writes a byte into each page of an array that is new on the stack, and
     reads the bytes back. Returns 0 if they are right.
 */
 static int use_stack(void)
 {
-    volatile char bytes[STACK_PAGES * PAGE_SIZE];
+    char array[STACK_PAGES * PAGE_SIZE];
+    volatile char *bytes = hide_array(array);
 
     for (int i = 0; i < STACK_PAGES; ++i) {
         bytes[i * PAGE_SIZE] = (char) ('a' + i);

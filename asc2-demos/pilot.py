@@ -17,8 +17,8 @@ import sys
 import tempfile
 
 WIDTH, HEIGHT = 128, 64
-FIRST_PRESS = 50000   # instructions before the press that starts the flight
-PRESS_AFTER = 100     # instructions between a frame's arrival and the press for the next frame
+FIRST_PRESS = 50000 # instructions before the press that starts the flight
+PRESS_AFTER = 100   # instructions between a frame's arrival and the press for the next frame
 PRESS_LENGTH = 200
 STEPS_PER_FRAME = 4200
 

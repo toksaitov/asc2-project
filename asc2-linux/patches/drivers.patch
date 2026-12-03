@@ -1,0 +1,118 @@
+diff -urN a/drivers/block/Kconfig b/drivers/block/Kconfig
+--- a/drivers/block/Kconfig
++++ b/drivers/block/Kconfig
+@@ -72,6 +72,14 @@
+ 	  You should select this option if you want floppy support
+ 	  and you don't have a II, IIfx, Q900, Q950 or AV series.
+ 
++config BLK_DEV_ALM
++	bool "Disk of the ASC2 bridge"
++	depends on ALM_PIC
++	default y
++	help
++	  The disk of the bridge, the microcontroller beside the chip, as
++	  the block device almda, with sectors of 4 KB.
++
+ config AMIGA_Z2RAM
+ 	tristate "Amiga Zorro II ramdisk support"
+ 	depends on ZORRO
+diff -urN a/drivers/block/Makefile b/drivers/block/Makefile
+--- a/drivers/block/Makefile
++++ b/drivers/block/Makefile
+@@ -16,6 +16,7 @@
+ obj-$(CONFIG_PS3_DISK)		+= ps3disk.o
+ obj-$(CONFIG_PS3_VRAM)		+= ps3vram.o
+ obj-$(CONFIG_ATARI_FLOPPY)	+= ataflop.o
++obj-$(CONFIG_BLK_DEV_ALM)	+= alm_disk.o
+ obj-$(CONFIG_AMIGA_Z2RAM)	+= z2ram.o
+ obj-$(CONFIG_N64CART)		+= n64cart.o
+ obj-$(CONFIG_BLK_DEV_RAM)	+= brd.o
+diff -urN a/drivers/clocksource/Kconfig b/drivers/clocksource/Kconfig
+--- a/drivers/clocksource/Kconfig
++++ b/drivers/clocksource/Kconfig
+@@ -29,6 +29,13 @@
+ config CLKBLD_I8253
+ 	def_bool y if CLKSRC_I8253 || CLKEVT_I8253 || I8253_LOCK
+ 
++config ALM_PIT
++	bool "Timer of the Almurut II SoC"
++	depends on ALM_PIC
++	default y
++	help
++	  The timer on the chip, which gives the kernel its tick.
++
+ config CLKSRC_MMIO
+ 	bool
+ 
+diff -urN a/drivers/clocksource/Makefile b/drivers/clocksource/Makefile
+--- a/drivers/clocksource/Makefile
++++ b/drivers/clocksource/Makefile
+@@ -1,6 +1,7 @@
+ # SPDX-License-Identifier: GPL-2.0
+ obj-$(CONFIG_TIMER_OF)		+= timer-of.o
+ obj-$(CONFIG_TIMER_PROBE)	+= timer-probe.o
++obj-$(CONFIG_ALM_PIT)		+= timer-alm-pit.o
+ obj-$(CONFIG_ATMEL_PIT)		+= timer-atmel-pit.o
+ obj-$(CONFIG_ATMEL_ST)		+= timer-atmel-st.o
+ obj-$(CONFIG_ATMEL_TCB_CLKSRC)	+= timer-atmel-tcb.o
+diff -urN a/drivers/irqchip/Kconfig b/drivers/irqchip/Kconfig
+--- a/drivers/irqchip/Kconfig
++++ b/drivers/irqchip/Kconfig
+@@ -95,6 +95,16 @@
+ 	select IRQ_MSI_LIB if PCI
+ 	select GENERIC_IRQ_EFFECTIVE_AFF_MASK if SMP
+ 
++config ALM_PIC
++	bool "Interrupt controller of the Almurut II SoC"
++	depends on ALM
++	default y
++	select IRQ_DOMAIN
++	help
++	  The interrupt controller on the chip, with the lines of the timer,
++	  of the keyboard and of the bridge. Without it no device interrupts
++	  the kernel, and the kernel has no tick.
++
+ config ALPINE_MSI
+ 	bool
+ 	depends on PCI
+diff -urN a/drivers/irqchip/Makefile b/drivers/irqchip/Makefile
+--- a/drivers/irqchip/Makefile
++++ b/drivers/irqchip/Makefile
+@@ -1,6 +1,7 @@
+ # SPDX-License-Identifier: GPL-2.0
+ obj-$(CONFIG_IRQCHIP)			+= irqchip.o
+ 
++obj-$(CONFIG_ALM_PIC)			+= irq-alm-pic.o
+ obj-$(CONFIG_AL_FIC)			+= irq-al-fic.o
+ obj-$(CONFIG_ALPINE_MSI)		+= irq-alpine-msi.o
+ obj-$(CONFIG_ATH79)			+= irq-ath79-cpu.o
+diff -urN a/drivers/tty/Kconfig b/drivers/tty/Kconfig
+--- a/drivers/tty/Kconfig
++++ b/drivers/tty/Kconfig
+@@ -373,6 +373,15 @@
+ 	help
+ 	  FDC channel number to use for KGDB.
+ 
++config ALM_CONSOLE
++	bool "Console of the ASC2 bridge"
++	depends on ALM_PIC
++	default y
++	help
++	  The console of the bridge, the microcontroller beside the chip, as
++	  the console of the kernel's messages and as the terminal ttyS0,
++	  which /dev/console opens.
++
+ config NULL_TTY
+ 	tristate "NULL TTY driver"
+ 	help
+diff -urN a/drivers/tty/Makefile b/drivers/tty/Makefile
+--- a/drivers/tty/Makefile
++++ b/drivers/tty/Makefile
+@@ -16,6 +16,7 @@
+ obj-$(CONFIG_SERIAL_DEV_BUS)	+= serdev/
+ 
+ # tty drivers
++obj-$(CONFIG_ALM_CONSOLE)	+= alm_console.o
+ obj-$(CONFIG_AMIGA_BUILTIN_SERIAL) += amiserial.o
+ obj-$(CONFIG_MOXA_INTELLIO)	+= moxa.o
+ obj-$(CONFIG_MOXA_SMARTIO)	+= mxser.o

@@ -1,0 +1,65 @@
+# The programs of ../../asc2-tests/asm in QEMU, read by asm.sh: every
+# program of that directory, once, in the group of what it checks.
+#
+#   user         no interrupt, device, paging or array
+#   system       exceptions, `int`, `iret`, the modes, paging
+#   accelerator  the array of the dot products and `dot4`
+#   devices      interrupts, the console, the disk, the screen, keys, and
+#                the bridge's registers, which three programs of the
+#                exceptions and of paging read as well
+#   na           not applicable to QEMU, with the reason
+#
+# The columns: the group, the program, the RAM (`-m`), the end (park, the
+# CPU parked with 0x600d in r0, or dfault, a double fault), the files of
+# the console input, the disk and the keyboard events (`-` for none), and
+# timing (`timed` if the program's execution depends on elapsed device time
+# in normal mode, `-` if its final registers and retirement count match
+# asc_reftrace in normal mode). A line of the group na has the reason in
+# place of the other columns.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# GROUP      PROGRAM            RAM   END     INPUT          DISK          EVENTS              TIMING
+
+user         cpu_data_move      192k  park    -              -             -                   -
+user         cpu_add_sub        192k  park    -              -             -                   -
+user         cpu_bitwise        192k  park    -              -             -                   -
+user         cpu_shift          192k  park    -              -             -                   -
+user         cpu_branch         192k  park    -              -             -                   -
+user         cpu_call_ret       192k  park    -              -             -                   -
+user         cpu_reg_special    192k  park    -              -             -                   -
+
+system       cpu_dbg_lock       192k  park    -              -             -                   -
+system       cpu_excpt_invalid  192k  park    -              -             -                   -
+system       cpu_misaligned     192k  park    -              -             -                   -
+system       cpu_nested_trap    192k  park    -              -             -                   -
+system       cpu_fetch_next     192k  park    -              -             -                   -
+system       cpu_double_fault   192k  dfault  -              -             -                   -
+system       mmu_lookup         192k  park    -              -             -                   -
+system       mmu_tlb            192k  park    -              -             -                   -
+system       mmu_user_fault     192k  park    -              -             -                   -
+system       mmu_soft_fill      192k  park    -              -             -                   -
+system       mmu_fetch_next     192k  park    -              -             -                   -
+
+accelerator  cpu_mul_dot4       192k  park    -              -             -                   -
+accelerator  cpu_dot4           192k  park    -              -             -                   -
+accelerator  cpu_array          192k  park    -              -             -                   -
+accelerator  cpu_learn          192k  park    -              -             -                   -
+accelerator  cpu_sat            192k  park    -              -             -                   -
+accelerator  cpu_array_user     192k  park    -              -             -                   -
+
+devices      cpu_irq_pit        192k  park    -              -             -                   timed
+devices      cpu_irq_kbd        192k  park    -              -             cpu_irq_kbd.events  timed
+devices      rp_console         192k  park    rp_console.in  -             -                   timed
+devices      rp_disk            192k  park    -              rp_disk.disk  -                   timed
+devices      rp_screen          192k  park    -              -             -                   timed
+devices      rp_button          192k  park    -              -             rp_button.events    timed
+devices      cpu_privilege      192k  park    -              -             -                   -
+devices      cpu_bus_error      192k  park    -              -             -                   -
+devices      mmu_fault          192k  park    -              -             -                   -
+
+na           cpu_icache         it runs code in the window before the cache is emptied, which QEMU, with no instruction cache, does not have
+na           rp_disk_sum        it needs the bridge to flip a bit on the bus, and QEMU does not model the bus
+na           rp_lost_answer     it needs an answer of the bridge that never comes, and QEMU does not model the bus
+na           rp_lost_vector     it needs the bus to fail on the read of a vector, and QEMU does not model the bus
+na           cpu_dbg_lock_irq   it needs an interrupt request in a given clock, and QEMU, like the emulator, has no clocks; it is no program of tests.mk

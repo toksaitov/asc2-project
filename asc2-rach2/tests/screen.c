@@ -21,7 +21,7 @@
 
 #include "check.h"
 
-#define FRAME      ((volatile unsigned int *) 0x007ef000) // the frame memory in the device page
+#define FRAME      ((volatile unsigned int *) 0x007ef000)  // the frame memory in the device page
 #define TIME       (*(volatile unsigned int *) 0x007ef420) // the clock of the device page
 #define FRAME_SIZE 1024
 

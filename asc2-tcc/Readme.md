@@ -1,12 +1,12 @@
-Almurut II C Compiler
-=====================
+ASC2 TinyCC
+===========
 
-This directory contains the C compiler of Almurut II: TinyCC 0.9.27 with a code generator for the machine. The compiler runs on the computer that builds the software and writes programs for Almurut II. The overview of the whole platform is in [../Readme.md](../Readme.md).
+This directory contains TinyCC 0.9.27 with a code generator for Alm, the instruction set of ASC2. It is the small one of the three C compilers of ASC2, beside clang of [../asc2-llvm/](../asc2-llvm/) and GCC of [../asc2-gcc/](../asc2-gcc/), and it builds the kernel Rach2, xv6, and the demos. The compiler runs on the computer that builds the software and writes programs for ASC2. The overview of the whole platform is in [../Readme.md](../Readme.md).
 
 * [tcc-0.9.27.tar.bz2](tcc-0.9.27.tar.bz2): the TinyCC release as it was published.
-* [asc2-gen.c](asc2-gen.c): the code generator. It turns the operations of C into instructions of the machine.
-* [asc2-link.c](asc2-link.c): the relocation types and how the linker fills them in.
-* [asc2-target.patch](asc2-target.patch): the changes to the files of TinyCC that all of its targets share.
+* [alm-gen.c](alm-gen.c): the code generator. It turns the operations of C into instructions of the machine.
+* [alm-link.c](alm-link.c): the relocation types and how the linker fills them in.
+* [alm-target.patch](alm-target.patch): the changes to the files of TinyCC that all of its targets share.
 * [lib/](lib/): the runtime library, the functions that the compiler calls for what the machine has no instruction for: division ([division.c](lib/division.c)), 64-bit numbers ([llong.c](lib/llong.c)), and the copying and filling of memory ([memory.c](lib/memory.c), and [memory_asm.s](lib/memory_asm.s) in assembly). Each file is a member of its own in the library, so a program gets only the ones that it uses.
 * [Makefile](Makefile): builds everything into `build/`.
 
@@ -16,7 +16,7 @@ This directory contains the C compiler of Almurut II: TinyCC 0.9.27 with a code 
 make
 ```
 
-The build needs Make, a C compiler, `tar` with bzip2, `patch`, and `shasum` or `sha256sum`. It checks the archive against its SHA-256, unpacks it, applies the patch, and compiles TinyCC as one source file together with [asc2-gen.c](asc2-gen.c) and [asc2-link.c](asc2-link.c). The new compiler then builds its runtime library, and the assembler of [../asc2-assembler/](../asc2-assembler/) builds the part of it that is in assembly.
+The build needs Make, a C compiler, `tar` with bzip2, `patch`, and `shasum` or `sha256sum`. It checks the archive against its SHA-256, unpacks it, applies the patch, and compiles TinyCC as one source file together with [alm-gen.c](alm-gen.c) and [alm-link.c](alm-link.c). The new compiler then builds its runtime library, and the assembler of [../asc2-assembler/](../asc2-assembler/) builds the part of it that is in assembly.
 
 * `build/tcc`: the compiler and the linker
 * `build/libtcc1.a`: the runtime library
@@ -48,15 +48,17 @@ The language is C99 as TinyCC 0.9.27 implements it, with these rules for the mac
 * There is no `asm` in C code.
 * The local variables of one function can take up to 32 KB, and so can the arguments of one call.
 * A jump inside a function and a call reach 32767 instructions in either direction. The compiler or the linker reports one that does not.
-* The macro `__asc2__` is defined.
+* The macro `__alm__` is defined, and `__asc2__`, its older name, with it.
 
-## The Calling Convention
+## Calling Convention
 
-* The caller pushes the arguments, the last one first, and removes them after the call. Each argument takes a whole number of 4-byte words. A `char` or a `short` is passed as an `int`. A 64-bit argument takes two words, the lower half at the lower address. A structure is copied onto the stack in place of an argument.
+* The caller pushes the arguments, the last one first, and removes them after the call. Each argument takes a whole number of 4-byte words. A `char` or a `short` is passed as an `int`. A 64-bit argument takes two words, the lower half at the lower address. A structure is copied onto the stack in place of an argument; an empty one takes no word.
 * `call` leaves the return address in `lr`.
 * The result comes back in `r0`. A 64-bit result has its upper half in `r1`. A `char` or a `short` comes back extended to 32 bits.
 * A function that returns a structure gets the address of a place for it as a hidden first argument. The caller removes this argument too.
+* clang and GCC pass a complex number, which TinyCC lacks, as the words of its real part followed by those of its imaginary part, and return it as a structure, through the hidden argument, whatever its size.
 * A function may change `r0`-`r3` and the flags. It restores `r4`-`r7`, `fp`, and `sp`.
+* `char`, `short`, `int`, `long` and `long long` are aligned to their sizes and a pointer to 4. A structure is aligned to the largest alignment of its members, and its size is a multiple of it. `__attribute__((aligned))` with no number aligns to 4, the alignment of the stack, as it does in clang and GCC, which define `__BIGGEST_ALIGNMENT__` as 4, so a structure has one layout in the three compilers.
 
 A function that the compiler writes starts and ends like this:
 
@@ -86,7 +88,7 @@ A function that the compiler writes starts and ends like this:
 
 ## How the Code Is Generated
 
-TinyCC compiles in one pass and keeps the values of an expression on a stack of its own. A value there is a constant, a place in memory, a register, or the result of a comparison that is still in the flags. [asc2-gen.c](asc2-gen.c) supplies the small steps: load a value into a register, store a register, combine the two values on top, call, jump.
+TinyCC compiles in one pass and keeps the values of an expression on a stack of its own. A value there is a constant, a place in memory, a register, or the result of a comparison that is still in the flags. [alm-gen.c](alm-gen.c) supplies the small steps: load a value into a register, store a register, combine the two values on top, call, jump.
 
 * `r0`, `r1`, and `r2` hold values. `r3` holds an address for a moment when a store to a global variable needs one. `r4`-`r7` are not used.
 * A constant that fits 16 bits with a sign takes one `li`. Any other constant takes `li` and `lih`. The address of a global variable or a function is known only to the linker, so it always takes both, and a read of a global variable is three instructions.
@@ -96,8 +98,8 @@ TinyCC compiles in one pass and keeps the values of an expression on a stack of 
 
 The machine has no instruction for the following, so the compiler calls the runtime library:
 
-* [/](./) and `%`: `__divsi3`, `__modsi3`, `__udivsi3`, `__umodsi3`
-* 64-bit [/](./) and `%`: `__divdi3`, `__moddi3`, `__udivdi3`, `__umoddi3`
+* `/` and `%`: `__divsi3`, `__modsi3`, `__udivsi3`, `__umodsi3`
+* 64-bit `/` and `%`: `__divdi3`, `__moddi3`, `__udivdi3`, `__umoddi3`
 * a 64-bit product: `__umulsidi3`
 * a 64-bit shift by a count that is not a constant: `__ashldi3`, `__lshrdi3`, `__ashrdi3`
 * a copy of a structure and the zeros of a partly initialized local array: `memmove`, `memset`
@@ -106,14 +108,14 @@ A division by zero does not stop the program. The quotient is all ones, and the 
 
 ## Object Files
 
-The compiler writes the same ELF32 object files as the assembler: the machine number `0xa5c2`, relocation sections with addends, and the four relocation types of `ELF_RELOC_ASC2_` in [../asc2-emulated/asc.h](../asc2-emulated/asc.h). The linker therefore joins files from both.
+The compiler writes the same ELF32 object files as the assembler: the machine number `0xa5c2`, relocation sections with addends, and the four relocation types of `ELF_RELOC_ALM_` in [../asc2-emulated/asc.h](../asc2-emulated/asc.h). The linker therefore joins files from both.
 
-## The Patch
+## Patch
 
-[asc2-target.patch](asc2-target.patch) changes six files of TinyCC:
+[alm-target.patch](alm-target.patch) changes six files of TinyCC:
 
 * `tcc.h`: names the target, includes its two files, and selects relocation records with addends. It also adds the address for `-Wl,-Tdata=` to the state of the compiler.
-* `libtcc.c`: includes the two files, defines `__asc2__`, links statically, and reads `-Wl,-Tdata=`.
+* `libtcc.c`: includes the two files, defines `__alm__` and `__asc2__`, links statically, and reads `-Wl,-Tdata=`.
 * `tccelf.c`: starts the writable sections at the address of `-Wl,-Tdata=`.
 * `tccgen.c`: writes the addend of an address in data into the relocation record. TinyCC did this for its 64-bit targets only.
 * `tcctok.h`: the names of the runtime functions for division and the 64-bit product.
@@ -132,4 +134,4 @@ Each program in [../asc2-tests/c/](../asc2-tests/c/) is built twice, for the mac
 
 ## License
 
-TinyCC is distributed under the GNU Lesser General Public License; the archive has its text in `COPYING`. [asc2-gen.c](asc2-gen.c) and [asc2-link.c](asc2-link.c) are modelled on the i386 files of TinyCC and carry the same license.
+TinyCC is distributed under the GNU Lesser General Public License; the archive has its text in `COPYING`. [alm-gen.c](alm-gen.c) and [alm-link.c](alm-link.c) are modelled on the i386 files of TinyCC and carry the same license.

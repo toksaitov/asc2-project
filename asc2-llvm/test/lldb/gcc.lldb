@@ -1,0 +1,36 @@
+# The session of session.sh on gcc.s, whose functions build their frames
+# as GCC does and have no call frame information. Its command line has
+# created the target, connected to asc_gdb, which waits at the reset, and
+# let the session go on after a command that fails and prints its error.
+# Each frame of a backtrace shows r4-r7 as LLDB finds them for it.
+settings set frame-format "frame #${frame.index}: ${frame.pc}{ ${module.file.basename}`${function.name-with-args}{${function.pc-offset}}} r4=${frame.reg.r4} r5=${frame.reg.r5} r6=${frame.reg.r6} r7=${frame.reg.r7}\n"
+# The plan of keep: each push gives its register a slot, and each load of
+# the epilogue takes the register back from it.
+image show-unwind -n keep
+# In leaf, which keep calls: keep's frame has its own r4 and r5, and
+# main's frame the values that keep pushed.
+breakpoint set -n leaf
+continue
+bt
+# Back in keep, where its plan unwinds the innermost frame, then through
+# its epilogue to the `ret`.
+finish
+bt
+thread step-inst
+bt
+thread step-inst
+bt
+thread step-inst
+bt
+thread step-inst
+bt
+thread step-inst
+bt
+thread step-inst
+bt
+thread step-inst
+bt
+# main returns 0: r4-r7 came back to it whole.
+continue
+register read r0
+process kill

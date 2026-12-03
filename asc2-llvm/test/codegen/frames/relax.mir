@@ -1,0 +1,48 @@
+# Under the Apache License v2.0 with LLVM Exceptions, as LLVM is.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# Branch relaxation: a conditional jump to a block 132000 bytes away, beyond
+# the 128 KB that a jump reaches. The condition is reversed to jump over a
+# long jump, which loads the address into a free register and jumps through
+# it. test/frames.sh runs it on the emulator from `frames-run.s`.
+# The 132000 bytes are inline assembly: two fillers of zero bytes, each
+# with a jump over it, since a zero word is `hlt` and the harness runs
+# the path through the block too.
+#
+# RUN: llc -mtriple=alm -start-before=prolog-epilog -verify-machineinstrs %s -o - | FileCheck %s
+#
+# CHECK-LABEL: relax:
+# CHECK:      cmp 0 r0
+# CHECK-NEXT: jne .LBB0_1
+# CHECK-NEXT: # %bb.4:
+# CHECK-NEXT: li .LBB0_2 [[R:r[0-7]]]
+# CHECK-NEXT: jmp [[R]]
+# CHECK-NEXT: .LBB0_1:
+# CHECK:      .zero 65996
+# CHECK:      .zero 65996
+# CHECK:      .LBB0_2:
+# CHECK-NEXT: li 1 r0
+
+--- |
+  define i32 @relax(i32 %x) { ret i32 0 }
+...
+---
+name: relax
+tracksRegLiveness: true
+fixedStack:
+  - { id: 0, offset: 0, size: 4, alignment: 4, isImmutable: true }
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $r0 = LRm %fixed-stack.0, 0
+    CMPri 0, killed $r0, implicit-def $flags
+    JEi %bb.2, implicit killed $flags
+  bb.1:
+    INLINEASM &"jmp .Lskip1\0A.space 65996\0A.Lskip1:\0Ajmp .Lskip2\0A.space 65996\0A.Lskip2:", 1
+    $r0 = LI 2
+    RET implicit $r0
+  bb.2:
+    $r0 = LI 1
+    RET implicit $r0
+...

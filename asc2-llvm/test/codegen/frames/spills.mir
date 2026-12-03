@@ -1,0 +1,145 @@
+# Under the Apache License v2.0 with LLVM Exceptions, as LLVM is.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# 40 live values and a frame of 64 KB, compiled at -O2 from the end of
+# instruction selection: the register allocator spills most of the values
+# into the frame and reloads them, and a slot more than 32 KB below `fp` is
+# reached through a register. `frames(values)` loads the 40 words of
+# `values` in order, keeps them all until the last is loaded, stores three
+# of them into the far ends of the frame and reads them back, and returns
+# the sum of the 43 words. test/frames.sh runs it on the emulator from
+# `frames-run.s`.
+#
+# RUN: llc -mtriple=alm -O2 -start-after=finalize-isel -verify-machineinstrs %s -o - | FileCheck %s
+#
+# The prologue allocates the frame through `r3` and saves r4-r7. The spills
+# are next to fp, and the first word of the 64 KB is reached through a
+# register:
+# CHECK-LABEL: frames:
+# CHECK:      push lr
+# CHECK-NEXT: push fp
+# CHECK-NEXT: mov sp fp
+# CHECK-NEXT: li {{[0-9]+}} r3
+# CHECK-NEXT: sub r3 sp
+# CHECK-NEXT: sr r4 -4(fp)
+# CHECK-NEXT: sr r5 -8(fp)
+# CHECK-NEXT: sr r6 -12(fp)
+# CHECK-NEXT: sr r7 -16(fp)
+# CHECK-NEXT: lr 8(fp) r0
+# CHECK:      sr {{r[0-7]}} -{{[0-9]+}}(fp) # 4-byte Folded Spill
+# CHECK:      li -{{[0-9]+}} [[R:r[0-7]]]
+# CHECK-NEXT: add fp [[R]]
+# CHECK-NEXT: sr {{r[0-7]}} 0([[R]])
+# CHECK:      lr -{{[0-9]+}}(fp) {{r[0-7]}} # 4-byte Folded Reload
+# CHECK:      lr -4(fp) r4
+# CHECK-NEXT: mov fp sp
+# CHECK-NEXT: pop fp
+# CHECK-NEXT: pop lr
+# CHECK-NEXT: ret
+
+--- |
+  define i32 @frames(ptr %values) { ret i32 0 }
+...
+---
+name: frames
+tracksRegLiveness: true
+fixedStack:
+  - { id: 0, offset: 0, size: 4, alignment: 4, isImmutable: true }
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    %p:gpr = LRm %fixed-stack.0, 0 :: (load (s32) from %fixed-stack.0)
+    %v0:gpr = LRm %p, 0 :: (volatile load (s32))
+    %v1:gpr = LRm %p, 4 :: (volatile load (s32))
+    %v2:gpr = LRm %p, 8 :: (volatile load (s32))
+    %v3:gpr = LRm %p, 12 :: (volatile load (s32))
+    %v4:gpr = LRm %p, 16 :: (volatile load (s32))
+    %v5:gpr = LRm %p, 20 :: (volatile load (s32))
+    %v6:gpr = LRm %p, 24 :: (volatile load (s32))
+    %v7:gpr = LRm %p, 28 :: (volatile load (s32))
+    %v8:gpr = LRm %p, 32 :: (volatile load (s32))
+    %v9:gpr = LRm %p, 36 :: (volatile load (s32))
+    %v10:gpr = LRm %p, 40 :: (volatile load (s32))
+    %v11:gpr = LRm %p, 44 :: (volatile load (s32))
+    %v12:gpr = LRm %p, 48 :: (volatile load (s32))
+    %v13:gpr = LRm %p, 52 :: (volatile load (s32))
+    %v14:gpr = LRm %p, 56 :: (volatile load (s32))
+    %v15:gpr = LRm %p, 60 :: (volatile load (s32))
+    %v16:gpr = LRm %p, 64 :: (volatile load (s32))
+    %v17:gpr = LRm %p, 68 :: (volatile load (s32))
+    %v18:gpr = LRm %p, 72 :: (volatile load (s32))
+    %v19:gpr = LRm %p, 76 :: (volatile load (s32))
+    %v20:gpr = LRm %p, 80 :: (volatile load (s32))
+    %v21:gpr = LRm %p, 84 :: (volatile load (s32))
+    %v22:gpr = LRm %p, 88 :: (volatile load (s32))
+    %v23:gpr = LRm %p, 92 :: (volatile load (s32))
+    %v24:gpr = LRm %p, 96 :: (volatile load (s32))
+    %v25:gpr = LRm %p, 100 :: (volatile load (s32))
+    %v26:gpr = LRm %p, 104 :: (volatile load (s32))
+    %v27:gpr = LRm %p, 108 :: (volatile load (s32))
+    %v28:gpr = LRm %p, 112 :: (volatile load (s32))
+    %v29:gpr = LRm %p, 116 :: (volatile load (s32))
+    %v30:gpr = LRm %p, 120 :: (volatile load (s32))
+    %v31:gpr = LRm %p, 124 :: (volatile load (s32))
+    %v32:gpr = LRm %p, 128 :: (volatile load (s32))
+    %v33:gpr = LRm %p, 132 :: (volatile load (s32))
+    %v34:gpr = LRm %p, 136 :: (volatile load (s32))
+    %v35:gpr = LRm %p, 140 :: (volatile load (s32))
+    %v36:gpr = LRm %p, 144 :: (volatile load (s32))
+    %v37:gpr = LRm %p, 148 :: (volatile load (s32))
+    %v38:gpr = LRm %p, 152 :: (volatile load (s32))
+    %v39:gpr = LRm %p, 156 :: (volatile load (s32))
+    SRm %v0, %stack.1, 0 :: (volatile store (s32) into %stack.1)
+    SRm %v39, %stack.0, 0 :: (volatile store (s32) into %stack.0)
+    SRm %v38, %stack.0, 65532 :: (volatile store (s32) into %stack.0 + 65532)
+    %f0:gpr = LRm %stack.1, 0 :: (volatile load (s32) from %stack.1)
+    %f1:gpr = LRm %stack.0, 0 :: (volatile load (s32) from %stack.0)
+    %f2:gpr = LRm %stack.0, 65532 :: (volatile load (s32) from %stack.0 + 65532)
+    %s0:gpr = ADDrr %f0, %f1, implicit-def dead $flags
+    %s1:gpr = ADDrr %s0, %f2, implicit-def dead $flags
+    %s2:gpr = ADDrr %s1, %v39, implicit-def dead $flags
+    %s3:gpr = ADDrr %s2, %v38, implicit-def dead $flags
+    %s4:gpr = ADDrr %s3, %v37, implicit-def dead $flags
+    %s5:gpr = ADDrr %s4, %v36, implicit-def dead $flags
+    %s6:gpr = ADDrr %s5, %v35, implicit-def dead $flags
+    %s7:gpr = ADDrr %s6, %v34, implicit-def dead $flags
+    %s8:gpr = ADDrr %s7, %v33, implicit-def dead $flags
+    %s9:gpr = ADDrr %s8, %v32, implicit-def dead $flags
+    %s10:gpr = ADDrr %s9, %v31, implicit-def dead $flags
+    %s11:gpr = ADDrr %s10, %v30, implicit-def dead $flags
+    %s12:gpr = ADDrr %s11, %v29, implicit-def dead $flags
+    %s13:gpr = ADDrr %s12, %v28, implicit-def dead $flags
+    %s14:gpr = ADDrr %s13, %v27, implicit-def dead $flags
+    %s15:gpr = ADDrr %s14, %v26, implicit-def dead $flags
+    %s16:gpr = ADDrr %s15, %v25, implicit-def dead $flags
+    %s17:gpr = ADDrr %s16, %v24, implicit-def dead $flags
+    %s18:gpr = ADDrr %s17, %v23, implicit-def dead $flags
+    %s19:gpr = ADDrr %s18, %v22, implicit-def dead $flags
+    %s20:gpr = ADDrr %s19, %v21, implicit-def dead $flags
+    %s21:gpr = ADDrr %s20, %v20, implicit-def dead $flags
+    %s22:gpr = ADDrr %s21, %v19, implicit-def dead $flags
+    %s23:gpr = ADDrr %s22, %v18, implicit-def dead $flags
+    %s24:gpr = ADDrr %s23, %v17, implicit-def dead $flags
+    %s25:gpr = ADDrr %s24, %v16, implicit-def dead $flags
+    %s26:gpr = ADDrr %s25, %v15, implicit-def dead $flags
+    %s27:gpr = ADDrr %s26, %v14, implicit-def dead $flags
+    %s28:gpr = ADDrr %s27, %v13, implicit-def dead $flags
+    %s29:gpr = ADDrr %s28, %v12, implicit-def dead $flags
+    %s30:gpr = ADDrr %s29, %v11, implicit-def dead $flags
+    %s31:gpr = ADDrr %s30, %v10, implicit-def dead $flags
+    %s32:gpr = ADDrr %s31, %v9, implicit-def dead $flags
+    %s33:gpr = ADDrr %s32, %v8, implicit-def dead $flags
+    %s34:gpr = ADDrr %s33, %v7, implicit-def dead $flags
+    %s35:gpr = ADDrr %s34, %v6, implicit-def dead $flags
+    %s36:gpr = ADDrr %s35, %v5, implicit-def dead $flags
+    %s37:gpr = ADDrr %s36, %v4, implicit-def dead $flags
+    %s38:gpr = ADDrr %s37, %v3, implicit-def dead $flags
+    %s39:gpr = ADDrr %s38, %v2, implicit-def dead $flags
+    %s40:gpr = ADDrr %s39, %v1, implicit-def dead $flags
+    %s41:gpr = ADDrr %s40, %v0, implicit-def dead $flags
+    $r0 = COPY %s41
+    RET implicit $r0
+...

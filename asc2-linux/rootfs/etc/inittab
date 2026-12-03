@@ -1,0 +1,7 @@
+# The table of BusyBox's init: the script that starts the system, a shell
+# on the console that comes back when it exits, and what a halt or a
+# reboot does first.
+::sysinit:/etc/init.d/rcS
+::respawn:-/bin/sh
+::ctrlaltdel:/sbin/reboot
+::shutdown:/bin/umount -a -r

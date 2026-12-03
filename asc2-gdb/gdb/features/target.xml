@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!-- Target description of the Alm machine for GDB's remote protocol:
+     the three features that follow, whose regnums are also the DWARF
+     numbers of the registers. debug-interface.md has the contract.
+
+     Each xi:include declares the xi namespace itself, the value that
+     GDB's xinclude.dtd fixes, so that a reader without the DTD expands
+     the file too; the DTD allows the declaration on xi:include only.
+
+     Copying and distribution of this file, with or without modification,
+     are permitted in any medium without royalty provided the copyright
+     notice and this notice are preserved.  -->
+
+<!DOCTYPE target SYSTEM "gdb-target.dtd">
+<target version="1.0">
+  <architecture>alm</architecture>
+  <xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="alm-core.xml"/>
+  <xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="alm-sys.xml"/>
+  <xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="alm-dot.xml"/>
+</target>

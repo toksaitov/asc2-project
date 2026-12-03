@@ -1,5 +1,5 @@
-Almurut II Test Coverage
-========================
+ASC2 Test Coverage
+==================
 
 This file lists what the programs in [asm/](asm/) and [c/](c/) and the boot of the kernel check, so that a gap shows during review. The programs run on the emulator and, in [chip/](chip/), on the hardware description of the chip; The Chip below says what the second run adds.
 
@@ -75,7 +75,7 @@ This file lists what the programs in [asm/](asm/) and [c/](c/) and the boot of t
 | a user program that gets its pages on the first access and is resumed           | `mmu_user_fault` |
 | the kernel reads the tables instead of the CPU, with both permissions           | `mmu_soft_fill`  |
 
-## The Bus
+## Bus
 
 | Behavior                                                                           | Programs         |
 | ---------------------------------------------------------------------------------- | ---------------- |
@@ -113,7 +113,7 @@ This file lists what the programs in [asm/](asm/) and [c/](c/) and the boot of t
 | sleeping for the disk with the timer as a guard                      | `rp_disk`        |
 | the register that orders a lost answer                               | `rp_lost_answer` |
 
-## The C Compiler
+## C Compiler
 
 The programs in [c/](c/) check the code generator, the linker, and the runtime library of [../asc2-tcc/](../asc2-tcc/). The output of each on the emulator must equal the output of the same C file built for the computer that runs the tests.
 
@@ -146,7 +146,7 @@ The programs in [c/](c/) check the code generator, the linker, and the runtime l
 
 The linker joins the object files of the assembler and of the compiler in every one of these programs, so they test the object files of the assembler too: its symbols and its four relocation types. A mistake in either tool shows as a wrong line of output.
 
-## The Kernel
+## Kernel
 
 `make kernel-suite` boots the kernel of [../asc2-rach2/](../asc2-rach2/) three times, with a disk and with typed lines, and compares the console output with the files of [kernel/](kernel/). `shell`, `again`, and `tests` are the sessions; `work`, `crash`, `forks`, `execs`, `args`, and `files` are the programs of [../asc2-rach2/tests/](../asc2-rach2/tests/), which the session `tests` runs.
 
@@ -191,28 +191,45 @@ The sessions run with `-r`, so every page that the kernel gives out held the byt
 
 `asc_krffs` reads the format from the same header as the kernel and has its own code for everything else. The disk of a session also passed the strict check of Rach2's own tool, `fsck.krffs`, by hand.
 
-## The Bus Unit and the Pins
+## xv6
+
+`make xv6-suite` boots xv6 of [../asc2-xv6/](../asc2-xv6/) five times on the machine with 8 MB of RAM and compares the console output with the files of [xv6/](xv6/). `boot`, `damaged`, `shell`, `again`, and `usertests` are the sessions.
+
+| What xv6 Does                                                                                   | Shown By                              |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------- |
+| the boot from the disk of `mkfs` to the shell: the first process, `exec` of `init`, `mknod`     | `boot`, with its count                |
+| a log header that names more blocks than the log holds: a panic and a disk left as it was       | `damaged`                             |
+| `fork`, `exec`, and `wait` for every command; a pipe; a file as the output of a command         | `shell`                               |
+| a new directory and a file in it; a directory read entry by entry                               | `shell`: `mkdir`, `ls`                |
+| as many processes as the table holds, and all of them collected                                 | `shell`: `forktest`                   |
+| a write of a block keeps the other blocks of its sector                                         | `shell`: the copy on the disk         |
+| what a session wrote is on the disk at the next boot                                            | `again`                               |
+| the system calls under the 35 tests of xv6, the faults that kill a process among them           | `usertests`                           |
+
+The sessions run with `-r`, as those of the kernel above. [xv6/disk.py](xv6/disk.py) reads the format of the disk with its own code and shares none with `mkfs` or the kernel.
+
+## Bus Unit and the Pins
 
 [bus/asc_bus_tb.sv](bus/asc_bus_tb.sv) checks the bus unit and the two input filters at their pins, in simulation, against a model of the RP2040. They were also run on the bench with a DE10-Lite and a Pico before they came here.
 
 | Behavior                                                                                | Shown By        |
 | --------------------------------------------------------------------------------------- | --------------- |
 | every transaction arrives as issued and its answer comes back; each access happens once | every phase     |
-| the chip and the RP2040 never drive the bus together; REQ changes only inside FRAME     | every phase     |
-| noise pulses on ACK, the reset, and the interrupt line are ignored                      | phase 1         |
+| the chip and the RP2040 never drive the bus together; `REQ` changes only inside `FRAME` | every phase     |
+| noise pulses on `ACK`, the reset, and the interrupt line are ignored                    | phase 1         |
 | an RP2040 that answers late, wrongly, or not at all costs one retry and no wrong value  | phases 2 and 4  |
 | a state register upset by a bad clock edge, also back to idle, costs one retry          | phase 3, `tear` |
 | a dead RP2040 ends every transaction with the link error, never a hang                  | phase 5         |
 | a reset in the middle of a transaction leaves a working bus                             | phase 6         |
 | the same on the gates that Yosys makes                                                  | `make gates`    |
-| five planted faults make the test fail                                                  | `make mutants`  |
+| fourteen planted faults make the test fail                                              | `make mutants`  |
 
 [../asc2-targets/tiny-tapeout/tb/tt_um_tb.sv](../asc2-targets/tiny-tapeout/tb/tt_um_tb.sv) checks the chip as it is built, without the inputs that tests add, and on its own clock:
 
 | Behavior                                                                               | Shown By |
 | -------------------------------------------------------------------------------------- | -------- |
 | during the reset the chip drives no pin of the bus, and the free outputs keep a level  | step 1   |
-| the STOP pin holds the CPU before its first instruction                                | step 2   |
+| the `STOP` pin holds the CPU before its first instruction                              | step 2   |
 | the CPU fetches from the boot ROM, writes a word to RAM, and halts                     | step 3   |
 | the sequence bit of the header changes with every transaction                          | step 3   |
 | a short pulse on the interrupt line starts nothing; a level wakes the halted CPU       | step 4   |
@@ -228,17 +245,17 @@ Whole programs run on the gates of a layout with `make gates-programs` there: 27
 | ------------------------------------------------------------------------------------------------ | -------- |
 | a chip that was selected and clocked without a reset has every pin at its level after 11 clocks of reset | step 2   |
 | the reset released while the clock stands, as the rules of the firmware ask, starts the chip     | step 2   |
-| the STOP pin holds the CPU, and the debug port is open and shows the reset address                | step 3   |
-| the reset button inside a request, with ACK high, makes the chip begin anew with its first fetch  | step 4   |
+| the `STOP` pin holds the CPU, and the debug port is open and shows the reset address              | step 3   |
+| the reset button inside a request, with `ACK` high, makes the chip begin anew with its first fetch | step 4   |
 | the reset button while the RP2350 gives an answer does the same                                   | step 5   |
 | the chip drives the bus no sooner than 10 clocks after the release of the reset (it takes 15)     | step 5   |
 | the chip and the RP2350 never drive the bus together                                              | every step |
 
-It runs for both revisions of the board (a reset pin that shows many edges for one, and one clean edge at any moment), for free pins of the bus that read low, high, and by chance, and with four sets of values in the flip-flops at the start: 24 runs. 15 planted mistakes of the reset made it fail, and one more changes nothing; the Readme of the target lists them. `make gates` there runs it on the gates of a layout run.
+It runs for both revisions of the board (a reset pin that shows many edges for one, and one clean edge at any moment), for free pins of the bus that read low, high, and by chance, for both levels of `SAFE_N` while the reset pin is low, and with four sets of values in the flip-flops at the start: 48 runs. Of 17 mistakes of the reset planted one at a time, 15 made it fail, and the other two make no difference that it could see; the Readme of the target lists them. `make gates` there runs it on the gates of a layout run.
 
 [tb/tt_um_reset_tb.sv](../asc2-targets/tiny-tapeout/tb/tt_um_reset_tb.sv) runs with both targets in Icarus Verilog, where every flip-flop starts as unknown: after 12 clocks of reset every output pin has its level, and after the reset the chip asks for its first instruction. It failed on the gates of an earlier filter of the reset, which a simulator of this kind never got out of the unknown state.
 
-## The Chip
+## Chip
 
 [chip/asc_trace.cpp](chip/asc_trace.cpp) runs the top module against the memory and the devices of the emulator. Every program of [asm/](asm/), every program of [c/](c/), and the kernel run on the chip and on the emulator, and the two runs are compared: the registers, `ip`, `flags`, and `cr0` to `cr5` after every instruction, every request on the bus, the console output, and the way the run ends. A row of the tables above so holds for the chip too, except for what Not Covered lists.
 
@@ -257,23 +274,23 @@ The timer of the chip steps once in 256 clocks. In the first four runs the progr
 
 Before a run the flip-flops of the chip hold random values, from the seed 1 unless `ASC_SEED` in the environment names another. The program does not look at the bus in the first 11 clocks of the reset, as the firmware of the Pico does not: the registers have their reset values by then. Without this rule a layout of the gates showed a request at its pins in the fourth clock of the reset, in the middle of random state, and the runs on the gates failed for two seeds of three. `make suite` passes with the seeds 1, 2, 3, and 7.
 
-## The Board and the Bridge
+## Board and the Bridge
 
 [../asc2-targets/de10-lite/tb/asc2_tb.sv](../asc2-targets/de10-lite/tb/asc2_tb.sv) checks in simulation what the top module of the DE10-Lite adds around the chip, against a small model of the Pico:
 
 | Behavior                                                                            | Shown By    |
 | ----------------------------------------------------------------------------------- | ----------- |
 | during the reset nobody drives the wires of the bus, and the LED of the reset is on | step 1      |
-| the slide switch of STOP holds the CPU before its first instruction                 | step 2      |
-| the wire of STOP from the Pico holds it in the same way                             | step 2      |
+| the slide switch of `STOP` holds the CPU before its first instruction               | step 2      |
+| the wire of `STOP` from the Pico holds it in the same way                           | step 2      |
 | the CPU fetches, writes, and halts over the wires that the FPGA and the Pico share  | step 3      |
-| STOP raised when the header of a fetch has come lets that one instruction run       | step 3      |
+| `STOP` raised when the header of a fetch has come lets that one instruction run     | step 3      |
 | while the Pico says that it drives, the FPGA's byte is off the wires                | step 4      |
 | the LEDs follow their wires                                                         | step 5      |
 | each of the two wires of the keyboard reaches its pin of the chip                   | step 6      |
 | all of it with each of the two clocks that a slide switch chooses, the other still  | both passes |
 
-[../asc2-targets/tang-nano-20k/tb/asc2_tb.sv](../asc2-targets/tang-nano-20k/tb/asc2_tb.sv) runs the same steps on the top module of the Tang Nano 20K, whose two keys choose the clock and the delays; the steps themselves are in [../asc2-targets/fpga-common/tb/bridge_tb.svh](../asc2-targets/fpga-common/tb/bridge_tb.svh), which both tests include. Seventeen planted mistakes in the top module of the DE10-Lite made the test or the lint fail: no guard, drivers that stay on during the reset, two LEDs swapped, the interrupt line and ACK swapped, STOP from another switch, the clock always from the board, always from the Pico, the switch the other way, a dark LED for the clock, a divider that stands still, STOP from the switch alone, from the Pico alone, and from both together only, the two wires of the keyboard swapped, each of them tied high, and an LED of STOP that shows the switch alone. [../asc2-bridge/firmware/test/devices_test.c](../asc2-bridge/firmware/test/devices_test.c) checks the memory and the devices that the firmware of the Pico serves ([devices.h](../asc2-bridge/firmware/devices.h)) against the emulator's model of the RP2040. Both get the same four million random requests, with typing on the console, disk commands, and resets between them:
+[../asc2-targets/tang-nano-20k/tb/asc2_tb.sv](../asc2-targets/tang-nano-20k/tb/asc2_tb.sv) runs the same steps on the top module of the Tang Nano 20K, whose two keys choose the clock and the delays; the steps themselves are in [../asc2-targets/fpga-common/tb/bridge_tb.svh](../asc2-targets/fpga-common/tb/bridge_tb.svh), which both tests include. Seventeen planted mistakes in the top module of the DE10-Lite made the test or the lint fail: no guard, drivers that stay on during the reset, two LEDs swapped, the interrupt line and `ACK` swapped, `STOP` from another switch, the clock always from the board, always from the Pico, the switch the other way, a dark LED for the clock, a divider that stands still, `STOP` from the switch alone, from the Pico alone, and from both together only, the two wires of the keyboard swapped, each of them tied high, and an LED of `STOP` that shows the switch alone. [../asc2-bridge/firmware/test/devices_test.c](../asc2-bridge/firmware/test/devices_test.c) checks the memory and the devices that the firmware of the Pico serves ([devices.h](../asc2-bridge/firmware/devices.h)) against the emulator's model of the RP2040. Both get the same four million random requests, with typing on the console, disk commands, and resets between them:
 
 | Behavior                                                                               | Shown By               |
 | -------------------------------------------------------------------------------------- | ---------------------- |
@@ -289,7 +306,7 @@ Before a run the flip-flops of the chip hold random values, from the seed 1 unle
 
 `make board-suite` needs the two boards. The smoke program of [../asc2-firmware/](../asc2-firmware/), the eight C programs, and the three sessions of the kernel run on the chip in the FPGA with the firmware on the Pico, and each must print what it prints on the emulator. The disk of the kernel is in the flash of the Pico: the session `again` boots from what `shell` has left there, and the disk is read back after `again` and after `tests` and must be sound and have the files that the emulator's disk has. [board/disk.s](board/disk.s) checks the disk of the Pico, which is a part of its flash: it writes a sector of numbers that differ from run to run, reads it back, sleeps until the end of a command interrupts, and is refused a sector that the disk does not have. The target was seen to fail on a program that had not finished within its time, and on a firmware that reads a sector from the wrong place. It does not run the assembly programs of [asm/](asm/): they leave their result in a register, which the board cannot show before the debug port has its wires.
 
-The same target checks the commands `stop`, `step`, and `go` of the bridge's monitor. The C program `types` starts with its CPU held and must send nothing. Its first 40 instructions then run one at a step, and each must be the instruction of the emulator's trace at the address of the trace. The program is let go, stopped in the middle of its run, where the chip must send nothing for a fifth of a second, stepped once, and let go again, and it must print what it prints without all that. Four planted mistakes made the check fail on the board: a bus server that leaves STOP low at the fetch of a step (40 steps ran more than 40 instructions), a `stop` and a `run stopped` that leave the pin low, and a changed line of the trace.
+The same target checks the commands `stop`, `step`, and `go` of the bridge's monitor. The C program `types` starts with its CPU held and must send nothing. Its first 40 instructions then run one at a step, and each must be the instruction of the emulator's trace at the address of the trace. The program is let go, stopped in the middle of its run, where the chip must send nothing for a fifth of a second, stepped once, and let go again, and it must print what it prints without all that. Four planted mistakes made the check fail on the board: a bus server that leaves `STOP` low at the fetch of a step (40 steps ran more than 40 instructions), a `stop` and a `run stopped` that leave the pin low, and a changed line of the trace.
 
 [board/dot4.s](board/dot4.s) runs the instruction `dot4` on the board: seven pairs of words, with mixed signs, the largest and the smallest sum, and a sum that wraps around. It prints every sum, and it computes each one a second time with `mul` and stops if the two differ. The sums of [board/dot4.expect](board/dot4.expect) were worked out by hand. A changed sum in the expected output and a program whose own sum leaves out one product both made the check fail on the board.
 
@@ -297,22 +314,22 @@ The same target checks the commands `stop`, `step`, and `go` of the bridge's mon
 
 `make board-button` and `make board-screen` are the checks of the push button and of the screen on the board (2026-11-24). The button: two presses played by the Pico, two interrupts and a count of two in the program. The screen: the last frame that the Pico sent to the display is equal to the emulator's. Not covered: that the glass of the display shows the frame (the display cannot answer), and a press by a finger with its bounce; both are checked by hand. [asm/rp_screen.s](asm/rp_screen.s) and [asm/rp_button.s](asm/rp_button.s) cover every register of the two devices, the modes of rectangles and pictures, pictures partly outside the screen, and the interrupt flag, on the emulator and on the simulated chip; the firmware's copy of the devices gets them in its four million random requests.
 
-## The Dot-Product Unit
+## Dot-Product Unit
 
 `dot4` is checked on the emulator, on the chip in simulation (every instruction compared with the emulator), and on the board, by these programs:
 
 * `cpu_mul_dot4`: the rules of the instruction, a few sums worked out by hand.
 * `cpu_dot4`: one bit at a time in every place of both words, against the bytes 1, 3, 5, and 7; 47 pairs of words with the signs, the largest and smallest bytes, and bytes next to the border of two places, each in both orders; the destination the same register as one source, as the other, and as both; `fp`, `lr`, `sp`, `flags`, and `ip` as operands; two `dot4` in a row, and `dot4` next to `mul` and to shifts by 0, 1, and 31, which use the same counter and the same shift register in the chip; user mode with its own stack pointer.
-* `long/dot4_lanes`: every pair of bytes, all 65,536, in each of the four places, each product compared with `mul`.
-* `long/dot4_random`: 16,384 pairs of random words, each sum added to a random number. The program prints the sum of all results, and [long/dot4_expect.py](long/dot4_expect.py) computes the same number in Python.
-* `long/dot4_irq`: 4,096 pairs while the timer interrupts every 37 instructions and the handler runs a `dot4` of its own, so an interrupt arrives right before and right after a `dot4` many times, with the unit used in between.
+* `long/dot4_lanes`: every pair of bytes, all 65536, in each of the four places, each product compared with `mul`.
+* `long/dot4_random`: 16384 pairs of random words, each sum added to a random number. The program prints the sum of all results, and [long/dot4_expect.py](long/dot4_expect.py) computes the same number in Python.
+* `long/dot4_irq`: 4096 pairs while the timer interrupts every 257 instructions and the handler runs a `dot4` of its own, so an interrupt arrives right before and right after a `dot4` many times, with the unit used in between.
 * `dots` of the kernel's tests: two processes compute sums with `dot4` in user mode with paging on, the timer switches between them, and each sum is compared with four multiplications of C.
 * The kernel itself: the scheduler computes a `dot4` before every turn of a process and the same sum in C, and stops the machine if they differ ([../asc2-rach2/sys/proc/slice.c](../asc2-rach2/sys/proc/slice.c)). Every session of the kernel is such a check, several hundred sums on live values.
 * [board/dot4.s](board/dot4.s): seven sums on the board, printed and compared.
 
 Ten mistakes were planted in the chip's description of the unit, one at a time, and the five assembly programs were run on each wrong chip in simulation: the first step adds where it must subtract; the first step does not start from zero; a byte of the first word is not taken as signed; the count of the steps is one short; the first step comes a clock late; the three sums are passed down the chain all at once; they are passed in the wrong order; the destination is read from the wrong register; two bytes of the second word are swapped; the sum is not taken as signed when it is added. Every one of the five programs failed on every one of them. A mistake planted in the emulator (one more in the product of two certain bytes in the fourth place) made `long/dot4_random` and `dots` fail; `long/dot4_lanes` passes it, because it compares the emulator with its own `mul` one place at a time, which is why the random program has its reference in Python.
 
-## The Array of the Dot Products
+## Array of the Dot Products
 
 The instructions of the array are checked on the emulator by these programs:
 
@@ -321,12 +338,14 @@ The instructions of the array are checked on the emulator by these programs:
 * `cpu_sat`: 32 values for `ssat`, `usat`, and `popcnt` around both ends of both ranges, over clear and set flags; one bit at a time; `sp` as an operand; a sum of a network of one bit a weight; the three next to `mul`, `dot4`, and a shift.
 * `cpu_array_user`: with the A bit of `cr0` clear, a user program gets eight privileged instruction exceptions from the eight uses of the array and changes nothing; `dot4`, `popcnt`, `ssat`, and `usat` work; a row that the array does not have and a `dotm` past `r7` are invalid instructions, not privileged ones; with A set the user program uses every instruction; with A clear again they are privileged again, and the kernel goes on using the array.
 * `cpu_excpt_invalid`: the registers `w3` and `x3`, the register of the array with the number 8, `dotm r6`, and fields that the instructions of the array do not use.
-* `long/array_random`: 4,096 rounds of random words through every instruction. The program prints one total of all results and flags, and [long/array_expect.py](long/array_expect.py) computes the same number in Python.
+* `long/array_random`: 4096 rounds of random words through every instruction. The program prints one total of all results and flags, and [long/array_expect.py](long/array_expect.py) computes the same number in Python.
 * `array` of the kernel's tests: two processes use the array in user mode with paging on, the timer switches between them, and every sum of `dotv` and, every eight rounds, every register is compared with a model in C; a program starts with zeros, also when the process that starts it has its values in the chip; a child has the values of its parent, whether the chip holds them or the kernel; what a child writes is its own.
 
 25 mistakes were planted in the emulator's rules, one at a time, and the program that guards the rule failed on each: `dotv` without its last row, with C left as it was, with an input taken as unsigned; `dotm` with one register for all rows, with a flag changed; `xsh` that passes no byte to the next row, that takes the whole register; a move to an input that writes a weight; `learn` without the half, with a division that rounds toward zero, without the upper end, without the lower end, with one error for all rows; `ssat` that holds at 128; `usat` that lets -1 through; `popcnt` without the top bit; the A bit ignored, the array privileged with A set, `xsh` not covered by A; a row that the array does not have taken as valid (two programs); `dotm r6` taken as valid; a lock of the debug port that any value closes, that the low half of the key closes, that a second write opens. Eleven mistakes were planted in the kernel's handling of the registers ([../asc2-rach2/sys/proc/array.c](../asc2-rach2/sys/proc/array.c)), one at a time, and `array` failed on each: the registers of the old owner are not stored; the values of the process are not loaded; the new owner is not remembered; the switch is on for every process; the switch stays on for a process that is not the owner; a program that starts keeps the values of its record; a program that the owner starts keeps the values of the chip; a process that ends stays the owner; `fork` does not take the newest values from the chip; `fork` does not copy the values; a mistake of the owner gets the array again (the kernel then never stops the program, and the session runs out of time).
 
 The chip is checked against the emulator by the same programs. `make suite` in [chip/](chip/) runs the assembly programs on the hardware description next to the emulator: the registers after every instruction, every request on the bus, the console, and the way the run ends must be equal. `make debug` there reads the debug port at its pins after every seventh instruction. `cpu_dbg_lock` is read through an open port while the bits C and A of `cr0` are set, and through the locked port, which must show the lock and nothing else, also while A is set. `make programs` runs `long/array_random` and the kernel's sessions, with `array` among them, in step with the emulator.
+
+The int8 networks of [../asc2-nn/](../asc2-nn/) use `dotm`, `dotv`, `ssat`, and `usat` from C. `make check` there compares every layer in both forms with the plain form on this computer, and `make nn-suite` here compares the two digit recognizers and four jobs in both forms with this computer, on the emulator; `make nn` in [chip/](chip/) runs the recognizer on the chip in step with the emulator and the jobs on the chip's own time. A dense layer whose `dotm` takes the first word of every third row of weights with its lowest bit flipped made both targets fail.
 
 On the board, `make board-suite` runs `long/array_random` and the kernel's `array`, and `make board-lock` runs [board/lock.s](board/lock.s): the bridge reads the debug port before the first instruction, where it must be open, and after the last line, where it must show the lock and no register. The program that the suite loads next is stepped with its registers read through the port, so the reset has opened it. A program that prints the same lines and does not lock made `board-lock` fail.
 
@@ -353,32 +372,32 @@ The array was then built anew with one row of cells that the rows go through one
 
 The lint refuses four of the 33 as a signal without a use. These were planted again in a form that the lint accepts.
 
-## The Lock of the Debug Port
+## Lock of the Debug Port
 
 * `cpu_dbg_lock`: `cr8` reads 0 after a reset; a user program can neither read it nor lock the port; 0, 1, -1, and the key with each of its 32 bits wrong change nothing; the key locks; no later write opens. What the port shows while it is locked is checked on the chip.
 
-## The Checks Themselves
+## Checking the Checks
 
 Every check was shown to fail once: about 90 single mistakes were put into a copy of [asc.h](../asc2-emulated/asc.h), one at a time, and the suite was run on each. The suite noticed all of them except one that no program can see (where the next translation goes after the CPU has forgotten all of them).
 
 The rules that the review of the contract added were tried in the same way: 40 single mistakes in [asc.h](../asc2-emulated/asc.h), among them one for every event that ends a run of sequential fetches. The suite noticed 39. The one left changes the lines of CPU state that the runner prints (`int` without a line of its own); [chip/](chip/) compares those lines with the chip's.
 
-The C programs were tried in the same way: 136 single mistakes in [asc2-gen.c](../asc2-tcc/asc2-gen.c), [asc2-link.c](../asc2-tcc/asc2-link.c), and the runtime library, which was one C file then, one at a time, each followed by a rebuild of the compiler and a run of the C suite. The suite noticed 133. The other three change no program: a `_Bool` reaches the code generator as a byte, a function called through a pointer always has its address in `r0`, and `memset` may leave its last whole word to its loop over bytes.
+The C programs were tried in the same way: 136 single mistakes in [alm-gen.c](../asc2-tcc/alm-gen.c), [alm-link.c](../asc2-tcc/alm-link.c), and the runtime library, which was one C file then, one at a time, each followed by a rebuild of the compiler and a run of the C suite. The suite noticed 133. The other three change no program: a `_Bool` reaches the code generator as a byte, a function called through a pointer always has its address in `r0`, and `memset` may leave its last whole word to its loop over bytes.
 
 The kernel of the first boot, without a disk, was tried in the same way: 90 single mistakes in its C and assembly files, one at a time, each followed by a rebuild and a run of the kernel suite. The suite noticed 80. Checks were added on the way for the ones first missed, and two pieces of code that no check could reach were removed. The ten that are still out of reach are listed under Not Covered.
 
 The kernel with the disk and the shell has not had such a pass yet. Each kind of check of its suite was seen to fail once, on seven planted mistakes: a wider column of `ls`, a `cp` that shifts the bytes of a whole buffer, an `ls` that skips an entry, a shell that forgets the exit code, a test that leaves a file, a kernel that writes one of its two cached sectors only, and a console that knows one of the two codes of Backspace only.
 
-The chip was tried in the same way: 203 single mistakes in the files of the core of the chip (its CPU and devices, in [src/](https://github.com/toksaitov/ttsky26e-almurut2/tree/main/src) of its repository), one at a time, each followed by a rebuild and `make suite` in [chip/](chip/). The suite noticed 187. The other 16 are listed under Not Covered. `make programs` was seen to fail on one of the 187.
+The chip was tried in the same way: 203 single mistakes in the files of the core of the chip (its CPU and devices, in [ttsky26e-almurut2/src/](https://github.com/toksaitov/ttsky26e-almurut2/tree/main/src)), one at a time, each followed by a rebuild and `make suite` in [chip/](chip/). The suite noticed 187. The other 16 are listed under Not Covered. `make programs` was seen to fail on one of the 187.
 
-The program of [chip/](chip/) was tried too: 16 single mistakes in [asc_trace.cpp](chip/asc_trace.cpp), among them the order of the bytes of an address and of an answer, the sequence bit of the status, a missing handback of the bus, a repeated request served as a new one, ACK left unequal to REQ after a silent attempt, the registers read from the wrong words, no step of the timer, and a wrong parity bit of the keyboard. `make` in [chip/](chip/) noticed all of them.
+The program of [chip/](chip/) was tried too: 16 single mistakes in [asc_trace.cpp](chip/asc_trace.cpp), among them the order of the bytes of an address and of an answer, the sequence bit of the status, a missing handback of the bus, a repeated request served as a new one, `ACK` left unequal to `REQ` after a silent attempt, the registers read from the wrong words, no step of the timer, and a wrong parity bit of the keyboard. `make` in [chip/](chip/) noticed all of them.
 
 `make own-time` was seen to fail on a divider of the timer's clock that never gives a step. `make suite` does not notice that mistake, because it steps the timer by hand.
 
 ## Not Covered
 
 * A broken frame of the keyboard. The emulator takes whole bytes, and [chip/](chip/) sends only good frames. Four mistakes in the receiver went unnoticed: no check of the start bit, of the parity bit, or of the stop bit, and no time limit for a frame that stops in the middle.
-* Exact times: the period of the timer in clock cycles and the duration of a disk command differ between the emulator and the chip, and no program depends on them. `rp_disk` counts on a command that is still running six accesses after its start and has ended 40,000 instructions later.
+* Exact times: the period of the timer in clock cycles and the duration of a disk command differ between the emulator and the chip, and no program depends on them. `rp_disk` counts on a command that is still running six accesses after its start and has ended 40000 instructions later.
 * Two events on the same clock. The emulator moves the devices once per instruction, and [chip/](chip/) moves them while the CPU waits, so neither can place a new request on the clock that delivers an older one, a byte of the keyboard on the clock of a read, or a write of the timer's period on the clock of a tick. [asc.h](../asc2-emulated/asc.h) says what the hardware does ("Order of Events"). Three mistakes in the chip went unnoticed, one for each of the three.
 * The registers of a chip on its own time. `make own-time` compares how a program ends and what it prints. Its interrupts arrive at other instructions than in the emulator, so nothing compares the registers after each instruction in such a run, and a mistake that these programs do not turn into a wrong result or a wrong line on the console stays unseen.
 * The stepper's words for a locked debug port. The firmware writes "the debug port is locked" on the display in place of the registers. The command `frame` of the bridge shows the console's frame and not the stepper's, so no test reads these words; they are for the eye.
@@ -396,7 +415,7 @@ The program of [chip/](chip/) was tried too: 16 single mistakes in [asc_trace.cp
 * `long` and pointers as parts of printed results, because their sizes differ on the computer that runs the tests.
 * A program larger than the boot ROM. `asc_elf2fw` refuses it.
 * An exception inside the kernel. The kernel makes none in the test, so three mistakes went unnoticed: the bit that protects the trap record not cleared at the entry, the bit not set at the exit, and a page fault of the kernel repaired as if a program had made it. The message and the stop of the machine were not tried.
-* The parts that the kernel got with the disk and the shell, one planted mistake at a time. See The Checks Themselves.
+* The parts that the kernel got with the disk and the shell, one planted mistake at a time. See [Checking the Checks](#checking-the-checks).
 * A `fork` that fails because the table of processes is full. RAM is full before the eighth process.
 * A disk that fails: a sector that the RP2040 refuses in the middle of a file, and a write that ends with an error.
 * A reset in the middle of a system call that changes the disk. The disk is whole between two calls and not inside one.

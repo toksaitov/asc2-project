@@ -4,23 +4,23 @@
 # bridge: the RP2040 serves it as it serves the console and the disk, with a
 # frame memory and a few registers (see `rp_console.s` for the others):
 #
-#     0x80ff003c  screen status: 0x1 = a frame is on its way to the screen
-#     0x80ff0040  screen command: 1 = show the frame memory on the screen,
-#                                 2 = clear the frame memory
-#     0x80ff0044  frames: the number of frames that have reached the screen
-#     0x80ff0048  character: a write draws one character into the frame
-#                 memory; the character is in bits 7:0, its column (0 to 20)
-#                 in bits 15:8, and its row (0 to 7) in bits 23:16
-#     0x80ff004c  rectangle: a write draws a rectangle into the frame
-#                 memory; its left column is in bits 6:0, its top row in
-#                 bits 12:7, its width less 1 in bits 20:13, its height less
-#                 1 in bits 26:21, and the way to draw in bits 28:27
-#     0x80ff0050  picture: the physical address of a picture in RAM
-#     0x80ff0054  draw picture: a write draws that picture; the column of
-#                 its left edge is in bits 7:0 and the row of its top edge
-#                 in bits 15:8, both signed, and the way to draw in bits
-#                 17:16
-#     0x80ff1000  the frame memory: 1024 bytes, read and written in words
+#     0x80ff003c screen status: 0x1 = a frame is on its way to the screen
+#     0x80ff0040 screen command: 1 = show the frame memory on the screen,
+#                                2 = clear the frame memory
+#     0x80ff0044 frames: the number of frames that have reached the screen
+#     0x80ff0048 character: a write draws one character into the frame
+#                memory; the character is in bits 7:0, its column (0 to 20)
+#                in bits 15:8, and its row (0 to 7) in bits 23:16
+#     0x80ff004c rectangle: a write draws a rectangle into the frame
+#                memory; its left column is in bits 6:0, its top row in
+#                bits 12:7, its width less 1 in bits 20:13, its height less
+#                1 in bits 26:21, and the way to draw in bits 28:27
+#     0x80ff0050 picture: the physical address of a picture in RAM
+#     0x80ff0054 draw picture: a write draws that picture; the column of
+#                its left edge is in bits 7:0 and the row of its top edge
+#                in bits 15:8, both signed, and the way to draw in bits
+#                17:16
+#     0x80ff1000 the frame memory: 1024 bytes, read and written in words
 #
 # The frame memory holds 64 rows of 16 bytes. The pixel in column x of row y
 # is bit x % 8 of the byte at y * 16 + x / 8, so the leftmost pixel of a word
@@ -101,14 +101,14 @@ main:
 
     # The letter A at the first place of the screen. Its rows from the top:
     #
-    #     .###.   0x0e
-    #     #...#   0x11
-    #     #...#   0x11
-    #     #...#   0x11
-    #     #####   0x1f
-    #     #...#   0x11
-    #     #...#   0x11
-    #     .....   0x00
+    #     .###. 0x0e
+    #     #...# 0x11
+    #     #...# 0x11
+    #     #...# 0x11
+    #     ##### 0x1f
+    #     #...# 0x11
+    #     #...# 0x11
+    #     ..... 0x00
     li 0x4 r7
     li 0x41 r0
     sr r0 0x48(r3)

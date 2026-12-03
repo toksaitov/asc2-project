@@ -19,15 +19,15 @@ def run(seed,E=6,steps=4000):
     for n in range(steps):
         p,ins=pts[r.randrange(len(pts))]
         x=[p[0],p[1],64,0]
-        s=[sum(a*b for a,b in zip(w[k],x)) for k in range(3)]       # dotm
+        s=[sum(a*b for a,b in zip(w[k],x)) for k in range(3)] # dotm
         e=[0,0,0]
         if ins:
             for k in range(3):
-                if s[k]<=0: e[k]=E                                    # every line must keep a sheep in
+                if s[k]<=0: e[k]=E # every line must keep a sheep in
         elif all(v>0 for v in s):
-            k=min(range(3),key=lambda k:s[k]); e[k]=-E                # the nearest line moves to shut a wolf out
+            k=min(range(3),key=lambda k:s[k]); e[k]=-E # the nearest line moves to shut a wolf out
         for k in range(3):
-            if e[k]: w[k]=[clamp((wi*128+64+e[k]*xi)>>7) for wi,xi in zip(w[k],x)]   # learn
+            if e[k]: w[k]=[clamp((wi*128+64+e[k]*xi)>>7) for wi,xi in zip(w[k],x)] # learn
         if n%100==99:
             wrong=sum(1 for p,ins in pts if all(sum(a*b for a,b in zip(w[k],[p[0],p[1],64,0]))>0 for k in range(3))!=ins)
             hist.append(wrong)
