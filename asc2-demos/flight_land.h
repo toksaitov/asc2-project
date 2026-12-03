@@ -5,7 +5,7 @@
 
 #define LAND_COLS  64
 #define LAND_ROWS  32
-#define FAR_ROWS   8 /* rows of the land that are drawn */
+#define FAR_ROWS   8  /* rows of the land that are drawn */
 #define STEPS      16 /* a distance is counted in 16ths of a square of the land */
 
 /* The heights of the land, a row after the other, in 32nds of the side of a square: a valley between mountains. The rows repeat. */

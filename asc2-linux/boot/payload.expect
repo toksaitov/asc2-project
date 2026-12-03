@@ -1,0 +1,3 @@
+loader: starting the kernel
+ram 00800000
+cmdline console=tty0 root=/dev/ram0 init=/init

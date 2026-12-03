@@ -1,0 +1,9 @@
+longjmp: 5, local 2
+longjmp with 0: 1
+longjmp from 20 calls down: 99
+SIGUSR1 blocked before siglongjmp: 1
+siglongjmp: 3, SIGUSR1 blocked after: 0
+siglongjmp without the mask: 4, SIGUSR1 blocked after: 1
+handler returned 2 times
+SA_SIGINFO: signal 12, SI_TKILL 1, context 1
+siglongjmp from a handler: 7, SIGUSR2 blocked after: 0

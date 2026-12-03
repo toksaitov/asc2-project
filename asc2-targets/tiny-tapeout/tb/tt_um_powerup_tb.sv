@@ -41,46 +41,47 @@
 //
 // The plusarg +board is 2 for the revision v3.2 and 3 for v3.3.
 module tt_um_powerup_tb;
-    localparam realtime     CLK_HALF     = 10ns;    // a 50 MHz clock
-    localparam realtime     RP_DELAY     = 43ns;    // the model answers out of step with the clock
-    localparam int unsigned WAIT_LIMIT   = 100000;  // clocks to wait for the chip before giving up
-    localparam int unsigned END_CLOCKS   = 40;      // clocks for the chip to end a transaction and run an instruction
-    localparam int unsigned DBG_BITS     = 643;
+    localparam realtime     CLK_HALF     = 10ns;   // a 50 MHz clock
+    localparam realtime     RP_DELAY     = 43ns;   // the model answers out of step with the clock
+    localparam int unsigned WAIT_LIMIT   = 100000; // clocks to wait for the chip before giving up
+    localparam int unsigned END_CLOCKS   = 40;     // clocks for the chip to end a transaction and run an instruction
+    localparam int unsigned DBG_BITS     = 644;
 
     // The rules of the firmware (bus-protocol-v1.md)
-    localparam int unsigned RESET_CLOCKS = 20;      // clocks with the reset low
-    localparam int unsigned KNOWN_CLOCKS = 11;      // the chip has its values of the reset after this many of them
-    localparam realtime     SETTLE_TIME  = 200us;   // from the release of the reset to the start of the clock
+    localparam int unsigned RESET_CLOCKS = 20;    // clocks with the reset low
+    localparam int unsigned KNOWN_CLOCKS = 11;    // the chip has its values of the reset after this many of them
+    localparam realtime     SETTLE_TIME  = 200us; // from the release of the reset to the start of the clock
 
     // The reset pin of v3.2: how long the level stays between low and high
-    localparam realtime     RISE_BY_RP     = 40us;   // the RP2350 charges the capacitor
-    localparam realtime     FALL_BY_BUTTON = 100us;  // the button empties it through 1 kOhm
-    localparam realtime     RISE_BY_BOARD  = 300us;  // the pull-up of the board charges it
+    localparam realtime     RISE_BY_RP     = 40us;  // the RP2350 charges the capacitor
+    localparam realtime     FALL_BY_BUTTON = 100us; // the button empties it through 1 kOhm
+    localparam realtime     RISE_BY_BOARD  = 300us; // the pull-up of the board charges it
     localparam realtime     BUTTON_HELD    = 300us;
 
     // Headers of requests without the two low bits, which the bus unit sets
-    localparam logic [7:0]  HDR_FETCH    = 8'h2c;  // a fetch of 4 bytes in kernel mode with its address
-    localparam logic [7:0]  HDR_WRITE    = 8'ha4;  // a write of 4 bytes in kernel mode
+    localparam logic [7:0]  HDR_FETCH    = 8'h2c; // a fetch of 4 bytes in kernel mode with its address
+    localparam logic [7:0]  HDR_WRITE    = 8'ha4; // a write of 4 bytes in kernel mode
 
     // The program, at the start of the boot ROM
-    localparam logic [31:0] INST_LI_R1   = 32'h00fb_0190;  // li   r1, 0xfb
-    localparam logic [31:0] INST_SR      = 32'h0010_1014;  // sr   r1, r0, 16
-    localparam logic [31:0] INST_HLT     = 32'h0000_0000;  // hlt
+    localparam logic [31:0] INST_LI_R1   = 32'h00fb_0190; // li   r1, 0xfb
+    localparam logic [31:0] INST_SR      = 32'h0010_1014; // sr   r1, r0, 16
+    localparam logic [31:0] INST_HLT     = 32'h0000_0000; // hlt
 
     localparam logic [31:0] RESET_IP     = 32'h8080_0000;
     localparam logic [31:0] ROM_START    = 32'h0080_0000;
-    localparam logic [31:0] RAM_WORD     = 32'h0000_0010;  // the word that sr writes
+    localparam logic [31:0] RAM_WORD     = 32'h0000_0010; // the word that sr writes
 
     // Values of the debug port: flags Z; cr0 F
     localparam logic [5:0]  FLAGS_RESET  = 6'h02;
     localparam logic [3:0]  CR0_RESET    = 4'h4;
-    localparam logic [4:0]  CPU_AT_REST  = 5'd0;  // the state between two instructions
+    localparam logic [4:0]  CPU_AT_REST  = 5'd0; // the state between two instructions
 
     // Bit 4 is the silent serial line. Every other output is low after a reset.
     localparam logic [7:0]  UO_AT_RESET  = 8'h10;
 
     int unsigned board;
     int unsigned pull;
+    int unsigned strap; // the level of SAFE_N while the reset pin is low (`+strap=0` or `+strap=1`)
 
     // The pins of the chip, behind the multiplexer of Tiny Tapeout
     logic       clk;
@@ -92,12 +93,12 @@ module tt_um_powerup_tb;
     logic [7:0] uio_oe;
 
     // The board
-    logic       selected;   // the multiplexer has selected the design
-    logic       clk_on;     // the RP2350 makes the clock
+    logic       selected; // the multiplexer has selected the design
+    logic       clk_on;   // the RP2350 makes the clock
     logic       pad_clk;
     logic       pad_rst_n;
     logic [7:0] pad_uio;
-    logic [7:0] free_pins;  // what the pins of the bus read while nobody drives them
+    logic [7:0] free_pins; // what the pins of the bus read while nobody drives them
 
     // The outputs of the chip by their names
     logic       req;
@@ -110,11 +111,12 @@ module tt_um_powerup_tb;
     logic       dbg_ck;
     logic       dbg_di;
     logic       stop;
+    logic       safe_n;
     logic       rp_drives;
     logic [7:0] rp_out;
-    logic       seq;        // the sequence bit that the next header must carry
-    logic       seen_req;   // the level of REQ that the model has answered last
-    logic       watch;      // the test checks that the two sides never drive together
+    logic       seq;      // the sequence bit that the next header must carry
+    logic       seen_req; // the level of REQ that the model has answered last
+    logic       watch;    // the test checks that the two sides never drive together
 
     int unsigned errors;
 
@@ -150,7 +152,7 @@ module tt_um_powerup_tb;
         // two lines of the keyboard are high: nothing is connected to them.
         clk    = selected && pad_clk;
         rst_n  = selected && pad_rst_n;
-        ui_in  = selected ? {stop, 2'b11, dbg_di, 1'b0, dbg_ck, 1'b0, ack} : 8'h00;
+        ui_in  = selected ? {stop, 2'b11, dbg_di, safe_n, dbg_ck, 1'b0, ack} : 8'h00;
         uio_in = selected ? pad_uio : 8'h00;
     end
 
@@ -270,6 +272,22 @@ module tt_um_powerup_tb;
         seen_req  = 1'b0;
     endtask
 
+    // What the firmware does after the reset button has gone up: it
+    // resets the chip itself, by the rules, with ACK low as REQ is after a
+    // reset. Until then the chip, which the button has let go, may have
+    // sent a header that nobody answers.
+    task automatic firmware_reset();
+        move_reset(1'b0, FALL_BY_BUTTON);
+        forget_transaction();
+        ack = 1'b0;
+        safe_n = 1'(strap);
+        wait_clocks(RESET_CLOCKS);
+        stop_clock();
+        move_reset(1'b1, RISE_BY_RP);
+        #SETTLE_TIME;
+        start_clock();
+    endtask
+
     // A person presses the reset button while the clock runs
     task automatic press_button(input string what);
         // The firmware sees the first low level of the pin
@@ -303,8 +321,11 @@ module tt_um_powerup_tb;
         seen_req = req;
     endtask
 
+    // The state machine of the bridge answers a change of REQ by setting
+    // ACK to the level of REQ, and the chip takes no other change of ACK
+    // for an answer
     task automatic answer();
-        #RP_DELAY ack = ~ack;
+        #RP_DELAY ack = seen_req;
     endtask
 
     // Takes a byte that the chip sends.
@@ -405,8 +426,8 @@ module tt_um_powerup_tb;
 
     initial begin
         /* verilator lint_off UNUSEDSIGNAL */
-        logic [DBG_BITS-1:0] shown;  // bits 126:111 are the bus unit's own state, which this test leaves alone
-        logic [7:0]          value;  // a byte of a request that the reset button cuts off
+        logic [DBG_BITS-1:0] shown; // bits 126:111 are the bus unit's own state, which this test leaves alone
+        logic [7:0]          value; // a byte of a request that the reset button cuts off
         /* verilator lint_on UNUSEDSIGNAL */
         int unsigned         clocks;
 
@@ -416,15 +437,19 @@ module tt_um_powerup_tb;
         if (!$value$plusargs("pull=%d", pull)) begin
             pull = 1;
         end
+        if (!$value$plusargs("strap=%d", strap)) begin
+            strap = 1;
+        end
 
         errors    = 0;
         selected  = 1'b0;
         clk_on    = 1'b0;
-        pad_rst_n = 1'b1;  // the board pulls the pin high
+        pad_rst_n = 1'b1; // the board pulls the pin high
         ack       = 1'b0;
         dbg_ck    = 1'b0;
         dbg_di    = 1'b0;
         stop      = 1'b0;
+        safe_n    = 1'(strap);
         rp_drives = 1'b0;
         rp_out    = 8'h00;
         seq       = 1'b0;
@@ -450,6 +475,10 @@ module tt_um_powerup_tb;
         check_reset_levels(RESET_CLOCKS - KNOWN_CLOCKS, "the pins do not have their levels after 11 clocks of the first reset");
         stop_clock();
         move_reset(1'b1, RISE_BY_RP);
+        // SAFE_N changes right after the reset pin has risen, with the
+        // clock still stopped, and stays wrong for the rest of the run.
+        // The level that it had while the reset pin was low must count.
+        #1 safe_n = ~safe_n;
         #SETTLE_TIME;
         start_clock();
 
@@ -460,17 +489,19 @@ module tt_um_powerup_tb;
         check(shown[96:91] == FLAGS_RESET && shown[100:97] == CR0_RESET, "the debug port does not show flags and cr0 after a reset");
         check(shown[127] && shown[105:101] == CPU_AT_REST && !shown[106] && !shown[107], "the debug port does not show a CPU that waits between two instructions");
         check(shown[642:640] == 3'b000, "the debug port does not show an open port and zeros in the upper bits of cr0 after a reset");
+        check(shown[643] == (strap == 0), "the debug port does not show the level that SAFE_N had while the reset pin was low");
 
         stop = 1'b0;
         serve_fetch(ROM_START, INST_LI_R1, "the first request is not a fetch at the start of the boot ROM");
 
         // 4. The reset button inside a request: the chip has sent the header
-        //    and a byte of the address. ACK is high now, and the chip must
-        //    start from that level after the reset.
+        //    and a byte of the address. ACK is high now and REQ is low after
+        //    the reset; the firmware then resets the chip itself.
         take(value);
         take(value);
         check(ack, "ACK is not high at the reset button; the test has lost its case");
         press_button("the pins do not have their levels while the reset button is held inside a request");
+        firmware_reset();
         serve_fetch(ROM_START, INST_LI_R1, "the first request after the reset button is not a fetch at the start of the boot ROM");
         serve_fetch(ROM_START + 32'd4, INST_SR, "the second request is not a fetch of the second instruction");
         serve_write(RAM_WORD, 32'h0000_00fb, "sr does not write r1 to its word of RAM");
@@ -496,7 +527,8 @@ module tt_um_powerup_tb;
         check(clocks >= 10, "the chip drives the bus less than 10 clocks after the release of the reset");
         $display("The chip drives the bus %0d clocks after the release of the reset.", clocks);
 
-        // 6. The program, to its end
+        // 6. The program, to its end, after the reset of the firmware
+        firmware_reset();
         serve_fetch(ROM_START, INST_LI_R1, "the first request after the second reset button is not a fetch at the start of the boot ROM");
         serve_fetch(ROM_START + 32'd4, INST_SR, "the second request after the second reset button is not a fetch of the second instruction");
         serve_write(RAM_WORD, 32'h0000_00fb, "sr does not write r1 to its word of RAM after the second reset button");

@@ -56,7 +56,7 @@
 #define PICTURES     100
 
 #define RESULT_FILE  "mark.last"
-#define RESULT_US    12000000    /* how long the result stays on the screen */
+#define RESULT_US    12000000 /* how long the result stays on the screen */
 
 /* The kinds of work */
 #define PROCESSOR   0

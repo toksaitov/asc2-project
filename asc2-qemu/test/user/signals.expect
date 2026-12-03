@@ -1,0 +1,13 @@
+= array signal, unmarked: the next frame's mark 0
+= array signal, unmarked: 6 of 6 registers zero
+= array signal, marked: the next frame's mark 1
+= array signal, marked: 6 of 6 registers kept
+= segv: signal 11 code 1 at the address 1, resumed with 7
+= segv in the kernel's window: signal 11 code 1 at the address 1, resumed with 7
+= segv on the alternate stack: signal 11, on it 1, resumed with 7
+= sigill: signal 4 code 1, at the word 1
+= sigill: signal 4 code 5 for cli, at it 1
+= sigtrap: signal 5 code 1, at the int 1, after it 1
+= sigbus: signal 7 code 1 at the address 1, resumed with 7
+= sigbus past the end of the file: signal 7 code 2 at the address 1, resumed with 7
+= int rewritten by another process: 20000 calls, 0 SIGILL

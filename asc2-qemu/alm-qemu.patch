@@ -1,0 +1,455 @@
+# The changes of the Alm port to the files of QEMU 11.1.4 that all of its
+# targets share: the lists of targets, devices and system calls, a RAM size
+# that `-m` gives exactly to the machine that asks for it, whether a
+# debugger is attached, a machine that resumes after a detach only once
+# the debugger has acknowledged it, and the mark of a debugger's access on
+# the reads and writes of physical memory by the gdbstub and the monitor,
+# which a device may refuse, with a physical write that reaches a ROM
+# refused whole. The Makefile applies it with `patch -p1`, which skips
+# these lines.
+#
+# Under the GNU General Public License v2 or later, as QEMU is.
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+diff -ruN pa/gdbstub/gdbstub.c pb/gdbstub/gdbstub.c
+--- pa/gdbstub/gdbstub.c	2026-11-30 23:05:44.000000000 +0500
++++ pb/gdbstub/gdbstub.c	2026-12-01 21:56:25.218844014 +0500
+@@ -1053,7 +1053,16 @@
+     if (!gdbserver_state.c_cpu) {
+         /* No more process attached */
+         gdb_disable_syscalls();
++#ifdef CONFIG_USER_ONLY
+         gdb_continue();
++#else
++        /*
++         * The machine resumes once the debugger has acknowledged the OK:
++         * a machine that resumes may end QEMU, and a connection closed
++         * before the acknowledgement fails the debugger's last write.
++         */
++        gdbserver_state.resume_on_ack = true;
++#endif
+     }
+     gdb_put_packet("OK");
+ }
+@@ -2350,6 +2359,10 @@
+ 
+         if (ch == '+' || ch == '$') {
+             g_byte_array_set_size(gdbserver_state.last_packet, 0);
++            if (gdbserver_state.resume_on_ack) {
++                gdbserver_state.resume_on_ack = false;
++                gdb_continue();
++            }
+         }
+         if (ch != '$')
+             return;
+diff -ruN pa/gdbstub/internals.h pb/gdbstub/internals.h
+--- pa/gdbstub/internals.h	2026-11-30 23:05:44.000000000 +0500
++++ pb/gdbstub/internals.h	2026-12-01 21:56:25.218194445 +0500
+@@ -92,6 +92,11 @@
+      * Must be set off after sending the stop reply itself.
+      */
+     bool allow_stop_reply;
++    /*
++     * Whether the machine resumes when the debugger acknowledges the reply
++     * to its detach, or closes the connection, in system mode.
++     */
++    bool resume_on_ack;
+ } GDBState;
+ 
+ /* lives in main gdbstub.c */
+diff -ruN pa/gdbstub/system.c pb/gdbstub/system.c
+--- pa/gdbstub/system.c	2026-11-30 23:05:44.000000000 +0500
++++ pb/gdbstub/system.c	2026-12-01 21:56:25.219020297 +0500
+@@ -100,6 +100,14 @@
+ 
+         vm_stop(RUN_STATE_PAUSED);
+         replay_gdb_attached();
++        s->resume_on_ack = false;
++        break;
++    case CHR_EVENT_CLOSED:
++        /* A debugger that detached and closed with no acknowledgement */
++        if (s->resume_on_ack) {
++            s->resume_on_ack = false;
++            gdb_continue();
++        }
+         break;
+     default:
+         break;
+@@ -413,6 +421,16 @@
+     return true;
+ }
+ 
++/*
++ * A debugger is attached while its connection is open and it has not
++ * detached; a stop of the CPU is then reported to it.
++ */
++bool gdb_attached(void)
++{
++    return gdbserver_state.init && gdbserver_state.c_cpu != NULL &&
++           qemu_chr_fe_backend_open(&gdbserver_system_state.chr);
++}
++
+ static void register_types(void)
+ {
+     type_register_static(&char_gdb_type_info);
+@@ -451,13 +469,44 @@
+  */
+ static int phy_memory_mode;
+ 
++/*
++ * Whether one of the `len` bytes at the physical address `addr` lies in a
++ * ROM. The debug mark lets a write change a ROM, which no store of the CPU
++ * can, so a physical write that reaches one is refused before any of its
++ * bytes is written.
++ */
++static bool gdb_phys_reaches_rom(hwaddr addr, int len)
++{
++    for (int i = 0; i < len; i++) {
++        MemoryRegionSection section;
++        bool rom;
++
++        section = memory_region_find(get_system_memory(), addr + i, 1);
++        rom = section.mr && memory_region_is_rom(section.mr);
++        if (section.mr) {
++            memory_region_unref(section.mr);
++        }
++        if (rom) {
++            return true;
++        }
++    }
++    return false;
++}
++
+ int gdb_target_memory_rw_debug(CPUState *cpu, hwaddr addr,
+                                uint8_t *buf, int len, bool is_write)
+ {
+     if (phy_memory_mode) {
+-        MemTxResult res = address_space_rw(&address_space_memory, addr,
+-                                           MEMTXATTRS_UNSPECIFIED, buf, len,
+-                                           is_write);
++        MemTxAttrs attrs = MEMTXATTRS_UNSPECIFIED;
++        MemTxResult res;
++
++        if (is_write && gdb_phys_reaches_rom(addr, len)) {
++            return -1;
++        }
++        /* A debugger's access, as cpu_translate_for_debug() marks one */
++        attrs.debug = 1;
++        res = address_space_rw(&address_space_memory, addr, attrs, buf, len,
++                               is_write);
+         return res == MEMTX_OK ? 0 : -1;
+     }
+ 
+diff -ruN pa/hw/Kconfig pb/hw/Kconfig
+--- pa/hw/Kconfig	2026-11-30 23:05:44.000000000 +0500
++++ pb/hw/Kconfig	2026-12-01 16:37:51.401115704 +0500
+@@ -51,6 +51,7 @@
+ # arch Kconfig
+ source arm/Kconfig
+ source cpu/Kconfig
++source alm/Kconfig
+ source alpha/Kconfig
+ source avr/Kconfig
+ source hexagon/Kconfig
+diff -ruN pa/hw/core/machine.c pb/hw/core/machine.c
+--- pa/hw/core/machine.c	2026-11-30 23:05:44.000000000 +0500
++++ pb/hw/core/machine.c	2026-12-01 16:43:58.609450514 +0500
+@@ -597,7 +597,9 @@
+         mem->has_size = true;
+         mem->size = mc->default_ram_size;
+     }
+-    mem->size = QEMU_ALIGN_UP(mem->size, 8192);
++    if (!mc->exact_ram_size) {
++        mem->size = QEMU_ALIGN_UP(mem->size, 8192);
++    }
+     if ((ram_addr_t)mem->size != mem->size) {
+         error_setg(errp, "ram size %llu exceeds permitted maximum %llu",
+                    (unsigned long long)mem->size,
+diff -ruN pa/hw/input/Kconfig pb/hw/input/Kconfig
+--- pa/hw/input/Kconfig	2026-11-30 23:05:44.000000000 +0500
++++ pb/hw/input/Kconfig	2026-12-01 16:37:51.401450697 +0500
+@@ -33,3 +33,6 @@
+ 
+ config LASIPS2
+     select PS2
++
++config ALM_KBDC
++    bool
+diff -ruN pa/hw/input/meson.build pb/hw/input/meson.build
+--- pa/hw/input/meson.build	2026-11-30 23:05:44.000000000 +0500
++++ pb/hw/input/meson.build	2026-12-01 16:37:51.401513656 +0500
+@@ -10,3 +10,5 @@
+ system_ss.add(when: 'CONFIG_VIRTIO_INPUT_HOST', if_true: files('virtio-input-host.c'))
+ 
+ system_ss.add(when: 'CONFIG_LASIPS2', if_true: files('lasips2.c'))
++
++system_ss.add(when: 'CONFIG_ALM_KBDC', if_true: files('alm_kbdc.c'))
+diff -ruN pa/hw/intc/Kconfig pb/hw/intc/Kconfig
+--- pa/hw/intc/Kconfig	2026-11-30 23:05:44.000000000 +0500
++++ pb/hw/intc/Kconfig	2026-12-01 16:37:51.401582897 +0500
+@@ -117,3 +117,6 @@
+ 
+ config LOONGARCH_DINTC
+     bool
++
++config ALM_PIC
++    bool
+diff -ruN pa/hw/intc/meson.build pb/hw/intc/meson.build
+--- pa/hw/intc/meson.build	2026-11-30 23:05:44.000000000 +0500
++++ pb/hw/intc/meson.build	2026-12-01 16:37:51.401648211 +0500
+@@ -88,3 +88,5 @@
+ specific_ss.add(when: ['CONFIG_KVM', 'CONFIG_LOONGARCH_EXTIOI'],
+                if_true: files('loongarch_extioi_kvm.c'))
+ specific_ss.add(when: 'CONFIG_LOONGARCH_DINTC', if_true: files('loongarch_dintc.c'))
++
++system_ss.add(when: 'CONFIG_ALM_PIC', if_true: files('alm_pic.c'))
+diff -ruN pa/hw/meson.build pb/hw/meson.build
+--- pa/hw/meson.build	2026-11-30 23:05:44.000000000 +0500
++++ pb/hw/meson.build	2026-12-01 16:37:51.401713655 +0500
+@@ -1,4 +1,5 @@
+ # Enter target code first to reuse variables associated
++subdir('alm')
+ subdir('alpha')
+ subdir('arm')
+ subdir('avr')
+diff -ruN pa/hw/misc/Kconfig pb/hw/misc/Kconfig
+--- pa/hw/misc/Kconfig	2026-11-30 23:05:44.000000000 +0500
++++ pb/hw/misc/Kconfig	2026-12-01 16:37:51.401785571 +0500
+@@ -257,4 +257,7 @@
+ config XLNX_ZYNQ_DDRC
+     bool
+ 
++config ALM_BRIDGE
++    bool
++
+ source macio/Kconfig
+diff -ruN pa/hw/misc/meson.build pb/hw/misc/meson.build
+--- pa/hw/misc/meson.build	2026-11-30 23:05:44.000000000 +0500
++++ pb/hw/misc/meson.build	2026-12-01 16:37:51.401851515 +0500
+@@ -168,3 +168,5 @@
+ 
+ # HPPA devices
+ system_ss.add(when: 'CONFIG_LASI', if_true: files('lasi.c'))
++
++system_ss.add(when: 'CONFIG_ALM_BRIDGE', if_true: files('alm_bridge.c', 'alm_screen.c'))
+diff -ruN pa/hw/timer/Kconfig pb/hw/timer/Kconfig
+--- pa/hw/timer/Kconfig	2026-11-30 23:05:45.000000000 +0500
++++ pb/hw/timer/Kconfig	2026-12-01 16:37:51.401926888 +0500
+@@ -65,3 +65,6 @@
+ 
+ config AVR_TIMER16
+     bool
++
++config ALM_PIT
++    bool
+diff -ruN pa/hw/timer/meson.build pb/hw/timer/meson.build
+--- pa/hw/timer/meson.build	2026-11-30 23:05:45.000000000 +0500
++++ pb/hw/timer/meson.build	2026-12-01 16:37:51.401984357 +0500
+@@ -34,3 +34,5 @@
+ system_ss.add(when: 'CONFIG_SIFIVE_PWM', if_true: files('sifive_pwm.c'))
+ 
+ system_ss.add(when: 'CONFIG_AVR_TIMER16', if_true: files('avr_timer16.c'))
++
++system_ss.add(when: 'CONFIG_ALM_PIT', if_true: files('alm_pit.c'))
+diff -ruN pa/include/exec/gdbstub.h pb/include/exec/gdbstub.h
+--- pa/include/exec/gdbstub.h	2026-11-30 23:05:45.000000000 +0500
++++ pb/include/exec/gdbstub.h	2026-12-01 16:48:04.989087887 +0500
+@@ -60,6 +60,16 @@
+ bool gdbserver_start(const char *port_or_device, Error **errp);
+ 
+ /**
++ * gdb_attached() - Tell whether a debugger is attached.
++ *
++ * In system emulation, returns true while a debugger is connected to the
++ * gdb server and has not detached, so that a stop of the CPU is reported
++ * to it. Alm stops the machine at the end of a run instead of exiting
++ * while one is.
++ */
++bool gdb_attached(void);
++
++/**
+  * gdb_feature_builder_init() - Initialize GDBFeatureBuilder.
+  * @builder: The builder to be initialized.
+  * @feature: The feature to be filled.
+diff -ruN pa/include/exec/poison.h pb/include/exec/poison.h
+--- pa/include/exec/poison.h	2026-11-30 23:05:45.000000000 +0500
++++ pb/include/exec/poison.h	2026-12-01 16:37:51.402054580 +0500
+@@ -21,6 +21,7 @@
+ #pragma GCC poison TARGET_ABI_MIPSO32
+ #pragma GCC poison TARGET_MIPS64
+ #pragma GCC poison TARGET_ABI_MIPSN64
++#pragma GCC poison TARGET_ALM
+ #pragma GCC poison TARGET_OR1K
+ #pragma GCC poison TARGET_PPC
+ #pragma GCC poison TARGET_PPC64
+diff -ruN pa/include/hw/core/boards.h pb/include/hw/core/boards.h
+--- pa/include/hw/core/boards.h	2026-11-30 23:05:45.000000000 +0500
++++ pb/include/hw/core/boards.h	2026-12-01 16:43:58.613403481 +0500
+@@ -262,6 +262,10 @@
+  * @get_valid_cpu_types:
+  *    Returns a list of valid CPU types for this board. May be NULL
+  *    if not needed.
++ * @exact_ram_size:
++ *    If true, the RAM size of "-m" is taken as it is; otherwise it is
++ *    rounded up to a multiple of 8 KB. The asc2 machine of Alm takes RAM
++ *    in steps of 4 KB and refuses a size that is not one.
+  */
+ struct MachineClass {
+     /*< private >*/
+@@ -300,6 +304,7 @@
+     const char *default_nic;
+     GPtrArray *compat_props;
+     ram_addr_t default_ram_size;
++    bool exact_ram_size;
+     const char *default_cpu_type;
+     bool default_kernel_irqchip_split;
+     bool option_rom_has_mr;
+diff -ruN pa/include/qemu/base-arch-defs.h pb/include/qemu/base-arch-defs.h
+--- pa/include/qemu/base-arch-defs.h	2026-11-30 23:05:45.000000000 +0500
++++ pb/include/qemu/base-arch-defs.h	2026-12-01 16:37:51.402121877 +0500
+@@ -31,6 +31,7 @@
+     QEMU_ARCH_XTENSA =      (1UL << SYS_EMU_TARGET_XTENSA) |
+                             (1UL << SYS_EMU_TARGET_XTENSAEB),
+     QEMU_ARCH_OR1K =        (1UL << SYS_EMU_TARGET_OR1K),
++    QEMU_ARCH_ALM =         (1UL << SYS_EMU_TARGET_ALM),
+     QEMU_ARCH_TRICORE =     (1UL << SYS_EMU_TARGET_TRICORE),
+     QEMU_ARCH_HPPA =        (1UL << SYS_EMU_TARGET_HPPA),
+     QEMU_ARCH_RISCV =       (1UL << SYS_EMU_TARGET_RISCV32) |
+diff -ruN pa/linux-user/elfload.c pb/linux-user/elfload.c
+--- pa/linux-user/elfload.c	2026-12-01 16:16:21.851367459 +0500
++++ pb/linux-user/elfload.c	2026-12-01 16:23:08.058259836 +0500
+@@ -417,8 +417,15 @@
+     if (info->exec_stack) {
+         prot |= PROT_EXEC;
+     }
++#ifdef TARGET_STACK_TOP
++    /* The target's kernel puts the top of the stack at a fixed address. */
++    error = target_mmap(TARGET_STACK_TOP - size - guard, size + guard, prot,
++                        MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE,
++                        -1, 0);
++#else
+     error = target_mmap(0, size + guard, prot,
+                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++#endif
+     if (error == -1) {
+         perror("mmap stack");
+         exit(-1);
+diff -ruN pa/linux-user/meson.build pb/linux-user/meson.build
+--- pa/linux-user/meson.build	2026-11-30 23:05:45.000000000 +0500
++++ pb/linux-user/meson.build	2026-12-01 16:37:51.402192130 +0500
+@@ -40,6 +40,7 @@
+                      arguments: ['-o', '@OUTPUT@', '@EXTRA_ARGS@', '@INPUT@'])
+ 
+ subdir('aarch64')
++subdir('alm')
+ subdir('alpha')
+ subdir('arm')
+ subdir('hexagon')
+diff -ruN pa/linux-user/mmap.c pb/linux-user/mmap.c
+--- pa/linux-user/mmap.c	2026-12-01 16:16:21.851367459 +0500
++++ pb/linux-user/mmap.c	2026-12-01 16:23:08.058488799 +0500
+@@ -145,6 +145,14 @@
+     }
+ #elif defined(TARGET_HPPA)
+     valid |= PROT_GROWSDOWN | PROT_GROWSUP;
++#elif defined(TARGET_ALM)
++    /*
++     * Alm cannot write or run a page that it may not read, so any right
++     * gives the rights to read and to run, as the kernel maps the page.
++     */
++    if (prot & (PROT_READ | PROT_WRITE | PROT_EXEC)) {
++        page_flags |= PAGE_READ | PAGE_EXEC;
++    }
+ #endif
+ 
+     return prot & ~valid ? 0 : page_flags;
+diff -ruN pa/linux-user/qemu.h pb/linux-user/qemu.h
+--- pa/linux-user/qemu.h	2026-12-01 16:16:21.851367459 +0500
++++ pb/linux-user/qemu.h	2026-12-01 16:23:08.058627030 +0500
+@@ -123,7 +123,7 @@
+     target_ulong orig_ax;
+ #endif
+     abi_ulong child_tidptr;
+-#ifdef TARGET_M68K
++#if defined(TARGET_M68K) || defined(TARGET_ALM)
+     abi_ulong tp_value;
+ #endif
+ #if defined(TARGET_AARCH64)
+diff -ruN pa/linux-user/syscall_defs.h pb/linux-user/syscall_defs.h
+--- pa/linux-user/syscall_defs.h	2026-11-30 23:05:45.000000000 +0500
++++ pb/linux-user/syscall_defs.h	2026-12-01 16:37:51.402350399 +0500
+@@ -74,7 +74,8 @@
+     || defined(TARGET_M68K)                                             \
+     || defined(TARGET_S390X) || defined(TARGET_OR1K)                    \
+     || defined(TARGET_RISCV)                                            \
+-    || defined(TARGET_XTENSA) || defined(TARGET_LOONGARCH64)
++    || defined(TARGET_XTENSA) || defined(TARGET_LOONGARCH64)            \
++    || defined(TARGET_ALM)
+ 
+ #define TARGET_IOC_SIZEBITS     14
+ #define TARGET_IOC_DIRBITS      2
+@@ -1977,7 +1978,8 @@
+ };
+ 
+ #elif defined(TARGET_OR1K) \
+-    || defined(TARGET_RISCV) || defined(TARGET_HEXAGON) || defined(TARGET_LOONGARCH)
++    || defined(TARGET_RISCV) || defined(TARGET_HEXAGON) || defined(TARGET_LOONGARCH) \
++    || defined(TARGET_ALM)
+ 
+ /* These are the asm-generic versions of the stat and stat64 structures */
+ 
+diff -ruN pa/monitor/hmp-cmds.c pb/monitor/hmp-cmds.c
+--- pa/monitor/hmp-cmds.c	2026-11-30 23:05:45.000000000 +0500
++++ pb/monitor/hmp-cmds.c	2026-12-01 19:25:40.600927966 +0500
+@@ -637,8 +637,12 @@
+         }
+         if (is_physical) {
+             AddressSpace *as = cs ? cs->as : &address_space_memory;
+-            MemTxResult r = address_space_read(as, addr,
+-                                               MEMTXATTRS_UNSPECIFIED, buf, l);
++            MemTxAttrs attrs = MEMTXATTRS_UNSPECIFIED;
++            MemTxResult r;
++
++            /* A debugger's access, as cpu_translate_for_debug() marks one */
++            attrs.debug = 1;
++            r = address_space_read(as, addr, attrs, buf, l);
+             if (r != MEMTX_OK) {
+                 monitor_printf(mon, " Cannot access memory\n");
+                 break;
+diff -ruN pa/qapi/machine.json pb/qapi/machine.json
+--- pa/qapi/machine.json	2026-11-30 23:05:45.000000000 +0500
++++ pb/qapi/machine.json	2026-12-01 16:37:51.402619978 +0500
+@@ -30,6 +30,8 @@
+ #
+ # @hexagon: since 11.0
+ #
++# @alm: since 11.1
++#
+ # .. note:: The resulting QMP strings can be appended to the
+ #    "qemu-system-" prefix to produce the corresponding QEMU
+ #    executable name.  This is true even for "qemu-system-x86_64".
+@@ -37,7 +39,7 @@
+ # Since: 3.0
+ ##
+ { 'enum' : 'SysEmuTarget',
+-  'data' : [ 'aarch64', 'alpha', 'arm', 'avr', 'hexagon', 'hppa', 'i386',
++  'data' : [ 'aarch64', 'alm', 'alpha', 'arm', 'avr', 'hexagon', 'hppa', 'i386',
+              'loongarch64', 'm68k', 'microblaze', 'mips', 'mips64',
+              'mips64el', 'mipsel', 'or1k', 'ppc',
+              'ppc64', 'riscv32', 'riscv64', 'rx', 's390x', 'sh4',
+diff -ruN pa/target/Kconfig pb/target/Kconfig
+--- pa/target/Kconfig	2026-11-30 23:05:45.000000000 +0500
++++ pb/target/Kconfig	2026-12-01 16:37:51.402759302 +0500
+@@ -1,3 +1,4 @@
++source alm/Kconfig
+ source alpha/Kconfig
+ source arm/Kconfig
+ source avr/Kconfig
+diff -ruN pa/target/meson.build pb/target/meson.build
+--- pa/target/meson.build	2026-11-30 23:05:45.000000000 +0500
++++ pb/target/meson.build	2026-12-01 16:37:51.402828302 +0500
+@@ -1,3 +1,4 @@
++subdir('alm')
+ subdir('alpha')
+ subdir('arm')
+ subdir('avr')

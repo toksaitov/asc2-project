@@ -1,0 +1,6 @@
+# The files of the initramfs of the test of the kernel with the MMU, for the
+# kernel's gen_init_cpio: the program, and the device that prints its lines.
+# The build puts the path of the program in place of @INIT@.
+dir /dev 0755 0 0
+nod /dev/kmsg 0600 0 0 c 1 11
+file /init @INIT@ 0755 0 0

@@ -7,6 +7,16 @@
     into three registers, and the status register tells when the command has
     ended. The end also raises the interrupt line of the RP2040.
 
+    Each sector is checked from end to end by its sum, the sum of its words,
+    since the CPU reads the buffer over the bus. Before a write the kernel
+    writes the sum of the buffer to a register, and the RP2040 writes the
+    sector only if the buffer has that sum in its RAM. After a read the
+    kernel sums the buffer and writes the sum, and the RP2040 compares it
+    with the sum of the sector that it has put there. When the sums differ,
+    the command is run again, up to `DISK_TRIES` times in all. The sum is
+    in assembly, `disk_sum.s`: it reads every word of the sector over the
+    bus, and in C it would take several times the instructions.
+
     A read ends before the CPU can ask twice, so the kernel waits for it in a
     loop. A write takes tens of milliseconds, and the process sleeps until the
     interrupt, so that other processes run meanwhile. Before the first process
@@ -47,6 +57,8 @@
 
 #define MAX_SECTORS 0x40000 // sectors of the largest disk that the kernel looks for: 1 GB
 
+#define DISK_TRIES 3 // times that a command is run while the sums of its sector differ
+
 typedef struct cache_entry
 {
     uint32_t sector;
@@ -63,26 +75,44 @@ static uint32_t cache_data[CACHE_SECTORS][SEC_SIZE / sizeof(uint32_t)];
 static uint32_t uses;    // counts the uses of the cache
 static uint32_t sectors; // size of the disk
 
+// Returns the sum of a sector's buffer: the sum of its words, modulo 2^32 (`disk_sum.s`)
+uint32_t sum_sector(const void *buf);
+
 /*
     Runs a command on a sector with a buffer and waits for its end. Returns
-    false if the disk has refused it.
+    false if the disk has refused it, or if the sums of the sector have
+    differed at every try.
 */
 static bool run_command(uint32_t command, uint32_t sector, void *buf)
 {
-    write_rp(RP_DISK_SEC_ADDR, sector);
-    write_rp(RP_DISK_BUF_ADDR, KERN_TO_PHYS(buf));
-    write_rp(RP_DISK_CMD_ADDR, command);
+    for (uint32_t try = 0; try < DISK_TRIES; ++try) {
+        write_rp(RP_DISK_SEC_ADDR, sector);
+        write_rp(RP_DISK_BUF_ADDR, KERN_TO_PHYS(buf));
+        if (command == RP_DISK_CMD_WRITE) {
+            write_rp(RP_DISK_SUM_ADDR, sum_sector(buf));
+        }
+        write_rp(RP_DISK_CMD_ADDR, command);
 
-    while (read_rp(RP_DISK_STAT_ADDR) & RP_DISK_FLAG_BUSY) {
-        if (command == RP_DISK_CMD_WRITE && current_proc != NULL) {
-            sleep(cache);
+        while (read_rp(RP_DISK_STAT_ADDR) & RP_DISK_FLAG_BUSY) {
+            if (command == RP_DISK_CMD_WRITE && current_proc != NULL) {
+                sleep(cache);
+            }
+        }
+
+        // The end of a command asks for an interrupt until the kernel says that it has seen it
+        write_rp(RP_IRQ_STAT_ADDR, RP_IRQ_FLAG_DISK);
+
+        uint32_t stat = read_rp(RP_DISK_STAT_ADDR);
+        if (command == RP_DISK_CMD_READ && !(stat & RP_DISK_FLAG_ERROR)) {
+            write_rp(RP_DISK_SUM_ADDR, sum_sector(buf));
+            stat = read_rp(RP_DISK_STAT_ADDR);
+        }
+        if (!(stat & RP_DISK_FLAG_SUM)) {
+            return !(stat & RP_DISK_FLAG_ERROR);
         }
     }
 
-    // The end of a command asks for an interrupt until the kernel says that it has seen it
-    write_rp(RP_IRQ_STAT_ADDR, RP_IRQ_FLAG_DISK);
-
-    return !(read_rp(RP_DISK_STAT_ADDR) & RP_DISK_FLAG_ERROR);
+    return false;
 }
 
 void handle_disk_irq(void)

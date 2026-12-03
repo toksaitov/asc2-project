@@ -49,7 +49,7 @@ def run(seed,ANIMALS=24,ROOM=400,L=16,limit=20000,halve=False,stuck=0,margin=0,w
                     k+=1+r
                     if k>2: k-=3
             elif wolfrule.startswith('rand'):
-                p=int(wolfrule[4:])   # of 16: how often a line other than the smallest is taken
+                p=int(wolfrule[4:]) # of 16: how often a line other than the smallest is taken
                 order=sorted(range(3),key=lambda i:s[i])
                 r=f.rnd()&15
                 k=order[0] if r>=p else order[1+((r>>0)&1)] if wolfrule.endswith('x') else (order[0] if r>=p else order[1+(f.rnd()&1)])

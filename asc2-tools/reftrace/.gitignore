@@ -1,2 +1,5 @@
 *.dSYM/
 asc_reftrace
+asc_reftrace_8m
+build/
+asc_reftrace_tang

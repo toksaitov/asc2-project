@@ -1,4 +1,5 @@
-# Tiny Tapeout design flow for TTSKY26e (as of 2026-11-21)
+Tiny Tapeout design flow for TTSKY26e (as of 2026-11-21)
+========================================================
 
 Scope: the SKY130 project template, the build and check flow, tile capacity, and what a first-time submitter must not miss.
 All facts retrieved 2026-11-21 unless noted. "UNCERTAIN" marks things I could not confirm from an official source.
@@ -46,10 +47,10 @@ Fields under `project:`:
 * `yaml_version: 6`: "Do not change!". Any other value is an error.
 
 Section `pinout:`:
-* Keys ui[0..7], uo[0..7], uio[0..7] must all exist. "DO NOT delete or add any pins."
+* Keys `ui[0..7]`, `uo[0..7]`, `uio[0..7]` must all exist. "DO NOT delete or add any pins."
 * At least one pin must have a non-empty name, or the docs check fails with "Please fill in the 'pinout' section".
 * Extra keys are an error.
-* It feeds the datasheet. Use names like REQ, ACK, IRQ, D0..D7.
+* It feeds the datasheet. Use names like `REQ`, `ACK`, `IRQ`, `D0..D7`.
 
 ## 3. src/config.json (LibreLane config)
 
@@ -60,7 +61,7 @@ User-adjustable knobs (above the "DO NOT CHANGE ANYTHING BELOW THIS POINT" line)
 * `CLOCK_PERIOD`: 20 (ns, so 50 MHz). "Increase this in case you are getting setup time violations."
 * `PL_RESIZER_HOLD_SLACK_MARGIN`: 0.1, `GRT_RESIZER_HOLD_SLACK_MARGIN`: 0.05. Raise for hold violations.
 * `RUN_LINTER`: 1, `LINTER_INCLUDE_PDK_MODELS`: 1. "Disabling the linter is not recommended!"
-* `CLOCK_PORT`: "clk". For a second clock see the FAQ (needs your own SDC).
+* `CLOCK_PORT`: `"clk"`. For a second clock see the FAQ (needs your own SDC).
 
 Fixed part (do not change):
 * RUN_KLAYOUT_XOR 0, RUN_KLAYOUT_DRC 0, DESIGN_REPAIR_BUFFER_OUTPUT_PORTS 0, TOP/BOTTOM_MARGIN_MULT 1, LEFT/RIGHT_MARGIN_MULT 6, FP_SIZING "absolute", GRT_ALLOW_CONGESTION 1, FP_IO_HLENGTH/VLENGTH 2, FP_PDN_VPITCH 38.87, RUN_CTS 1, FP_PDN_MULTILAYER 0, MAGIC_DEF_LABELS 0, MAGIC_WRITE_LEF_PINONLY 1.
@@ -124,7 +125,7 @@ Timing constraints:
 Port and naming rules:
 * Top module name starts with `tt_um_` and is unique.
   * Source: https://tinytapeout.com/hdl/important/, retrieved 2026-11-21; project_info.py.
-* Exact port list: clk, ena, rst_n (1-bit inputs), ui_in[7:0], uio_in[7:0] (inputs), uo_out[7:0], uio_out[7:0], uio_oe[7:0] (outputs). Missing, wrong width, wrong direction, or any extra port is an error.
+* Exact port list: `clk`, `ena`, `rst_n` (1-bit inputs), `ui_in[7:0]`, `uio_in[7:0]` (inputs), `uo_out[7:0]`, `uio_out[7:0]`, `uio_oe[7:0]` (outputs). Missing, wrong width, wrong direction, or any extra port is an error.
   * Source: check_ports in project.py, tt-support-tools clone; https://tinytapeout.com/hdl/important/.
 * "All output pins must be assigned. If not used, assign to 0."
   * Source: src/project.v in the template clone.
@@ -152,7 +153,7 @@ RTL rules:
 
 Source: test/ folder in the template clone.
 * test/tb.v instantiates the top module (rename `tt_um_example`). It dumps tb.fst. Under `GL_TEST` it adds VPWR=1 and VGND=0 power ports.
-* test/test.py: cocotb test. Starts a 10 us clock (100 kHz), sets ena=1, ui_in=0, uio_in=0, holds rst_n=0 for 10 cycles, then checks outputs.
+* test/test.py: cocotb test. Starts a 10 us clock (100 kHz), sets `ena=1`, `ui_in=0`, `uio_in=0`, holds `rst_n=0` for 10 cycles, then checks outputs.
 * test/Makefile: SIM=icarus, TOPLEVEL=tb, COCOTB_TEST_MODULES=test, PROJECT_SOURCES=project.v (edit this). `-I src` is on the include path.
   * GL mode (`make GATES=yes`): adds -DGL_TEST -DFUNCTIONAL -DUSE_POWER_PINS -DSIM -DUNIT_DELAY=#1, the sky130_fd_sc_hd primitives, and test/gate_level_netlist.v.
 * CI checks results with `python -m cocotb_tools.check_results results.xml` (make alone returns success even on failure).
@@ -245,7 +246,7 @@ ESTIMATE (mine, not from TT), for sizing the 32-bit CPU:
   * Source: tech.py (Sky130Tech.tt_corner), tt-support-tools clone; power gating details in tt-io.md.
 * Clock: template default 50 MHz (CLOCK_PERIOD 20 ns). IO pads limit about 66 MHz in, 33 MHz out (see tt-io.md). The FAQ for TT04-TT10 says top clock "At least 50MHz".
   * Source: src/config.json; https://tinytapeout.com/specs/clock/; https://tinytapeout.com/faq/#what-is-the-top-clock-speed, retrieved 2026-11-21.
-* Always reset explicitly. ena is 1 whenever the design is powered (template comment).
+* Always reset explicitly. `ena` is 1 whenever the design is powered (template comment).
 * Enable Actions and GitHub Pages on the repo before the first push of real work.
 * Keep the copyright header and Apache-2.0 notice correct; respect licenses of any reused code.
   * Source: https://tinytapeout.com/faq/#how-do-i-correctly-attribute-authorship-for-a-project, retrieved 2026-11-21.
@@ -256,11 +257,11 @@ ESTIMATE (mine, not from TT), for sizing the 32-bit CPU:
 
 Set up and run once on Tiny Tapeout's unchanged example project, in `~/ttsetup/smoke`. The test step passed (1 test, Icarus Verilog 13.0, cocotb 2.1.0) and the layout step ended with a GDS file and 2.786 percent utilization for the example in 1x1.
 
-* Tools: Homebrew `python@3.13` (3.13.18) and `icarus-verilog` (13.0). A Python environment in `~/ttsetup/venv` holds the requirements of `tt-support-tools` (commit 0922544), `librelane==3.0.14`, and the template's [test/requirements.txt](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/test/requirements.txt). The system Python is 3.15, and the pinned packages are built for 3.13.
+* Tools: Homebrew `python@3.13` (3.13.18) and `icarus-verilog` (13.0). A Python environment in `~/ttsetup/venv` holds the requirements of `tt-support-tools` (commit 0922544), `librelane==3.0.14`, and the template's [ttsky26e-almurut2/test/requirements.txt](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/test/requirements.txt). The system Python is 3.15, and the pinned packages are built for 3.13.
 * The LibreLane Docker image `ghcr.io/librelane/librelane:3.0.14` and the SKY130 library in `~/.ciel` were on the disk already and were used as they were.
-* Commands, from the project directory: `source ~/ttsetup/venv/bin/activate`, `export PDK=sky130A LIBRELANE_TAG=3.0.14`, `./tt/tt_tool.py --create-user-config`, `./tt/tt_tool.py --harden`, `./tt/tt_tool.py --print-stats`; the tests with `make -B` in [test/](https://github.com/toksaitov/ttsky26e-almurut2/tree/main/test).
+* Commands, from the project directory: `source ~/ttsetup/venv/bin/activate`, `export PDK=sky130A LIBRELANE_TAG=3.0.14`, `./tt/tt_tool.py --create-user-config`, `./tt/tt_tool.py --harden`, `./tt/tt_tool.py --print-stats`; the tests with `make -B` in [ttsky26e-almurut2/test/](https://github.com/toksaitov/ttsky26e-almurut2/tree/main/test).
 * What `tt_tool.py` refused, found by running it:
-  * [info.yaml](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/info.yaml) with an empty title, author, or description ("Project title cannot be empty").
+  * [ttsky26e-almurut2/info.yaml](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/info.yaml) with an empty title, author, or description ("Project title cannot be empty").
   * A project directory that is not a git repository with a remote (`InvalidGitRepositoryError`); the remote's URL is read, not contacted.
   * A `tt/` directory that is not itself a git clone of `tt-support-tools`.
 
@@ -270,10 +271,10 @@ Set up and run once on Tiny Tapeout's unchanged example project, in `~/ttsetup/s
 
 * Size of this part: 1207 cells without fill and tap cells, 228 of them flip-flops. Cell area: 4850 um2 of flip-flops, 5384 um2 of logic, 3117 um2 of buffers that the tools added for timing, about 600 um2 of clock cells. The tool reports 3.965 percent utilization of the 8x2 area (311133 um2 die, 302420 um2 core).
 * Timing at the 20 ns clock of the template: worst setup slack 7.9 ns in the slow corner (100 C, 1.60 V), worst hold slack 0.105 ns in the fast corner. The slow corner reports 158 slew violations, as warnings; the run with the whole chip must look at them again.
-* SystemVerilog: the flow took `logic` ports, `always_ff`, `always_comb`, `typedef enum`, `localparam`, a `parameter int`, and the indexed part-select of [asc_bus.sv](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/src/asc_bus.sv) without a change, through its Verilator lint and through Yosys.
+* SystemVerilog: the flow took `logic` ports, `always_ff`, `always_comb`, `typedef enum`, `localparam`, a `parameter int`, and the indexed part-select of [ttsky26e-almurut2/src/asc_bus.sv](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/src/asc_bus.sv) without a change, through its Verilator lint and through Yosys.
 * A `timescale` line in our files made Verilator inside the flow print 446 warnings (`TIMESCALEMOD`), one for every cell model of the PDK, which has none. The chip's files now have no `timescale` line, and the lint step prints no warning. A simulation sets the unit with `--timescale 1ns/1ps`.
 * The port check of `tt_tool.py` reads the first file of `source_files` alone and falls back to all files. The file of the top module goes first.
-* The project that the tools see is put together in `build/project/`: the sources side by side in [src/](https://github.com/toksaitov/ttsky26e-almurut2/tree/main/src), a clone of `tt-support-tools` in `tt/` (the path of the DEF template is relative to [src/](https://github.com/toksaitov/ttsky26e-almurut2/tree/main/src), so a link to a clone elsewhere would not be seen inside Docker), and a git repository with a remote.
+* The project that the tools see is put together in `build/project/`: the sources side by side in [ttsky26e-almurut2/src/](https://github.com/toksaitov/ttsky26e-almurut2/tree/main/src), a clone of `tt-support-tools` in `tt/` (the path of the DEF template is relative to [ttsky26e-almurut2/src/](https://github.com/toksaitov/ttsky26e-almurut2/tree/main/src), so a link to a clone elsewhere would not be seen inside Docker), and a git repository with a remote.
 
 
 ## 14. The whole chip at three sizes (2026-11-22)
@@ -301,7 +302,7 @@ Timing:
     * 20 ns: the longest path takes 12.0 ns in the typical corner and 22.7 ns in the slowest one. The typical corner has 8.0 ns to spare and the fast corner 10.8 ns; the slowest corner misses by up to 2.7 ns, with 341 paths too slow in it. 111597 um2 of cells.
     * 40 ns: the longest path takes 40.5 ns in the slowest corner, a miss by 0.5 ns. An earlier form of the chip met the same period by 1.1 ns. This is noise around zero.
     * 50 ns: the longest path takes 40.5 ns again, so 9.5 ns are to spare in the slowest corner and 30.3 ns in the typical one. From 40 ns up the chip has the cells of its slowest form. 111277 um2 of cells.
-* The area is the same at every period, and a shorter period gives a faster chip. [config.json](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/src/config.json) therefore asks for 20 ns, the period of the template: the chip is about twice as fast as with 40 ns, and its report shows setup violations in the slowest corner. They do not matter at the clock that the RP2040 gives, 12.5 MHz on the bench, a period of 80 ns.
+* The area is the same at every period, and a shorter period gives a faster chip. [ttsky26e-almurut2/src/config.json](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/src/config.json) therefore asks for 20 ns, the period of the template: the chip is about twice as fast as with 40 ns, and its report shows setup violations in the slowest corner. They do not matter at the clock that the RP2040 gives, 12.5 MHz on the bench, a period of 80 ns.
 * The last official run (6x2, 20 ns): 13042 cells, 111597 um2, 49.4 percent of the area (43.7 percent by `--print-stats`), 426303 um of wire, 0 DRC errors, LVS clean, 0 antenna violations, no hold violation.
 * Hold: the smallest slack is 0.104 ns, in the fast corner, after the 0.25 ns of clock uncertainty that the flow's own constraints subtract. It is the same at every period.
 * Settings that were tried for 20 ns in the slowest corner, all worse than the default: `SYNTH_STRATEGY` set to `DELAY 1` (a miss by 6.9 ns) and to `DELAY 4` (4.9 ns); `SYNTH_ADDER_TYPE` set to `CSA` (3.6 ns); the same with `SYNTH_SIZING` and `SYNTH_ABC_BUFFERING` (3.5 ns). The longest paths start at the state of the CPU, go through the adder of the ALU, and end in the trap record (`cr1`, `cr2`, `cr5`) and in the translations. 20 ns in the slowest corner needs a change of the hardware description, not of a setting. (Section 16 has what was tried after this.)
@@ -339,7 +340,7 @@ A few tries were made to have the chip sure at 50 MHz, to be dropped if they cos
 * Two changes of the hardware description (the user stack pointer read as a control register without the multiplexer of the register file, and the translations read by an OR of the matching entry in place of a choice by its number), with the settings as they are: 4.8 ns.
 * The two changes and the settings of the third line: 4.8 ns.
 
-A run repeated with nothing changed gives the same layout and the same numbers. The five layouts above span 23.4 to 24.8 ns; the best of them gains 0.3 ns and the others lose up to 1.1 ns, with no pattern, so no try is a gain worth its risk, and none was kept: [config.json](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/src/config.json) and the hardware description are as they were. In the layout that is kept, the 317 slow paths of the slowest corner start at three registers: 153 at the register with the kind of the memory access, 118 at the state of the CPU, and 46 at the instruction register; the slowest one goes from the instruction register to the overflow flag. All of them have the same shape: a register is decoded into the choice of the operands or of the address, the result passes the adder of the ALU or the comparison of the translations, and it is stored, all in one clock. To be sure of 20 ns the CPU would have to decode a clock ahead and keep the choices in registers, which changes the heart of a CPU that every test has passed; that is not a small try, and it was not done.
+A run repeated with nothing changed gives the same layout and the same numbers. The five layouts above span 23.4 to 24.8 ns; the best of them gains 0.3 ns and the others lose up to 1.1 ns, with no pattern, so no try is a gain worth its risk, and none was kept: [ttsky26e-almurut2/src/config.json](https://github.com/toksaitov/ttsky26e-almurut2/blob/main/src/config.json) and the hardware description are as they were. In the layout that is kept, the 317 slow paths of the slowest corner start at three registers: 153 at the register with the kind of the memory access, 118 at the state of the CPU, and 46 at the instruction register; the slowest one goes from the instruction register to the overflow flag. All of them have the same shape: a register is decoded into the choice of the operands or of the address, the result passes the adder of the ALU or the comparison of the translations, and it is stored, all in one clock. To be sure of 20 ns the CPU would have to decode a clock ahead and keep the choices in registers, which changes the heart of a CPU that every test has passed; that is not a small try, and it was not done.
 
 What the chip does, then: in the typical corner the longest path takes about 12 ns (80 MHz). In the slowest corner it takes 23.7 ns in the layout that is kept (42 MHz), and up to 24.8 ns in the tries. The number to promise is 37.5 MHz, a clock that the RP2350 can make from 150 MHz, with a little room. The bench runs at 12.5 MHz, and the bus to the RP2350, not the chip, sets the speed of the whole machine.
 

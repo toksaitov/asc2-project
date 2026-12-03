@@ -15,7 +15,7 @@ make
 
 * `-p` starts the machine paused.
 * `-k` sends the keys to the keyboard controller. Without it the keys go to the console.
-* `-d` gives the machine a disk. The file is written back at exit, so it keeps what the machine has written to it.
+* `-d` gives the machine a disk. The emulator opens the file for writing and holds an exclusive lock until exit. Guest writes change the mapped file, which the emulator flushes at exit. Use a separate copy to run another machine.
 
 The binary is a firmware image made by the assembler in [../asc2-assembler/](../asc2-assembler/):
 
@@ -26,11 +26,17 @@ The binary is a firmware image made by the assembler in [../asc2-assembler/](../
 
 The screen has three panels: the CPU and the devices on the left, the console in the middle, and physical memory on the right. `ctrl+c` exits, and `ctrl+z` pauses or continues. While the machine is paused, `s` runs one instruction, `j` and `k` scroll the memory panel, and `g` and `G` jump to the start of RAM and of the boot ROM.
 
+The machine has 192 KB of RAM. Another amount is set when the emulator is built, in bytes: a multiple of the 4 KB page, up to the 8 MB (`0x800000`) that end where the boot ROM starts. `-B` builds `asc` again though its sources have not changed.
+
+```bash
+make -B RAM_SIZE=0x800000
+```
+
 `asc` is an `ncurses` program and needs a terminal. Tests and scripts use `../asc2-tools/reftrace/asc_reftrace`, which runs the same [asc.h](asc.h) with no screen.
 
-## The Machine
+## Machine
 
-ASC2 is a 32-bit computer in two parts. The chip, Almurut II, holds the CPU, the AI accelerator, an interrupt controller, a timer, and a keyboard controller. A microcontroller next to it, the RP2040 of the bench, is its bridge to memory, storage, and peripherals: it answers every memory access over a narrow bus and serves RAM, the boot ROM, a console, a disk, a clock, a screen, and a button. The emulator is both parts.
+ASC2 is a 32-bit computer in two parts. The chip, Almurut II, holds the CPU with its MMU, its instruction cache, and the AI accelerator, and beside it a bus unit, a debug port, a keyboard controller, an interrupt controller, and a timer. A microcontroller next to it, an RP2040 or an RP2350, is its bridge to memory, storage, and peripherals: it answers every memory access over a narrow bus and serves RAM, the boot ROM, a console, a disk, a clock, a screen, and a button. The emulator is both parts.
 
 The sections below are a map. The rules themselves are in the comments of [asc.h](asc.h), and every program in [../asc2-tests/asm/](../asc2-tests/asm/) explains one part of the machine and checks it.
 
@@ -41,7 +47,7 @@ The sections below are a map. The rules themselves are in the comments of [asc.h
 * `ip`: the address of the current instruction. A write to it is a jump.
 * `flags`: C (carry), Z (zero), S (sign), O (overflow), I (interrupts are on), and U (user mode).
 * `cr0`-`cr8`: the control registers of the kernel.
-* `w0`-`w2`, `x0`-`x2`: the weights and the inputs of the array of the dot products.
+* `w0`-`w2`, `x0`-`x2`: the weights and the inputs of the AI accelerator.
 
 Kernel mode and user mode have a stack pointer each, and `sp` names the one of the current mode. A user program cannot change I or U, and it cannot use the control registers.
 
@@ -68,8 +74,8 @@ The instruction set is called Alm. An instruction is one 32-bit word: an 8-bit o
 | `and`, `test`, `or`, `xor`, `not`                                      | logic                                                                                  |
 | `shl`, `shr`, `sar`                                                    | shifts                                                                                 |
 | `mul`, `dot4`                                                          | the low 32 bits of a product; four products of signed bytes, added to a register       |
-| `popcnt`, `ssat`, `usat`                                               | the count of the bits that are set; a value held in -128 to 127, or in 0 to 127       |
-| `dotv`, `dotm`, `learn`, `xsh`, moves of `w0`-`w2` and `x0`-`x2`       | the array of the dot products, described below                                         |
+| `popcnt`, `ssat`, `usat`                                               | the count of the bits that are set; a value held in -128 to 127, or in 0 to 127        |
+| `dotv`, `dotm`, `learn`, `xsh`, moves of `w0`-`w2` and `x0`-`x2`       | the AI accelerator, described below                                                    |
 | `jmp`, `je`, `jne`, `jl`, `jge`, `jle`, `jg`, `jb`, `jae`, `jbe`, `ja` | jumps to a label or to the address in a register                                       |
 | `sete`, `setne`, and the other eight conditions                        | 1 or 0 from a condition                                                                |
 | `call`, `ret`                                                          | subroutines                                                                            |
@@ -78,9 +84,9 @@ The instruction set is called Alm. An instruction is one 32-bit word: an 8-bit o
 
 The source of an arithmetic, logic, or shift instruction is a register or an immediate value. A word that is not an instruction raises an exception. The table of opcodes is `INST_ENC_TABLE` in [asc.h](asc.h).
 
-### The Array of the Dot Products
+### AI Accelerator
 
-A neuron multiplies its inputs by its weights and adds the products up. `dot4` does this for four pairs of signed bytes that it finds in two registers. The array does it for twelve pairs that stay on the chip: three rows of four weights and four inputs. The weights of a row are the four bytes of `w0`, `w1`, or `w2`, its inputs the four bytes of `x0`, `x1`, or `x2`, and `mov` copies a word between one of these and a register of the CPU.
+A neuron multiplies its inputs by its weights and adds the products up. `dot4` does this for four pairs of signed bytes that it finds in two registers. The AI accelerator does it for twelve pairs that stay on the chip: three rows of four weights and four inputs. The weights of a row are the four bytes of `w0`, `w1`, or `w2`, its inputs the four bytes of `x0`, `x1`, or `x2`, and `mov` copies a word between one of these and a register of the CPU.
 
 | Instruction | Operation                                                                                                          |
 | ----------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -91,7 +97,7 @@ A neuron multiplies its inputs by its weights and adds the products up. `dot4` d
 
 `ssat` and `usat` turn the sum of a neuron into the signed byte that the next layer takes; `usat` also turns a negative sum into zero, the rule of a rectified linear unit. `popcnt` counts the bits of a word that are set, which is the sum of 32 products in a network of one bit a weight.
 
-A kernel saves the registers of the array for a process that uses them. Bit 5 of `cr0` tells the CPU that it has: while the bit is clear, the instructions of the table and the moves of `w0`-`w2` and `x0`-`x2` raise the privileged instruction exception in user mode. The comment at the array in [asc.h](asc.h) holds the exact rules.
+A kernel saves the registers of the accelerator for a process that uses them. Bit 5 of `cr0` tells the CPU that it has: while the bit is clear, the instructions of the table and the moves of `w0`-`w2` and `x0`-`x2` raise the privileged instruction exception in user mode. The comment "Array of the Dot Products" in [asc.h](asc.h) holds the exact rules.
 
 ### Addresses
 
@@ -100,7 +106,7 @@ Addresses are 32 bits wide, and so are physical addresses (4 GB). A program sees
 * `0x80000000`-`0xffffffff` is the lower half of physical memory as the kernel sees it, with paging on or off. A user program cannot use these addresses.
 * `0x00000000`-`0x7fffffff` is translated through the page tables when paging is on. With paging off, it is the lower half of physical memory.
 
-The upper half of physical memory is reached through a page table only. Physical memory holds RAM at `0x00000000` (192 KB), the boot ROM at `0x00800000` (up to 256 KB), the device registers of the RP2040 at `0x00ff0000`, and 1 KB of RAM at `0xfffff000`, the start of the last page, for tests of addresses above 16 MB. The RP2040 answers every other address with a bus error. The RP2040 keeps both RAM and the boot ROM in its own memory, so a board with another microcontroller has another amount of RAM, and a register of the RP2040 holds the amount. After a reset the CPU is in kernel mode with paging off and runs the boot ROM from `0x80800000`. A 4-byte access needs an address that is a multiple of 4, and a 2-byte access an even one.
+The upper half of physical memory is reached through a page table only. Physical memory holds RAM at `0x00000000` (192 KB, or the amount that the build has set), the boot ROM at `0x00800000` (up to 256 KB), the device registers of the bridge at `0x00ff0000`, and 1 KB of RAM at `0xfffff000`, the start of the last page, for tests of addresses above 16 MB. The bridge answers every other address with a bus error. The bridge keeps both RAM and the boot ROM in its own memory, so a board with another microcontroller has another amount of RAM, and a register of the bridge holds the amount. After a reset the CPU is in kernel mode with paging off and runs the boot ROM from `0x80800000`. A 4-byte access needs an address that is a multiple of 4, and a 2-byte access an even one.
 
 ### Interrupts and Exceptions
 
@@ -116,15 +122,15 @@ A page is 4 KB. `cr3` holds the physical address of the top page table. The CPU 
 
 Two switches in `cr0` change this. Bit 0 turns paging on. Bit 1 stops the CPU from reading the tables: a translation that it does not remember then raises the translation miss exception, and the kernel hands the translation to the CPU through `cr7`. A page table lies in the first 8 MB of physical memory, where RAM is.
 
-### The Bus
+### Bus
 
-Every instruction and every piece of data comes over the bus from the RP2040, one request at a time. The RP2040 answers a request with a status: 0 if the access was done, or a number that tells why it was not. A status other than 0 raises the bus error exception, or a page fault if the request was for an entry of a page table, and the status is in the bits 26-24 of the cause.
+Every instruction and every piece of data comes over the bus from the bridge, one request at a time. The bridge answers a request with a status: 0 if the access was done, or a number that tells why it was not. A status other than 0 raises the bus error exception, or a page fault if the request was for an entry of a page table, and the status is in the bits 26-24 of the cause.
 
-The RP2040 remembers where the last instruction fetch was. While the CPU runs through consecutive instructions it asks for "the next word" and leaves the address out, which makes a fetch a third shorter. Bit 2 of `cr0` turns this off: every fetch then carries its address. A reset sets the bit, so that boot code runs on a chip whose sequential fetch does not work, and the boot code clears it. The comment at `cr0` in [asc.h](asc.h) lists what ends a run of such fetches.
+The bridge remembers where the last instruction fetch was. While the CPU runs through consecutive instructions it asks for "the next word" and leaves the address out, which makes a fetch a third shorter. Bit 2 of `cr0` turns this off: every fetch then carries its address. A reset sets the bit, so that boot code runs on a chip whose sequential fetch does not work, and the boot code clears it. The comment at `cr0` in [asc.h](asc.h) lists what ends a run of such fetches.
 
 Bit 4 of `cr0` turns the instruction cache on: the chip then keeps the instructions that it has fetched, 32 words in four lines of eight, and a loop that fits runs without the bus. An interrupt, an exception, `int`, `iret`, and a write to a control register empty the cache. The chip does not notice a write to memory, so a program that writes instructions and runs them passes one of these in between.
 
-The status 5 means that the chip got no answer after four tries. The RP2040 may or may not have done the access by then. A register of the RP2040 orders such a loss for a test.
+The status 5 means that the chip got no answer after four tries. The bridge may or may not have done the access by then. A register of the bridge orders such a loss for a test.
 
 ### Devices on the Chip
 
@@ -136,9 +142,9 @@ The devices on the chip use I/O ports, which `inb` and `outb` reach. There are t
 
 Two events can fall on the same clock of the chip, such as a new request and the delivery of an older one. The comment "Order of Events" in [asc.h](asc.h) says what the hardware does in each case.
 
-### Devices of the RP2040
+### Devices of the Bridge
 
-The devices of the RP2040 use registers in memory, from the physical address `0xff0000`: an identification register, the amount of RAM, a clock in microseconds, a console that prints and receives bytes, a disk of 4 KB sectors that the RP2040 copies to and from RAM by itself, a push button, and a screen of 128 by 64 pixels with a frame memory at `0xff1000` and registers that draw characters, rectangles, and pictures ([../asc2-kb/screen-and-button.md](../asc2-kb/screen-and-button.md)). They share line 2 of the interrupt controller.
+The devices of the bridge use registers in memory, from the physical address `0xff0000`: an identification register, the amount of RAM, a clock in microseconds, a console that prints and receives bytes, a disk of 4 KB sectors that the bridge copies to and from RAM by itself, a push button, and a screen of 128 by 64 pixels with a frame memory at `0xff1000` and registers that draw characters, rectangles, and pictures ([../asc2-kb/screen-and-button.md](../asc2-kb/screen-and-button.md)). They share line 2 of the interrupt controller.
 
 ### Calling Convention
 

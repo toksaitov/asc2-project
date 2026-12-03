@@ -14,16 +14,19 @@
 #
 # The registers of the disk (see `../asm/rp_disk.s`):
 #
-#     0x80ff000c  clock: microseconds since the reset
-#     0x80ff0018  interrupt status: 0x2 = a disk command has ended
-#     0x80ff001c  interrupt enable: the same bit
-#     0x80ff0020  disk sector
-#     0x80ff0024  disk buffer: the physical address of the buffer
-#     0x80ff0028  disk command: 1 = read, 2 = write
-#     0x80ff002c  disk status: 0x1 = a command is running,
-#                              0x2 = the last command has failed
+#     0x80ff000c clock: microseconds since the reset
+#     0x80ff0018 interrupt status: 0x2 = a disk command has ended
+#     0x80ff001c interrupt enable: the same bit
+#     0x80ff0020 disk sector
+#     0x80ff0024 disk buffer: the physical address of the buffer
+#     0x80ff0028 disk command: 1 = read, 2 = write
+#     0x80ff002c disk status: 0x1 = a command is running,
+#                             0x2 = the last command has failed
+#     0x80ff0080 disk sum: the sum of the buffer's words, which the RP2040
+#                must find in its RAM before it writes the sector
 #
-# `r6` holds the first number, and `r7` counts the interrupts of the disk.
+# `r6` holds the first number, `r4` the sum of the numbers, and `r7` counts
+# the interrupts of the disk.
 
 .section .data
 line_written:
@@ -52,18 +55,22 @@ main:
 
     lr 0xc(r3) r6
 
-    # Fill the buffer at 0x21000 with numbers and write it to the sector 3.
+    # Fill the buffer at 0x21000 with numbers and write it to the sector 3
+    # with their sum.
     li 0x80021000 r1
     li 0x0 r0
+    li 0x0 r4
 _fill:
     mov r0 r2
     mul 0x101 r2
     add r6 r2
     sr r2 0(r1)
+    add r2 r4
     add 0x4 r1
     add 0x1 r0
     cmp 0x400 r0
     jne _fill
+    sr r4 0x80(r3)
     li 0x3 r0
     li 0x00021000 r1
     li 0x2 r2

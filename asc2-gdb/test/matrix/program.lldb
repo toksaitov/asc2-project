@@ -1,0 +1,19 @@
+# The session of matrix.sh on matrix.c, in firmware and under qemu-alm.
+# LLDB is connected to the server, which holds the program before its
+# first instruction. Each operation follows its marker; matrix.sh gives the
+# end of the session for each server.
+# == break
+breakpoint set -f matrix.c -l 34
+continue
+# == bt
+bt
+# == print
+p a
+p origin
+# == step
+step
+# == finish
+finish
+# == x/4i
+x/4i $pc
+# == end

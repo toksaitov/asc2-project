@@ -3,25 +3,34 @@
 ; asc2-kb/bus-protocol-v1.md describes the bus. Every change of REQ is one
 ; event. For each event the state machine:
 ;
-; 1. takes one command word from the TX FIFO. It waits here, and so holds
+; 1. waits until REQ has its new level in four looks in a row, one in every
+;    cycle, with no cycle between them that is not looked at. A look at the
+;    old level starts the wait again, so a pulse shorter than four cycles
+;    (27 ns at 150 MHz) is not an event, a row of such pulses is not one
+;    either, and a pulse cannot open the way for a later one. REQ does not
+;    change again before the ACK below, so an early change is not lost;
+; 2. samples uio and pushes the sample to the RX FIFO;
+; 3. takes one command word from the TX FIFO. It waits here, and so holds
 ;    the chip, until core 1 has decided what to answer;
-; 2. waits until REQ has its new level and still has it 3 cycles later, so
-;    that a pulse shorter than 20 ns at 150 MHz is not an event. REQ does
-;    not change again before the ACK below, so an early change is not lost;
-; 3. samples uio and pushes the byte to the RX FIFO;
 ; 4. drives a byte or releases uio, as the command says;
-; 5. changes ACK.
+; 5. changes ACK to the level of REQ.
+;
+; The first look is a WAIT; the three after it shift REQ into the ISR, which
+; starts as all zeros (for a fall) or all ones (for a rise) and must be so
+; again after them. The IN pins therefore start at REQ. The sample of uio is
+; a look at all 32 IN pins, which wrap around: uio is in its top byte.
 ;
 ; Command word (OUT shifts right):
-;   [7:0]   the byte to drive
-;   [8]     1 to drive, 0 to receive or to release
-;   [16:9]  the directions of the uio pins: 0xff to drive, 0 otherwise
+;   [7:0]  the byte to drive
+;   [8]    1 to drive, 0 to receive or to release
+;   [16:9] the directions of the uio pins: 0xff to drive, 0 otherwise
 ;
 ; Pins:
-;   IN and OUT base  uio[0], 8 pins; REQ is IN pin 8
-;   SET base         ACK
-;   side-set         high while the bridge drives uio
-;   JMP pin          high while the chip drives uio
+;   IN base  REQ; uio[0] is IN pin 24 (REQ is the pin after uio[7])
+;   OUT base uio[0], 8 pins
+;   SET base ACK
+;   side-set high while the bridge drives uio
+;   JMP pin  high while the chip drives uio
 ;
 ; Before the state machine turns its outputs on, it looks at the pin on
 ; which the chip says that it drives. If the chip does, the state machine
@@ -37,39 +46,43 @@
 .side_set 1 opt
 
 .wrap_target
+public fall:
+    mov isr, null
+    wait 0 pin 0
+    in pins, 1                ; look
+    in pins, 1                ; look
+    in pins, 1                ; look
+    mov x, isr
+    jmp !x event              ; low four times; x is 0, the level of REQ
+.wrap                         ; a look at the old level: the wait starts again
 public rise:
+    mov isr, ~null
+    wait 1 pin 0
+    in pins, 1                ; look
+    in pins, 1                ; look
+    in pins, 1                ; look
+    mov x, ~isr
+    jmp x-- rise              ; x is 0 after four high looks and all ones after this line
+event:
+    in pins, 32
     pull block
-    wait 1 pin 8 [2]
-    wait 1 pin 8
-    in pins, 8
     out pins, 8
-    out x, 1
-    jmp !x rise_release
+    out y, 1
+    jmp !y release
     jmp pin violation
-    out pindirs, 8 side 1 [3]    ; the byte settles before ACK changes
+    out pindirs, 8 side 1 [1] ; the byte settles for 4 cycles before ACK changes
+    jmp ack
+release:
+    out pindirs, 8 side 0
+ack:
+    jmp !x ack_low
     set pins, 1
     jmp fall
-rise_release:
-    out pindirs, 8 side 0 [1]
-    set pins, 1
-public fall:
-    pull block
-    wait 0 pin 8 [2]
-    wait 0 pin 8
-    in pins, 8
-    out pins, 8
-    out x, 1
-    jmp !x fall_release
-    jmp pin violation
-    out pindirs, 8 side 1 [3]
+ack_low:
     set pins, 0
     jmp rise
-fall_release:
-    out pindirs, 8 side 0 [1]
-    set pins, 0
-.wrap
 violation:
-    mov osr, null                ; the byte and its directions are all zeros
+    mov osr, null             ; the byte and its directions are all zeros
     out pindirs, 8 side 0
     irq nowait 0
 halt:

@@ -21,10 +21,14 @@ PINS = os.path.join(HERE, "..", "pins.h")
 INFO = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "..", "..", "..", "ttsky26e-almurut2", "info.yaml")
 NETLISTS = os.path.join(HERE, "..", "..", "..", "asc2-kb", "tt-devboard-netlists.txt")
 
-# The names of `info.yaml` with their names in `pins.h`. FRAME has none: the bridge does not use it.
+# The names of `info.yaml` with their names in `pins.h`
 NAMES = {"ACK": "PIN_ACK", "IRQ": "PIN_IRQ", "DBG_CK": "PIN_DBG_CK", "DBG_DI": "PIN_DBG_DI",
          "KBD_CLK": "PIN_KBD_CLK", "KBD_DATA": "PIN_KBD_DATA", "STOP": "PIN_STOP", "REQ": "PIN_REQ",
-         "DBG_DO": "PIN_DBG_DO", "UIO_OE": "PIN_CHIP_DRIVES", "D0": "PIN_UIO", "FRAME": None}
+         "DBG_DO": "PIN_DBG_DO", "UIO_OE": "PIN_CHIP_DRIVES", "D0": "PIN_UIO", "FRAME": "PIN_FRAME",
+         "SAFE_N": "PIN_SAFE_N", "BUS_OFF": "PIN_BUS_OFF"}
+
+# Names that info.yaml may give or leave out; their pins are checked either way
+OPTIONAL = ("SAFE_N", "BUS_OFF")
 
 # The names of the board's own nets
 BOARD_NETS = {"PIN_RST": "~{project_rst}", "PIN_CTRL_ENA": "ctrl_ena", "PIN_CTRL_RST": "~{ctrl_sel_rst}",
@@ -83,7 +87,7 @@ macros = read_macros()
 boards = read_boards()
 pinout = read_pinout()
 check(len(boards) == 2, "the netlists do not have two versions of the board")
-check(len(pinout) == 19, "info.yaml does not name 19 pins")
+check(len([name for _, name in pinout if name not in OPTIONAL]) == 19, "info.yaml does not name 19 pins besides SAFE_N and BUS_OFF")
 
 for title, gpios, loose in boards:
     wanted = {}
@@ -91,6 +95,8 @@ for title, gpios, loose in boards:
         m = re.fullmatch(r"D(\d)", name)
         if m:
             wanted["D%s of the bus" % m.group(1)] = (macros["PIN_UIO"] + int(m.group(1)), gpios[net])
+        elif name not in NAMES:
+            check(False, "info.yaml names a pin %s, which the bridge does not know" % name)
         elif NAMES[name]:
             wanted[NAMES[name]] = (macros[NAMES[name]], gpios[net])
     for name, net in BOARD_NETS.items():
@@ -98,7 +104,8 @@ for title, gpios, loose in boards:
     clk_net = "RP_proj_clk" if "RP_proj_clk" in gpios else "project_clk"
     wanted["PIN_CLK"] = (macros["PIN_CLK"], gpios[clk_net])
 
-    wanted["PIN_FREE"] = (macros["PIN_FREE"], gpios["ui_in3"])
+    wanted["PIN_SAFE_N"] = (macros["PIN_SAFE_N"], gpios["ui_in3"])
+    wanted["PIN_BUS_OFF"] = (macros["PIN_BUS_OFF"], gpios["uo_out5"])
 
     for name, (has, board) in wanted.items():
         check(has == board, "%s: %s is GPIO%d and the board joins it to GPIO%d" % (title, name, has, board))
@@ -113,7 +120,8 @@ for title, gpios, loose in boards:
 
 base = macros["PIO_GPIO_BASE"]
 check(base in (0, 16), "a PIO block sees GPIO0 to GPIO31 or GPIO16 to GPIO47, so its base is 0 or 16")
-check(re.search(r"^ *ui\[3\]: *\"\"", open(INFO).read(), re.M), "info.yaml gives input 3 a name, and PIN_FREE takes it for free")
+check(re.search(r"^ *ui\[3\]: *\"(SAFE_N)?\"", open(INFO).read(), re.M), "info.yaml gives input 3 another name than SAFE_N, and PIN_SAFE_N drives it as SAFE_N")
+check(re.search(r"^ *uo\[5\]: *\"(BUS_OFF)?\"", open(INFO).read(), re.M), "info.yaml gives output 5 another name than BUS_OFF, and PIN_BUS_OFF reads it as BUS_OFF")
 for name in SM_PINS:
     check(base <= macros[name] < base + 32, name + " is not among the pins that the PIO block sees")
 check(macros["PIN_REQ"] == macros["PIN_UIO"] + 8, "REQ does not follow the eight pins of the bus")

@@ -41,23 +41,23 @@ typedef struct process
 {
     uint32_t pid;
     proc_state_t state;
-    struct process *parent;  // the process that has made this one, or NULL when that process has ended
-    void *channel;           // what a sleeping process waits for
-    int32_t status;          // what `waitpid` reports of a process that has exited
-    uint32_t *page_dir;      // top page table
-    void *kernel_stack;      // page of the kernel stack: the kernel runs on it when it works for the process
-    uint32_t sp;             // stack pointer of the kernel stack while the process waits for its turn
-    uint32_t ticks;          // timer interrupts that have arrived while the process ran
-    uint32_t slice;          // timer interrupts that are left of the turn
-    uint32_t turn_ticks;     // timer interrupts that have arrived in the turn
-    uint32_t turn_calls;     // system calls of the turn
-    uint32_t inputs;         // what the network of `slice.c` knows about the process, as four signed bytes
+    struct process *parent;    // the process that has made this one, or NULL when that process has ended
+    void *channel;             // what a sleeping process waits for
+    int32_t status;            // what `waitpid` reports of a process that has exited
+    uint32_t *page_dir;        // top page table
+    void *kernel_stack;        // page of the kernel stack: the kernel runs on it when it works for the process
+    uint32_t sp;               // stack pointer of the kernel stack while the process waits for its turn
+    uint32_t ticks;            // timer interrupts that have arrived while the process ran
+    uint32_t slice;            // timer interrupts that are left of the turn
+    uint32_t turn_ticks;       // timer interrupts that have arrived in the turn
+    uint32_t turn_calls;       // system calls of the turn
+    uint32_t inputs;           // what the network of `slice.c` knows about the process, as four signed bytes
     bool is_expected_to_sleep; // what the network has guessed for the turn
-    bool has_slept;          // the turn before this one has ended in a sleep
-    bool is_woken;           // the process was woken up and has not run since
-    uint32_t woken_at;       // number of timer interrupts at that wakeup
+    bool has_slept;            // the turn before this one has ended in a sleep
+    bool is_woken;             // the process was woken up and has not run since
+    uint32_t woken_at;         // number of timer interrupts at that wakeup
     uint32_t array[2 * CPU_DOT_ROWS]; // registers of the array of the dot products while the chip holds those of another process (`array.h`)
-    file_t files[MAX_FILES]; // open files
+    file_t files[MAX_FILES];   // open files
 } process_t;
 
 extern process_t proc_table[MAX_PROCS];

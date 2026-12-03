@@ -1,0 +1,214 @@
+0x80800000 in _start ()
+Breakpoint 1 at 0x808000d0: file matrix.c, line 40.
+
+Breakpoint 1, outer (n=5) at matrix.c:40
+40	{
+0x808000d4	40	{
+#0  0x808000d4 in outer (n=5) at matrix.c:40
+#1  0x80800164 in main () at matrix.c:51
+0x808000d8	40	{
+#0  0x808000d8 in outer (n=5) at matrix.c:40
+#1  0x80800164 in main () at matrix.c:51
+0x808000dc	40	{
+#0  0x808000dc in outer (n=5) at matrix.c:40
+#1  0x80800164 in main () at matrix.c:51
+0x808000e0	40	{
+#0  0x808000e0 in outer (n=5) at matrix.c:40
+#1  0x80800164 in main () at matrix.c:51
+41	    struct point p = { n, n + origin.x };
+#0  outer (n=5) at matrix.c:41
+#1  0x80800164 in main () at matrix.c:51
+0x808000e8	41	    struct point p = { n, n + origin.x };
+#0  0x808000e8 in outer (n=5) at matrix.c:41
+#1  0x80800164 in main () at matrix.c:51
+0x808000ec	41	    struct point p = { n, n + origin.x };
+#0  0x808000ec in outer (n=5) at matrix.c:41
+#1  0x80800164 in main () at matrix.c:51
+0x808000f0	41	    struct point p = { n, n + origin.x };
+#0  0x808000f0 in outer (n=5) at matrix.c:41
+#1  0x80800164 in main () at matrix.c:51
+0x808000f4	41	    struct point p = { n, n + origin.x };
+#0  0x808000f4 in outer (n=5) at matrix.c:41
+#1  0x80800164 in main () at matrix.c:51
+43	    return middle(p.x, p.y) - p.x;
+#0  outer (n=5) at matrix.c:43
+#1  0x80800164 in main () at matrix.c:51
+0x808000fc	43	    return middle(p.x, p.y) - p.x;
+#0  0x808000fc in outer (n=5) at matrix.c:43
+#1  0x80800164 in main () at matrix.c:51
+0x80800100	43	    return middle(p.x, p.y) - p.x;
+#0  0x80800100 in outer (n=5) at matrix.c:43
+#1  0x80800164 in main () at matrix.c:51
+middle (a=5, b=8) at matrix.c:33
+33	{
+#0  middle (a=5, b=8) at matrix.c:33
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x80800090	33	{
+#0  0x80800090 in middle (a=5, b=8) at matrix.c:33
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x80800094	33	{
+#0  0x80800094 in middle (a=5, b=8) at matrix.c:33
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x80800098	33	{
+#0  0x80800098 in middle (a=5, b=8) at matrix.c:33
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x8080009c	33	{
+#0  0x8080009c in middle (a=5, b=8) at matrix.c:33
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x808000a0	33	{
+#0  0x808000a0 in middle (a=5, b=8) at matrix.c:33
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+34	    int r = inner(a, b, a + b);
+#0  middle (a=5, b=8) at matrix.c:34
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x808000a8	34	    int r = inner(a, b, a + b);
+#0  0x808000a8 in middle (a=5, b=8) at matrix.c:34
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x808000ac	34	    int r = inner(a, b, a + b);
+#0  0x808000ac in middle (a=5, b=8) at matrix.c:34
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x808000b0	34	    int r = inner(a, b, a + b);
+#0  0x808000b0 in middle (a=5, b=8) at matrix.c:34
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x808000b4	34	    int r = inner(a, b, a + b);
+#0  0x808000b4 in middle (a=5, b=8) at matrix.c:34
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x808000b8	34	    int r = inner(a, b, a + b);
+#0  0x808000b8 in middle (a=5, b=8) at matrix.c:34
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+inner (a=5, b=8, c=13) at matrix.c:26
+26	{
+#0  inner (a=5, b=8, c=13) at matrix.c:26
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+0x80800054	26	{
+#0  0x80800054 in inner (a=5, b=8, c=13) at matrix.c:26
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+0x80800058	26	{
+#0  0x80800058 in inner (a=5, b=8, c=13) at matrix.c:26
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+0x8080005c	26	{
+#0  0x8080005c in inner (a=5, b=8, c=13) at matrix.c:26
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+27	    int sum = a + b * 2 + c * 3;
+#0  inner (a=5, b=8, c=13) at matrix.c:27
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+0x80800064	27	    int sum = a + b * 2 + c * 3;
+#0  0x80800064 in inner (a=5, b=8, c=13) at matrix.c:27
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+0x80800068	27	    int sum = a + b * 2 + c * 3;
+#0  0x80800068 in inner (a=5, b=8, c=13) at matrix.c:27
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+0x8080006c	27	    int sum = a + b * 2 + c * 3;
+#0  0x8080006c in inner (a=5, b=8, c=13) at matrix.c:27
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+0x80800070	27	    int sum = a + b * 2 + c * 3;
+#0  0x80800070 in inner (a=5, b=8, c=13) at matrix.c:27
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+0x80800074	27	    int sum = a + b * 2 + c * 3;
+#0  0x80800074 in inner (a=5, b=8, c=13) at matrix.c:27
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+29	    return sum * 2;
+#0  inner (a=5, b=8, c=13) at matrix.c:29
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+0x8080007c	29	    return sum * 2;
+#0  0x8080007c in inner (a=5, b=8, c=13) at matrix.c:29
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+0x80800080	29	    return sum * 2;
+#0  0x80800080 in inner (a=5, b=8, c=13) at matrix.c:29
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+0x80800084	29	    return sum * 2;
+#0  0x80800084 in inner (a=5, b=8, c=13) at matrix.c:29
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+0x80800088	29	    return sum * 2;
+#0  0x80800088 in inner (a=5, b=8, c=13) at matrix.c:29
+#1  0x808000bc in middle (a=5, b=8) at matrix.c:34
+#2  0x80800104 in outer (n=5) at matrix.c:43
+#3  0x80800164 in main () at matrix.c:51
+middle (a=5, b=8) at matrix.c:36
+36	    return r + 1;
+#0  middle (a=5, b=8) at matrix.c:36
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x808000c0	36	    return r + 1;
+#0  0x808000c0 in middle (a=5, b=8) at matrix.c:36
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x808000c4	36	    return r + 1;
+#0  0x808000c4 in middle (a=5, b=8) at matrix.c:36
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x808000c8	36	    return r + 1;
+#0  0x808000c8 in middle (a=5, b=8) at matrix.c:36
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+0x808000cc	36	    return r + 1;
+#0  0x808000cc in middle (a=5, b=8) at matrix.c:36
+#1  0x80800104 in outer (n=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+outer (n=5) at matrix.c:43
+43	    return middle(p.x, p.y) - p.x;
+#0  outer (n=5) at matrix.c:43
+#1  0x80800164 in main () at matrix.c:51
+0x80800108	43	    return middle(p.x, p.y) - p.x;
+#0  0x80800108 in outer (n=5) at matrix.c:43
+#1  0x80800164 in main () at matrix.c:51
+0x8080010c	43	    return middle(p.x, p.y) - p.x;
+#0  0x8080010c in outer (n=5) at matrix.c:43
+#1  0x80800164 in main () at matrix.c:51
+0x80800110	43	    return middle(p.x, p.y) - p.x;
+#0  0x80800110 in outer (n=5) at matrix.c:43
+#1  0x80800164 in main () at matrix.c:51
+0x80800114	43	    return middle(p.x, p.y) - p.x;
+#0  0x80800114 in outer (n=5) at matrix.c:43
+#1  0x80800164 in main () at matrix.c:51
+0x80800118	43	    return middle(p.x, p.y) - p.x;
+#0  0x80800118 in outer (n=5) at matrix.c:43
+#1  0x80800164 in main () at matrix.c:51
+main () at matrix.c:51
+51	        total += outer(i + 5);
+#0  main () at matrix.c:51
+
+Program received signal SIGTRAP, Trace/breakpoint trap.
+0x8080004c in _park ()
+$1 = 0x600d
+[Inferior 1 (Remote target) detached]

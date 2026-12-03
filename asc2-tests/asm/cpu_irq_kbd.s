@@ -8,11 +8,11 @@
 #
 # The I/O ports:
 #
-#     0x60  data: the last byte received; reading it clears the bit 0x1 of
-#           the status
-#     0x64  status: 0x1 = a byte has arrived and has not been read,
-#                   0x2 = a byte was lost because it was not read in time;
-#           a write with the bit 0x2 clears that bit
+#     0x60 data: the last byte received; reading it clears the bit 0x1 of
+#          the status
+#     0x64 status: 0x1 = a byte has arrived and has not been read,
+#                  0x2 = a byte was lost because it was not read in time;
+#          a write with the bit 0x2 clears that bit
 #
 # The bit 0x2 stays through a read of the data. A driver reads the status
 # first and the data second, and a byte may be lost between the two reads:

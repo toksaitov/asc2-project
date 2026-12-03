@@ -1,0 +1,3 @@
+ls
+echo hello | wc
+cat README

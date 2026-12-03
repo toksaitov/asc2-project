@@ -1,0 +1,67 @@
+# echo hello
+hello
+# ls /
+init
+bin/
+mnt/
+proc/
+dev/
+# ls /bin
+restart
+badaddr
+sleep
+hello
+sh
+# cat /proc/meminfo
+MemTotal:           N kB
+MemFree:            N kB
+MemAvailable:       N kB
+Buffers:               N kB
+Cached:               N kB
+SwapCached:            N kB
+Active:                N kB
+Inactive:              N kB
+Active(anon):          N kB
+Inactive(anon):        N kB
+Active(file):          N kB
+Inactive(file):        N kB
+Unevictable:          N kB
+Mlocked:               N kB
+MmapCopy:             N kB
+SwapTotal:             N kB
+SwapFree:              N kB
+Dirty:                 N kB
+Writeback:             N kB
+AnonPages:             N kB
+Mapped:                N kB
+Shmem:                 N kB
+KReclaimable:          N kB
+Slab:                N kB
+SReclaimable:          N kB
+SUnreclaim:          N kB
+KernelStack:         N kB
+PageTables:            N kB
+SecPageTables:         N kB
+NFS_Unstable:          N kB
+Bounce:                N kB
+WritebackTmp:          N kB
+CommitLimit:        N kB
+Committed_AS:          N kB
+VmallocTotal:          N kB
+VmallocUsed:           N kB
+VmallocChunk:          N kB
+Percpu:               N kB
+Balloon:               N kB
+# sh
+# hello
+hello, world
+# badaddr
+badaddr: EFAULT, as it should be
+# restart
+restart: the sleep went on after a stop
+restart: r7 kept
+restart: r7 of restart_syscall kept
+# exit
+# exit
+init: the shell has ended; halting the machine
+reboot: System halted

@@ -1,0 +1,23 @@
+strlen 43
+strcpy and strcat [abcdef]
+strncpy pads: 0 0 0 x
+strcmp 1 0 1
+strncmp 0 1
+strchr 12, strrchr 41, strchr of 0 43, missing -1
+strstr 16 0 -1
+strspn 4, strcspn 4, strpbrk 18
+strtok [one] [two] [three] [four]
+strdup 1 [the quick]
+toupper [MIXED CASE 123]
+memcpy checksum 4095336120
+memmove up 598301294
+memmove down 3148621678
+memset 4097867994 0 90
+memcmp 0 1
+memchr 123 5
+strtol -1234 31 31 511
+strtol stops at [xyz]
+strtol of base 36 1295, of 2 45
+strtoul 4000000000, strtoll -9223372036854775808, strtoull 18446744073709551615
+strtol of too much 1
+atoi 42 0

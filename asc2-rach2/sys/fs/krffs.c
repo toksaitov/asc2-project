@@ -78,7 +78,7 @@ static void put_u32(uint8_t *bytes, uint32_t value)
 */
 static bool read_node(uint32_t pos, krffs_node_t *node)
 {
-    uint8_t start[KRFFS_NAME_OFF];                      // the magic number, the type, and the hash
+    uint8_t start[KRFFS_NAME_OFF];                       // the magic number, the type, and the hash
     uint8_t sizes[KRFFS_PARENT_ID_OFF - KRFFS_SIZE_OFF]; // the three sizes
 
     if (pos > fs_size - KRFFS_HEADER_SIZE ||

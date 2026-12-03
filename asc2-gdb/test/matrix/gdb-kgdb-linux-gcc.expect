@@ -1,0 +1,35 @@
+0x80037bb0 in arch_kgdb_breakpoint () at asc2-linux/build/linux-6.18.65/arch/alm/kernel/kgdb.c:585
+585	}
+== break
+Breakpoint 1 at 0x8011af78: file asc2-linux/build/linux-6.18.65/fs/open.c, line 1423.
+
+Thread N hit Breakpoint 1, do_sys_openat2 (dfd=dfd@entry=-100, filename=0x... "/kgdb-init", how=0x807dff50) at asc2-linux/build/linux-6.18.65/fs/open.c:1423
+1423	{
+== bt
+#0  do_sys_openat2 (dfd=dfd@entry=-100, filename=0x... "/kgdb-init", how=0x807dff50) at asc2-linux/build/linux-6.18.65/fs/open.c:1423
+#1  0x8011b20c in do_sys_open (dfd=dfd@entry=-100, filename=0x... "/kgdb-init", flags=32768, mode=0) at asc2-linux/build/linux-6.18.65/fs/open.c:1453
+#2  0x8011b2b4 in __do_sys_openat (dfd=-100, filename=0x... "/kgdb-init", flags=32768, mode=0) at asc2-linux/build/linux-6.18.65/fs/open.c:1469
+#3  __se_sys_openat (dfd=-100, filename=N, flags=32768, mode=0) at asc2-linux/build/linux-6.18.65/fs/open.c:1464
+#4  0x80035b0c in do_syscall (regs=0x807dffc0) at asc2-linux/build/linux-6.18.65/arch/alm/kernel/traps.c:221
+#5  do_int (regs=0x807dffc0) at asc2-linux/build/linux-6.18.65/arch/alm/kernel/traps.c:243
+#6  <signal handler called>
+== print
+$1 = -100
+$2 = {flags = 32768, mode = 0, resolve = 0}
+== step
+1424		struct open_flags op;
+== finish
+0x8011b20c in do_sys_open (dfd=dfd@entry=-100, filename=0x... "/kgdb-init", flags=32768, mode=0) at asc2-linux/build/linux-6.18.65/fs/open.c:1454
+1454	}
+Value returned is $3 = 3
+== x/4i
+=> 0x8011b20c <do_sys_open+108>:	lr	-0x4(fp) r4
+   0x8011b210 <do_sys_open+112>:	lr	-0x8(fp) r5
+   0x8011b214 <do_sys_open+116>:	mov	fp sp
+   0x8011b218 <do_sys_open+120>:	pop	fp
+== end
+
+Thread N received signal SIGTRAP, Trace/breakpoint trap.
+0x80037bb0 in arch_kgdb_breakpoint () at asc2-linux/build/linux-6.18.65/arch/alm/kernel/kgdb.c:585
+585	}
+[Inferior 1 (Remote target) detached]

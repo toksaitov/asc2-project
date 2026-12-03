@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0
+
+# The calls of scripts/syscall.tbl that every 32-bit machine has, and none of
+# the older forms that a new machine does without.
+syscall_abis_32 +=

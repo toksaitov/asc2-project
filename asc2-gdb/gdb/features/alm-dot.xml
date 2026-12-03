@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!-- The registers of the array of the dot-product unit, read and written
+     one by one with `p` and `P`: the weights `w0` to `w2`, numbers 32 to
+     34, and the inputs `x0` to `x2`, numbers 36 to 38. A register is a
+     row of four signed bytes, its low byte the first cell of the row.
+     Numbers 35 and 39 are kept for a fourth row, which the chip does not
+     have.
+
+     Copying and distribution of this file, with or without modification,
+     are permitted in any medium without royalty provided the copyright
+     notice and this notice are preserved.  -->
+
+<!DOCTYPE feature SYSTEM "gdb-target.dtd">
+<feature name="org.asc2.alm.dot">
+  <vector id="alm_cells" type="int8" count="4"/>
+
+  <reg name="w0" bitsize="32" regnum="32" type="alm_cells" group="vector"/>
+  <reg name="w1" bitsize="32" regnum="33" type="alm_cells" group="vector"/>
+  <reg name="w2" bitsize="32" regnum="34" type="alm_cells" group="vector"/>
+  <reg name="x0" bitsize="32" regnum="36" type="alm_cells" group="vector"/>
+  <reg name="x1" bitsize="32" regnum="37" type="alm_cells" group="vector"/>
+  <reg name="x2" bitsize="32" regnum="38" type="alm_cells" group="vector"/>
+</feature>

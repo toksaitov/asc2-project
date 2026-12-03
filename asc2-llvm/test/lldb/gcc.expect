@@ -1,0 +1,216 @@
+(lldb) target create TMP/gcc.elf
+Current executable set to 'TMP/gcc.elf' (alm).
+(lldb) gdb-remote 127.0.0.1:PORT
+Process 1 stopped
+* thread #1, stop reason = signal SIGTRAP
+       frame #0: 0x80800000 gcc.elf`_start
+gcc.elf`_start:
+->  0x80800000 <+0>:  li     0x0 sp
+    0x80800004 <+4>:  lih    0x8003 sp
+    0x80800008 <+8>:  mov    cr0 r0
+    0x8080000c <+12>: and    -0x5 r0
+(lldb) settings set interpreter.stop-command-source-on-error false
+(lldb) command source -s 0 'test/lldb/gcc.lldb'
+Executing commands in './test/lldb/gcc.lldb'.
+(lldb) # The session of session.sh on gcc.s, whose functions build their frames
+(lldb) # as GCC does and have no call frame information. Its command line has
+(lldb) # created the target, connected to asc_gdb, which waits at the reset, and
+(lldb) # let the session go on after a command that fails and prints its error.
+(lldb) # Each frame of a backtrace shows r4-r7 as LLDB finds them for it.
+(lldb) settings set frame-format "frame #${frame.index}: ${frame.pc}{ ${module.file.basename}`${function.name-with-args}{${function.pc-offset}}} r4=${frame.reg.r4} r5=${frame.reg.r5} r6=${frame.reg.r6} r7=${frame.reg.r7}\n"
+(lldb) # The plan of keep: each push gives its register a slot, and each load of
+(lldb) # the epilogue takes the register back from it.
+(lldb) image show-unwind -n keep
+UNWIND PLANS for gcc.elf`keep (start addr 0x8080010c)
+
+Asynchronous (not restricted to call-sites) UnwindPlan is 'alm assembly insn profiling'
+
+Assembly language inspection UnwindPlan:
+This UnwindPlan originally sourced from alm assembly insn profiling
+This UnwindPlan is sourced from the compiler: no.
+This UnwindPlan is valid at all instruction locations: yes.
+This UnwindPlan is for a trap handler function: no.
+Address range of this UnwindPlan: [gcc.elf.PT_LOAD[0]..text + 268-344)
+row[0]:    0: CFA=sp +0 => sp=CFA+0 
+row[1]:    4: CFA=sp +4 => sp=CFA+0 ip=[CFA-4] 
+row[2]:    8: CFA=sp +8 => fp=[CFA-8] sp=CFA+0 ip=[CFA-4] 
+row[3]:   12: CFA=fp +8 => fp=[CFA-8] sp=CFA+0 ip=[CFA-4] 
+row[4]:   16: CFA=fp +8 => r4=[CFA-12] fp=[CFA-8] sp=CFA+0 ip=[CFA-4] 
+row[5]:   20: CFA=fp +8 => r4=[CFA-12] r5=[CFA-16] fp=[CFA-8] sp=CFA+0 ip=[CFA-4] 
+row[6]:   56: CFA=fp +8 => r4= <same> r5=[CFA-16] fp=[CFA-8] sp=CFA+0 ip=[CFA-4] 
+row[7]:   60: CFA=fp +8 => r4= <same> r5= <same> fp=[CFA-8] sp=CFA+0 ip=[CFA-4] 
+row[8]:   64: CFA=sp +8 => r4= <same> r5= <same> fp=[CFA-8] sp=CFA+0 ip=[CFA-4] 
+row[9]:   68: CFA=sp +4 => r4= <same> r5= <same> fp= <same> sp=CFA+0 ip=[CFA-4] 
+row[10]:   72: CFA=sp +0 => r4= <same> r5= <same> fp= <same> sp=CFA+0 
+
+Arch default UnwindPlan:
+This UnwindPlan originally sourced from alm frame chain
+This UnwindPlan is sourced from the compiler: no.
+This UnwindPlan is valid at all instruction locations: no.
+This UnwindPlan is for a trap handler function: no.
+row[0]:    0: CFA=fp +8 => fp=[CFA-8] sp=CFA+0 ip=[CFA-4] 
+
+Arch default at entry point UnwindPlan:
+This UnwindPlan originally sourced from alm at-func-entry default
+This UnwindPlan is sourced from the compiler: no.
+This UnwindPlan is valid at all instruction locations: not specified.
+This UnwindPlan is for a trap handler function: no.
+row[0]:    0: CFA=sp +0 => sp=CFA+0 ip=lr 
+
+
+(lldb) # In leaf, which keep calls: keep's frame has its own r4 and r5, and
+(lldb) # main's frame the values that keep pushed.
+(lldb) breakpoint set -n leaf
+Breakpoint 1: where = gcc.elf`leaf, address = 0x80800158
+(lldb) continue
+Process 1 resuming
+Process 1 stopped
+* thread #1, stop reason = breakpoint 1.1
+       frame #0: 0x80800158 gcc.elf`leaf r4=0x04040404 r5=0x05050505 r6=0x60606060 r7=0x70707070
+gcc.elf`leaf:
+->  0x80800158 <+0>:  lr     0x0(sp) r0
+    0x8080015c <+4>:  add    r0 r0
+    0x80800160 <+8>:  add    0x1 r0
+    0x80800164 <+12>: ret
+(lldb) bt
+* thread #1, stop reason = breakpoint 1.1
+   * frame #0: 0x80800158 gcc.elf`leaf r4=0x04040404 r5=0x05050505 r6=0x60606060 r7=0x70707070
+     frame #1: 0x8080013c gcc.elf`keep + 48 r4=0x04040404 r5=0x05050505 r6=0x60606060 r7=0x70707070
+     frame #2: 0x80800090 gcc.elf`main + 64 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #3: 0x80800040 gcc.elf`_zero_end + 4 r4=0x00000000 r5=0x00000000 r6=0x00000000 r7=0x00000000
+(lldb) # Back in keep, where its plan unwinds the innermost frame, then through
+(lldb) # its epilogue to the `ret`.
+(lldb) finish
+Process 1 stopped
+* thread #1, stop reason = step out
+       frame #0: 0x8080013c gcc.elf`keep + 48 r4=0x04040404 r5=0x05050505 r6=0x60606060 r7=0x70707070
+gcc.elf`keep:
+->  0x8080013c <+48>: add    r5 r0
+    0x80800140 <+52>: lr     -0x4(fp) r4
+    0x80800144 <+56>: lr     -0x8(fp) r5
+    0x80800148 <+60>: mov    fp sp
+(lldb) bt
+* thread #1, stop reason = step out
+   * frame #0: 0x8080013c gcc.elf`keep + 48 r4=0x04040404 r5=0x05050505 r6=0x60606060 r7=0x70707070
+     frame #1: 0x80800090 gcc.elf`main + 64 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #2: 0x80800040 gcc.elf`_zero_end + 4 r4=0x00000000 r5=0x00000000 r6=0x00000000 r7=0x00000000
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x80800140 gcc.elf`keep + 52 r4=0x04040404 r5=0x05050505 r6=0x60606060 r7=0x70707070
+gcc.elf`keep:
+->  0x80800140 <+52>: lr     -0x4(fp) r4
+    0x80800144 <+56>: lr     -0x8(fp) r5
+    0x80800148 <+60>: mov    fp sp
+    0x8080014c <+64>: pop    fp
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x80800140 gcc.elf`keep + 52 r4=0x04040404 r5=0x05050505 r6=0x60606060 r7=0x70707070
+     frame #1: 0x80800090 gcc.elf`main + 64 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #2: 0x80800040 gcc.elf`_zero_end + 4 r4=0x00000000 r5=0x00000000 r6=0x00000000 r7=0x00000000
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x80800144 gcc.elf`keep + 56 r4=0x40404040 r5=0x05050505 r6=0x60606060 r7=0x70707070
+gcc.elf`keep:
+->  0x80800144 <+56>: lr     -0x8(fp) r5
+    0x80800148 <+60>: mov    fp sp
+    0x8080014c <+64>: pop    fp
+    0x80800150 <+68>: pop    lr
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x80800144 gcc.elf`keep + 56 r4=0x40404040 r5=0x05050505 r6=0x60606060 r7=0x70707070
+     frame #1: 0x80800090 gcc.elf`main + 64 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #2: 0x80800040 gcc.elf`_zero_end + 4 r4=0x00000000 r5=0x00000000 r6=0x00000000 r7=0x00000000
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x80800148 gcc.elf`keep + 60 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+gcc.elf`keep:
+->  0x80800148 <+60>: mov    fp sp
+    0x8080014c <+64>: pop    fp
+    0x80800150 <+68>: pop    lr
+    0x80800154 <+72>: ret
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x80800148 gcc.elf`keep + 60 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #1: 0x80800090 gcc.elf`main + 64 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #2: 0x80800040 gcc.elf`_zero_end + 4 r4=0x00000000 r5=0x00000000 r6=0x00000000 r7=0x00000000
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x8080014c gcc.elf`keep + 64 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+gcc.elf`keep:
+->  0x8080014c <+64>: pop    fp
+    0x80800150 <+68>: pop    lr
+    0x80800154 <+72>: ret    
+
+gcc.elf`leaf:
+    0x80800158 <+0>:  lr     0x0(sp) r0
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x8080014c gcc.elf`keep + 64 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #1: 0x80800090 gcc.elf`main + 64 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #2: 0x80800040 gcc.elf`_zero_end + 4 r4=0x00000000 r5=0x00000000 r6=0x00000000 r7=0x00000000
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x80800150 gcc.elf`keep + 68 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+gcc.elf`keep:
+->  0x80800150 <+68>: pop    lr
+    0x80800154 <+72>: ret    
+
+gcc.elf`leaf:
+    0x80800158 <+0>:  lr     0x0(sp) r0
+    0x8080015c <+4>:  add    r0 r0
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x80800150 gcc.elf`keep + 68 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #1: 0x80800090 gcc.elf`main + 64 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #2: 0x80800040 gcc.elf`_zero_end + 4 r4=0x00000000 r5=0x00000000 r6=0x00000000 r7=0x00000000
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x80800154 gcc.elf`keep + 72 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+gcc.elf`keep:
+->  0x80800154 <+72>: ret    
+
+gcc.elf`leaf:
+    0x80800158 <+0>:  lr     0x0(sp) r0
+    0x8080015c <+4>:  add    r0 r0
+    0x80800160 <+8>:  add    0x1 r0
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x80800154 gcc.elf`keep + 72 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #1: 0x80800090 gcc.elf`main + 64 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #2: 0x80800040 gcc.elf`_zero_end + 4 r4=0x00000000 r5=0x00000000 r6=0x00000000 r7=0x00000000
+(lldb) thread step-inst
+Process 1 stopped
+* thread #1, stop reason = instruction step into
+       frame #0: 0x80800090 gcc.elf`main + 64 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+gcc.elf`main:
+->  0x80800090 <+64>: li     0x1 r1
+    0x80800094 <+68>: li     0xd0e r2
+    0x80800098 <+72>: lih    0xd0d r2
+    0x8080009c <+76>: cmp    r2 r0
+(lldb) bt
+* thread #1, stop reason = instruction step into
+   * frame #0: 0x80800090 gcc.elf`main + 64 r4=0x40404040 r5=0x50505050 r6=0x60606060 r7=0x70707070
+     frame #1: 0x80800040 gcc.elf`_zero_end + 4 r4=0x00000000 r5=0x00000000 r6=0x00000000 r7=0x00000000
+(lldb) # main returns 0: r4-r7 came back to it whole.
+(lldb) continue
+Process 1 resuming
+Process 1 stopped
+* thread #1, stop reason = signal SIGTRAP
+       frame #0: 0x8080004c gcc.elf`_park r4=0x00000000 r5=0x00000000 r6=0x00000000 r7=0x00000000
+gcc.elf`_park:
+->  0x8080004c <+0>: hlt    
+
+gcc.elf`main:
+    0x80800050 <+0>: push   lr
+    0x80800054 <+4>: push   fp
+    0x80800058 <+8>: mov    sp fp
+(lldb) register read r0
+  r0 = 0x0000600d
+(lldb) process kill
+Process 1 exited with status = 6 (0x00000006) failed to send k packet

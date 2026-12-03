@@ -1,0 +1,8 @@
+almda: 2048 sectors of 4096 bytes
+drivers: type a line
+drivers> hello, kernel
+drivers: read hello, kernel
+drivers: a sleep of one second took 100 ticks
+drivers: the disk gave back the sector that was written
+drivers: a swap on the boot ROM gave SIGSEGV
+drivers: done

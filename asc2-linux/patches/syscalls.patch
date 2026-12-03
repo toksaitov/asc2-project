@@ -1,0 +1,14 @@
+diff -urN a/scripts/syscall.tbl b/scripts/syscall.tbl
+--- a/scripts/syscall.tbl
++++ b/scripts/syscall.tbl
+@@ -289,6 +289,10 @@
+ 243	time32	recvmmsg			sys_recvmmsg_time32		compat_sys_recvmmsg_time32
+ 243	64	recvmmsg			sys_recvmmsg
+ # Architectures may provide up to 16 syscalls of their own between 244 and 259
++244	alm	set_thread_area			sys_set_thread_area
++245	alm	get_thread_area			sys_get_thread_area
++246	alm	atomic_cmpxchg_32		sys_atomic_cmpxchg_32
++
+ 244	arc	cacheflush			sys_cacheflush
+ 245	arc	arc_settls			sys_arc_settls
+ 246	arc	arc_gettls			sys_arc_gettls

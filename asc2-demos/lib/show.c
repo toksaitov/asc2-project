@@ -5,11 +5,11 @@
 #define HOLD_US  2000000 /* the button held for this long ends a program */
 #define TITLE_US 6000000 /* a title card stays for this long */
 
-static int is_watching;         /* the presses before the first look do not count */
-static unsigned int presses;    /* presses that have been seen */
-static int is_down;             /* a press has begun and has not ended */
+static int is_watching;        /* the presses before the first look do not count */
+static unsigned int presses;   /* presses that have been seen */
+static int is_down;            /* a press has begun and has not ended */
 static unsigned int down_since;
-static unsigned int looked_at;  /* when the button was looked at last and no press had begun */
+static unsigned int looked_at; /* when the button was looked at last and no press had begun */
 
 /* The tour: the program shows itself; see `show_tour` */
 static unsigned int tour_next_us;  /* a press is made up this often; 0 for never */

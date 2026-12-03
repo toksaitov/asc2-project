@@ -26,7 +26,7 @@
 #include "lib/show.h"
 #endif
 
-#define FRAME_US    33333 /* 30 frames in a second */
+#define FRAME_US    33333   /* 30 frames in a second */
 #define LEAVE_US    2000000 /* the button held for this long ends the game */
 
 #define BURKUT_X     20
@@ -35,17 +35,17 @@
 /* The picture of the burkut is larger than the burkut of the rules: its wings reach above and below, its tail and its beak to the sides */
 #define PICTURE_DX  2
 #define PICTURE_DY  3
-#define GROUND_Y    62    /* the first row of the ground */
+#define GROUND_Y    62 /* the first row of the ground */
 
-#define SUN_X       96    /* the left top corner of the sun, below the first row of text */
+#define SUN_X       96 /* the left top corner of the sun, below the first row of text */
 #define SUN_Y       10
-#define RANGE_H     24    /* the height of the picture of the mountains */
+#define RANGE_H     24 /* the height of the picture of the mountains */
 
 #define PILLARS     3
 #define PILLAR_W    10
-#define PILLAR_STEP 48    /* from the left edge of a pillar to that of the next */
-#define GAP         24    /* height of the hole in a pillar */
-#define SPEED       21    /* sixteenths of a pixel that the pillars move in a frame: 40 pixels in a second */
+#define PILLAR_STEP 48 /* from the left edge of a pillar to that of the next */
+#define GAP         24 /* height of the hole in a pillar */
+#define SPEED       21 /* sixteenths of a pixel that the pillars move in a frame: 40 pixels in a second */
 
 /* The height of the burkut is counted in sixteenths of a pixel too */
 #define GRAVITY     2     /* what the fall gains in a frame */
@@ -60,8 +60,8 @@ static unsigned int seed = 0x2545f491;
 static unsigned int score;
 static unsigned int best;
 static char score_text[12];
-static unsigned int frames;   /* frames of the last flight */
-static unsigned int work_us;  /* time that the machine has worked on them, without the wait for the end of a frame */
+static unsigned int frames;  /* frames of the last flight */
+static unsigned int work_us; /* time that the machine has worked on them, without the wait for the end of a frame */
 
 /* A random number; the moment of the first press makes each game its own */
 static unsigned int rnd(void)
@@ -99,8 +99,8 @@ static void set_score(unsigned int value)
     score_text[i] = '\0';
 }
 
-static int is_leaving;          /* the player has held the button down: the game ends */
-static int was_held;            /* the button was down at the last look */
+static int is_leaving; /* the player has held the button down: the game ends */
+static int was_held;   /* the button was down at the last look */
 static unsigned int held_since;
 
 /* Looks at the button; every loop that waits calls it, so no release is missed */

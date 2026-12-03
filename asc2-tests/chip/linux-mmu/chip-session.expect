@@ -1,0 +1,18 @@
+# uname -a
+Linux alm N.N.N #N D M N N:N:N +N N alm
+# ls /
+bin dev etc init mnt proc root sbin sys tmp usr
+# /mnt/process
+= fork: child exit 42, parent's word 1
+= heap: 1024 KB grown, 0 pages wrong, shrunk 1
+= stack: 64 frames, 63 of them 4 KB below the last, 0 bytes wrong
+= bad address: SIGSEGV caught 1, at the address 1
+= bad address: child ended by SIGSEGV 1
+# poweroff
+starting pid N, tty '': '/bin/umount -a -r'
+# umount: none busy - remounted read-only
+The system is going down NOW!
+Sent SIGTERM to all processes
+Sent SIGKILL to all processes
+Requesting system poweroff
+reboot: Power off not available: System halted instead

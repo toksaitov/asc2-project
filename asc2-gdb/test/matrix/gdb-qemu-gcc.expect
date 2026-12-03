@@ -1,0 +1,31 @@
+0x80800000 in _start ()
+== break
+Breakpoint 1 at 0x808000a4: file matrix.c, line 34.
+
+Breakpoint 1, middle (a=a@entry=5, b=8) at matrix.c:34
+34	    int r = inner(a, b, a + b);
+== bt
+#0  middle (a=a@entry=5, b=8) at matrix.c:34
+#1  0x80800104 in outer (n=n@entry=5) at matrix.c:43
+#2  0x80800164 in main () at matrix.c:51
+== print
+$1 = 5
+$2 = {x = 3, y = -4}
+== step
+inner (a=a@entry=5, b=8, c=13) at matrix.c:26
+26	{
+== finish
+middle (a=a@entry=5, b=8) at matrix.c:36
+36	    return r + 1;
+Value returned is $3 = 120
+== x/4i
+=> 0x808000bc <middle+48>:	add	0x1 r0
+   0x808000c0 <middle+52>:	mov	fp sp
+   0x808000c4 <middle+56>:	pop	fp
+   0x808000c8 <middle+60>:	pop	lr
+== end
+
+Program received signal SIGTRAP, Trace/breakpoint trap.
+0x8080004c in _park ()
+$4 = 0x600d
+[Inferior 1 (process N) detached]

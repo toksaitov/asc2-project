@@ -15,14 +15,14 @@
 #
 # The I/O ports:
 #
-#     0x20  controller, command: 0 = the next data byte is the mask,
-#                                1 = the next data byte is the first vector
-#     0x21  controller, data; reads as the mask (1 = the line is masked)
-#     0x43  timer, command: 0 = the next data byte is the high byte of the
-#                               period,
-#                           1 = the next data byte is the low byte, and the
-#                               timer starts over with the new period
-#     0x40  timer, data; reads as the low byte of the counter
+#     0x20 controller, command: 0 = the next data byte is the mask,
+#                               1 = the next data byte is the first vector
+#     0x21 controller, data; reads as the mask (1 = the line is masked)
+#     0x43 timer, command: 0 = the next data byte is the high byte of the
+#                              period,
+#                          1 = the next data byte is the low byte, and the
+#                              timer starts over with the new period
+#     0x40 timer, data; reads as the low byte of the counter
 #
 # How long a step of the timer takes differs between the emulator and the
 # chip, so the test never counts on exact times: it waits in loops with a

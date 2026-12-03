@@ -1,0 +1,35 @@
+arch_kgdb_breakpoint () at asc2-linux/build/linux-6.18.65/arch/alm/kernel/kgdb.c:585
+585	}
+== break
+Breakpoint 1 at 0x801388cc: file asc2-linux/build/linux-6.18.65/fs/open.c, line 1424.
+
+Thread N hit Breakpoint 1, do_sys_openat2 (dfd=-100, filename=0x... "/kgdb-init", how=0x807dff50) at asc2-linux/build/linux-6.18.65/fs/open.c:1424
+1424		struct open_flags op;
+== bt
+#0  do_sys_openat2 (dfd=-100, filename=0x... "/kgdb-init", how=0x807dff50) at asc2-linux/build/linux-6.18.65/fs/open.c:1424
+#1  0x8013889c in do_sys_open (dfd=-100, filename=0x... "/kgdb-init", flags=32768, mode=<optimized out>) at asc2-linux/build/linux-6.18.65/fs/open.c:1453
+#2  0x80138a3c in __do_sys_openat (dfd=<optimized out>, filename=<optimized out>, flags=<optimized out>, mode=<optimized out>) at asc2-linux/build/linux-6.18.65/fs/open.c:1469
+#3  __se_sys_openat (dfd=-100, filename=N, flags=32768, mode=0) at asc2-linux/build/linux-6.18.65/fs/open.c:1464
+#4  0x800367c0 in do_syscall (regs=0x807dffc0) at asc2-linux/build/linux-6.18.65/arch/alm/kernel/traps.c:221
+#5  do_int (regs=0x807dffc0) at asc2-linux/build/linux-6.18.65/arch/alm/kernel/traps.c:243
+#6  <signal handler called>
+== print
+$1 = -100
+$2 = {flags = 32768, mode = 0, resolve = 0}
+== step
+1428		err = build_open_flags(how, &op);
+== finish
+do_sys_open (dfd=-100, filename=0x... "/kgdb-init", flags=32768, mode=<optimized out>) at asc2-linux/build/linux-6.18.65/fs/open.c:1453
+1453		return do_sys_openat2(dfd, filename, &how);
+Value returned is $3 = 3
+== x/4i
+=> 0x8013889c <do_sys_open+172>:	mov	fp sp
+   0x801388a0 <do_sys_open+176>:	pop	fp
+   0x801388a4 <do_sys_open+180>:	pop	lr
+   0x801388a8 <do_sys_open+184>:	ret
+== end
+
+Thread N received signal SIGTRAP, Trace/breakpoint trap.
+arch_kgdb_breakpoint () at asc2-linux/build/linux-6.18.65/arch/alm/kernel/kgdb.c:585
+585	}
+[Inferior 1 (Remote target) detached]

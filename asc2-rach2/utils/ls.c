@@ -5,8 +5,8 @@
 
 #include "user.h"
 
-#define BUF_WORDS 128  // words of the buffer for the entries of the directory; the longest entry has 70
-#define SIZE_WIDTH 8   // characters of the column with the sizes
+#define BUF_WORDS 128 // words of the buffer for the entries of the directory; the longest entry has 70
+#define SIZE_WIDTH 8  // characters of the column with the sizes
 
 // Prints the line of a file. Returns 0, or the error of `stat`.
 static int print_file(const char *name)

@@ -27,7 +27,21 @@
 //   4 phase 2 again with an RP that uses frame instead of its timers
 //   5 an RP that drops every answer: LINK_ERROR, never a hang, then
 //     clean again
+//   5b an RP that misses a change of REQ now and then: done after
+//     repeats, and the bus is not given up
+//   5c a deaf RP, which takes not even the first byte: LINK_ERROR, then
+//     the bus unit gives the bus up, no header and no change of REQ
+//     until a reset
+//     until a reset; a state register upset on the given-up bus moves
+//     no pin
+//   5d (make tear) three deaf tries, then an RP that answers and a torn
+//     fourth try: the bus is not given up
 //   6 resets in the middle of transactions: clean again each time
+//   7 ACK set right while the bus unit is idle: no link fault after it
+//   8 ACK set right at every clock from 10 before to 12 after the start
+//     of a request, at both levels of REQ: no byte counts as taken that
+//     the RP has not answered
+//   9 ACK set wrong while idle and left so: one try lost, no more
 //
 // make gl runs the same test on the gates Yosys makes from the three
 // chip files (the synthesis tool of the Tiny Tapeout flow).
@@ -38,13 +52,13 @@
 // repair at 1.5 chip timeouts after the last REQ change.
 module asc_bus_tb #(
     parameter int TO_BITS = 10,
-    parameter int N_CLEAN = 20000,   // transactions in phase 1
-    parameter int N_FAULT = 2100     // transactions per fault kind
+    parameter int N_CLEAN = 20000, // transactions in phase 1
+    parameter int N_FAULT = 2100   // transactions per fault kind
 );
-    localparam real T_MAX   = 20.9;  // longest clock period, ns
+    localparam real T_MAX   = 20.9; // longest clock period, ns
     localparam real RP_TO   = (2.0 ** (TO_BITS - 4)) * 20.0;
-    localparam real RP_FIX  = 1.5 * (2.0 ** TO_BITS - 1.0) * 20.0;
-    localparam real CHIP_TO = (2.0 ** TO_BITS - 1.0) * T_MAX;
+    localparam real RP_FIX  = 1.5 * 2.0 ** TO_BITS * 20.0;
+    localparam real CHIP_TO = 2.0 ** TO_BITS * T_MAX;
 
     typedef struct packed {
         logic [7:0]  hdr;
@@ -70,6 +84,7 @@ module asc_bus_tb #(
     logic        chip_oe;
     logic        req;
     logic        frame;
+    logic        bus_off;
     logic        pi_ack = 1'b0;
     logic        ack_xtalk = 1'b0;
     logic        rst_xtalk = 1'b0;
@@ -143,6 +158,7 @@ module asc_bus_tb #(
         .uio_oe     (chip_oe),
         .req        (req),
         .frame      (frame),
+        .off        (bus_off),
         .ack_async  (pi_ack ^ ack_xtalk),
 `ifdef ASC_BUS_TEST_TEAR
         .test_tear  (tear),
@@ -164,9 +180,9 @@ module asc_bus_tb #(
 
     /* Pin monitors */
 
-    int unsigned frame_req_bad = 0;    // REQ changed while frame was low
-    int unsigned frame_oe_bad = 0;     // uio_oe high while frame was low
-    int unsigned frame_done_bad = 0;   // done while frame was high
+    int unsigned frame_req_bad = 0;  // REQ changed while frame was low
+    int unsigned frame_oe_bad = 0;   // uio_oe high while frame was low
+    int unsigned frame_done_bad = 0; // done while frame was high
 
     always begin
         #1;
@@ -307,11 +323,11 @@ module asc_bus_tb #(
 
     /* RP model */
 
-    bit          rp_frame = 1'b0;   // recover by watching frame, not timers
-    int unsigned epoch = 0;         // bumped by every reset the RP applies
-    int unsigned tx_epoch = 0;      // epoch of the transaction in hand: after
-                                    // a reset, the RP drops it and touches
-                                    // neither uio nor ACK for it
+    bit          rp_frame = 1'b0; // recover by watching frame, not timers
+    int unsigned epoch = 0;       // bumped by every reset the RP applies
+    int unsigned tx_epoch = 0;    // epoch of the transaction in hand: after
+                                  // a reset, the RP drops it and touches
+                                  // neither uio nor ACK for it
     logic        req_level = 1'b0;
 
     bit          last_ok = 1'b0;    // the copy of the last answer is valid
@@ -324,12 +340,14 @@ module asc_bus_tb #(
     int unsigned accesses = 0;
     int unsigned inj_mode = 0;      // 0 none, 1 drop the answer, 2 wrong SEQ,
                                     // 3 stall after the header,
-                                    // 4 do the access, then lose the answer
+                                    // 4 do the access, then lose the answer,
+                                    // 5 miss the header: no ACK at all
     int unsigned inj_every = 0;
     int unsigned inj_n = 0;
     int unsigned injected = 0;
+    int unsigned deaf_left = 0;     // headers that the RP still misses, whatever the mode
 
-    acc_t        sb[$];             // accesses done, oldest first
+    acc_t        sb[$]; // accesses done, oldest first
 
     // Waits for the header. No timeout while idle.
     task automatic wait_hdr(output bit ok);
@@ -493,6 +511,16 @@ module asc_bus_tb #(
             x.hdr   = bus;
             inj_n++;
             inj = (inj_mode != 0 && inj_every != 0 && (inj_n % inj_every) == 0) ? inj_mode : 0;
+            if (deaf_left != 0) begin
+                deaf_left--;
+                inj = 5;
+            end
+            if (inj == 5) begin
+                // The change of REQ is missed: no ACK, and the RP waits
+                // for the next change as for a header
+                injected++;
+                continue;
+            end
             answer();
             fail = 1'b0;
             if (inj == 3) begin
@@ -524,7 +552,7 @@ module asc_bus_tb #(
                 end
             end
             if (!fail) begin
-                wait_req(ok);   // handoff
+                wait_req(ok); // handoff
                 fail = !ok;
             end
             if (!fail && inj == 1) begin
@@ -540,7 +568,7 @@ module asc_bus_tb #(
                 continue;
             end
             if (last_ok && x.hdr == last.hdr && x.addr == last.addr && x.wdata == last.wdata) begin
-                x = last;   // a repeat: the same answer, no second access
+                x = last; // a repeat: the same answer, no second access
                 replays++;
             end else begin
                 x.status = ($urandom % 8 == 0) ? 8'(1 + $urandom % 4) : 8'h00;
@@ -572,7 +600,7 @@ module asc_bus_tb #(
                 drive(x.rdata[8 * i +: 8]);
             end
             if (!fail) begin
-                wait_req(ok);   // last byte taken
+                wait_req(ok); // last byte taken
                 fail = !ok;
             end
             if (fail) begin
@@ -580,7 +608,7 @@ module asc_bus_tb #(
                 continue;
             end
             release_uio();
-            answer();   // handback
+            answer(); // handback
         end
     end
 
@@ -605,7 +633,7 @@ module asc_bus_tb #(
     int unsigned done_ok = 0;
     int unsigned done_link = 0;
     int unsigned aborted = 0;
-    int unsigned unknown = 0;   // LINK_ERROR after the access was done
+    int unsigned unknown = 0; // LINK_ERROR after the access was done
     int unsigned data_errors = 0;
 
     function automatic logic [31:0] mask_of(input int unsigned sz);
@@ -934,7 +962,9 @@ module asc_bus_tb #(
 
         // 5. An RP that drops every answer (the bench's dead RP): each
         //    transaction ends with LINK_ERROR after four attempts instead
-        //    of hanging, and nothing is done twice; then clean.
+        //    of hanging, and nothing is done twice; then clean. The RP
+        //    takes every request, so the bus unit does not give the bus
+        //    up.
         phase_begin();
         inj_mode  = 1;
         inj_every = 1;
@@ -949,6 +979,262 @@ module asc_bus_tb #(
         settle();
         phase_end("5 after the dead RP", faults, links);
         check(faults == 0 && links == 0, "5: clean once the RP answers again");
+
+        // 5b. An RP that misses a change of REQ now and then: the try
+        //     gets no ACK for its first byte, and so may the one after
+        //     it, where ACK stands at the level that REQ takes. The
+        //     transaction is done at a later try, and the bus is not
+        //     given up.
+        phase_begin();
+        inj_mode  = 5;
+        inj_every = 7;
+        issue(40);
+        inj_mode  = 0;
+        settle();
+        phase_end("5b an RP that misses a header", faults, links);
+        check(links == 0 && faults != 0, "5b: every transaction done after its repeats, no LINK_ERROR");
+        phase_begin();
+        issue(20);
+        settle();
+        phase_end("5b after it", faults, links);
+        check(faults == 0 && links == 0, "5b: clean after it, the bus was not given up");
+
+        // 5c. A deaf RP: it takes not even the first byte of a request,
+        //     as an RP that hangs. The first transaction ends with
+        //     LINK_ERROR after four attempts. Then the bus unit gives the
+        //     bus up: every later request ends with LINK_ERROR with no
+        //     header and no change of REQ, also when the RP answers
+        //     again, until a reset; then clean.
+        phase_begin();
+        inj_mode  = 5;
+        inj_every = 1;
+        issue(20);
+        inj_mode  = 0;
+        settle();
+        phase_end("5c deaf RP", faults, links);
+        check(links == 20 && faults == 4 && accesses == p_acc,
+              "5c: 4 attempts at the first transaction, then LINK_ERROR for all 20; no access done");
+        check(n_rises - p_rises == 4, "5c: no header after the bus was given up");
+        check(bus_off === 1'b1, "5c: BUS_OFF is high on the given-up bus");
+        phase_begin();
+        issue(20);
+        settle();
+        phase_end("5c after the deaf RP, no reset", faults, links);
+        check(links == 20 && faults == 0 && n_rises == p_rises && accesses == p_acc,
+              "5c: the bus stays given up when the RP answers again");
+        // A state register that a bad clock edge sets to any other code
+        // while the bus is given up: REQ, FRAME and the drivers of uio
+        // must not move, and the bus unit must come back to idle.
+        // No request stands, so nothing may end either (no done), and the
+        // registers of a transfer keep what they hold. State 6, the quiet
+        // time, is one of the states now.
+        for (int c = 1; c < 8; c++) begin
+            int unsigned moved;
+            int unsigned dones;
+            logic        r;
+            logic [42:0] kept;
+            realtime     t0;
+            moved = 0;
+            dones = 0;
+            @(negedge clk);
+            r    = req;
+            kept = {dut.rdata_q, dut.status_q, dut.seq_q, dut.open_q, dut.dead_q};
+            force dut.state_q = 3'(c);
+            #1;
+            release dut.state_q;
+            t0 = $realtime;
+            while ($realtime - t0 < 10.0 * CHIP_TO) begin
+                @(negedge clk);
+                if (chip_oe || frame || req !== r) begin
+                    moved++;
+                end
+                if (dut.done_q) begin
+                    dones++;
+                end
+            end
+            check(moved == 0 && idle,
+                  $sformatf("5c: state %0d on the given-up bus moves no pin and ends in idle", c));
+            check(dones == 0 && kept === {dut.rdata_q, dut.status_q, dut.seq_q, dut.open_q, dut.dead_q},
+                  $sformatf("5c: state %0d on the given-up bus with no request ends nothing and changes no register", c));
+        end
+        // The same with the state of a receive that waits for its last
+        // ACK, and that ACK on the wire: a change of ACK to the level of
+        // REQ which settles in the clock of the bad state, tried at every
+        // clock around it. No request stands, so nothing may end: no done,
+        // and SEQ keeps its value.
+        for (int k = 0; k < 12; k++) begin
+            int unsigned dones;
+            int unsigned others;
+            logic        seq;
+            @(negedge clk);
+            pi_ack = ~req;
+            repeat (12) @(negedge clk);
+            seq    = dut.seq_q;
+            dones  = 0;
+            others = 0;
+            pi_ack = req;
+            repeat (k) @(negedge clk);
+            force dut.state_q      = 3'd4;
+            force dut.got_status_q = 1'b1;
+            force dut.rx_left_q    = 3'd0;
+            #1;
+            release dut.state_q;
+            release dut.got_status_q;
+            release dut.rx_left_q;
+            repeat (3 * (1 << TO_BITS)) begin
+                @(negedge clk);
+                if (dut.done_q) begin
+                    dones++;
+                    if (dut.status_q !== 8'd5) begin
+                        others++;
+                    end
+                end
+            end
+            check(dones == 0 && others == 0 && dut.seq_q === seq && idle,
+                  $sformatf("5c: a receive state with its last ACK, %0d clocks after the change of ACK, ends nothing on the given-up bus", k));
+        end
+        rp_reset(1000);
+        settle();
+        phase_begin();
+        issue(N_FAULT);
+        settle();
+        phase_end("5c after a reset", faults, links);
+        check(faults == 0 && links == 0, "5c: clean after a reset");
+        check(bus_off === 1'b0, "5c: BUS_OFF is low after a reset");
+
+        // 5e. One wrong bit in the state while the RP answers: at 300
+        //     moments in which the RP drives uio and the bus unit is in a
+        //     state of the receive, the state register is set to a state
+        //     of the send (the change of REQ or the wait after it). The
+        //     chip must not drive uio against the RP (the watch at the top
+        //     of this file ends the run if both drive), every transaction
+        //     must end, and the data must be right. Both levels of REQ
+        //     come by themselves. Only the first try of a transaction gets
+        //     a wrong bit: four broken tries are a LINK_ERROR by rule.
+        phase_begin();
+        begin
+            int unsigned upsets;
+            logic        upsets_on;
+            upsets    = 0;
+            upsets_on = 1'b1;
+            fork
+                begin
+                    issue(N_FAULT);
+                    upsets_on = 1'b0;
+                end
+                begin
+                    while (upsets_on) begin
+                        repeat (20 + $urandom % 200) @(negedge clk);
+                        while (upsets_on && !(rp_oe && (dut.state_q == 3'd3 || dut.state_q == 3'd4 || dut.state_q == 3'd5))) begin
+                            @(negedge clk);
+                        end
+                        repeat ($urandom % 6) @(negedge clk);
+                        if (upsets_on && upsets < 300 && rp_oe && dut.tries_q == 2'd0 && (dut.state_q == 3'd4 || dut.state_q == 3'd5)) begin
+                            force dut.state_q = (upsets % 2 == 0) ? 3'd1 : 3'd2;
+                            #1;
+                            release dut.state_q;
+                            upsets++;
+                        end
+                    end
+                end
+            join
+            settle();
+            phase_end("5e wrong state bit while the RP answers", faults, links);
+            $display("5e: %0d upsets", upsets);
+            check(upsets >= 50 && links == 0 && n_state - p_state == upsets,
+                  "5e: each wrong state bit in the RP's answer is one bad state, and no transaction ends with LINK_ERROR");
+        end
+        phase_begin();
+        issue(N_FAULT);
+        settle();
+        phase_end("5e after it", faults, links);
+        check(faults == 0 && links == 0, "5e: clean after the upsets");
+
+`ifdef ASC_BUS_TEST_TEAR
+        // 5d. Three tries that the RP misses, then the RP sets ACK right
+        //     and answers, and the fourth try is torn into IDLE with its
+        //     change of REQ on the wire. The transaction ends with
+        //     LINK_ERROR, but the bus is not given up: the bus unit does
+        //     not know that the fourth try met a deaf RP.
+        phase_begin();
+        deaf_left = 3;
+        fork
+            issue(1);
+            begin
+                wait (dut.tries_q == 2'd2 && dut.state_q == 3'd6);
+                #(0.5 * CHIP_TO);
+                pi_ack = req;
+                wait (dut.tries_q == 2'd3 && dut.state_q == 3'd1);
+                @(negedge clk);
+                if (dut.state_q == 3'd1) begin
+                    tear = 1'b1;
+                    @(negedge clk);
+                    tear = 1'b0;
+                end
+            end
+        join
+        settle();
+        phase_end("5d three deaf tries and a torn fourth", faults, links);
+        check(links == 1 && n_state - p_state == 1, "5d: LINK_ERROR after three deaf tries and a torn fourth");
+        phase_begin();
+        issue(20);
+        settle();
+        phase_end("5d after it", faults, links);
+        check(faults == 0 && links == 0 && bus_off === 1'b0, "5d: the bus was not given up");
+`endif
+
+        // 5f. Three tries that the RP misses, then the RP sets ACK right
+        //     and answers the fourth, and in the clock in which that
+        //     answer counts a wrong bit says that the RP owns the bus. The
+        //     try ends as a bad state, not as a deaf try: the transaction
+        //     ends with LINK_ERROR, the bus is not given up, and the byte
+        //     that the chip would drive next is not changed by the answer.
+        begin
+            int unsigned kept_bytes;
+            kept_bytes = 0;
+            for (int n = 0; n < 8; n++) begin
+                logic [7:0] byte_before;
+                if (bus_off !== 1'b0) begin
+                    break; // a given-up bus takes no try
+                end
+                phase_begin();
+                deaf_left = 3;
+                fork
+                    issue(1);
+                    begin
+                        wait (dut.tries_q == 2'd2 && dut.state_q == 3'd6);
+                        #(0.5 * CHIP_TO);
+                        pi_ack = req;
+                        // ack_event of asc_bus, from the registers that the
+                        // netlist keeps: the net itself is gone in make gates.
+                        wait (dut.tries_q == 2'd3 && dut.state_q == 3'd2
+                              && dut.ack_s0_q == dut.ack_s1_q && dut.ack_s1_q == dut.ack_s2_q
+                              && dut.ack_s0_q != dut.ack_seen_q && dut.ack_s0_q == dut.req_q);
+                        byte_before = dut.out_q;
+                        force dut.rp_owns_q = 1'b1;
+                        @(negedge clk);
+                        release dut.rp_owns_q;
+                        @(negedge clk); // the clock of the bad state has passed
+                        if (dut.out_q === byte_before) begin
+                            kept_bytes++;
+                        end
+                    end
+                join
+                settle();
+                phase_end("5f three deaf tries and a wrong owner bit in the fourth", faults, links);
+                check(links == 1 && n_state - p_state == 1 && bus_off === 1'b0,
+                      "5f: one bad state, LINK_ERROR, and the bus is not given up");
+                if (bus_off !== 1'b0) begin
+                    break; // a given-up bus takes no further try
+                end
+            end
+            check(kept_bytes == 8, "5f: the answer in the clock of the bad state changes no byte to send");
+            phase_begin();
+            issue(20);
+            settle();
+            phase_end("5f after it", faults, links);
+            check(faults == 0 && links == 0 && bus_off === 1'b0, "5f: clean after it");
+        end
 
         // 6. Resets in the middle of transactions.
         r0 = n_resets;
@@ -972,6 +1258,81 @@ module asc_bus_tb #(
         phase_end("6 after the resets", faults, links);
         check(faults == 0 && links == 0, "6: clean after the resets");
 
+        // 7. ACK set right while the bus unit is idle. A reset leaves the
+        //    bus unit idle with ACK high and REQ low, as after a broken
+        //    transaction; the RP then sets ACK to REQ's level, later than
+        //    any quiet time. The next request must start from the level
+        //    that ACK has, and not take the old difference for an answer.
+        epoch++;
+        rst_n     = 1'b0;
+        rp_oe     = 1'b0;
+        last_ok   = 1'b0;
+        #1000;
+        pi_ack    = 1'b1;
+        req_level = 1'b0;
+        #1000;
+        rst_n     = 1'b1;
+        settle();
+        pi_ack    = 1'b0;
+        repeat (20) @(negedge clk);
+        phase_begin();
+        issue(20);
+        settle();
+        phase_end("7 ACK set right while idle", faults, links);
+        check(faults == 0 && links == 0, "7: no link fault after ACK was set right while idle");
+
+        // 8. ACK stands wrong while the bus unit is idle, as after a
+        //    broken transaction, and the RP sets it right at some clock
+        //    around the start of the next request: from 10 clocks before
+        //    the start to 12 after it, which covers 8 clocks to either
+        //    side of the start and of the header's change of REQ, at any
+        //    place inside the clock and at both levels of REQ. The bus
+        //    unit must never take a byte for answered that the RP has not
+        //    answered: every access is the one that was asked for. A try
+        //    may be lost; a transaction may not.
+        phase_begin();
+        for (int lvl = 0; lvl < 2; lvl++) begin
+            for (int j = -10; j <= 12; j++) begin
+                for (int rep = 0; rep < 4; rep++) begin
+                    int unsigned guard;
+                    guard = 0;
+                    while ((req !== 1'(lvl) || !idle) && guard < 40) begin
+                        issue(1);
+                        guard++;
+                    end
+                    @(negedge clk);
+                    pi_ack = ~req;
+                    repeat (30) @(negedge clk);
+                    fork
+                        begin
+                            repeat (12) @(negedge clk);
+                            issue(1);
+                        end
+                        begin
+                            repeat (12 + j) @(negedge clk);
+                            #($urandom % 19);
+                            pi_ack = req;
+                        end
+                    join
+                end
+            end
+        end
+        settle();
+        phase_end("8 ACK set right around the start", faults, links);
+        check(links == 0, "8: no LINK_ERROR when ACK is set right around the start of a request");
+
+        // 9. ACK set wrong while idle and left so: the header gets no
+        //    answer that the bus unit can see, one try is lost, and the
+        //    repeat is answered.
+        @(negedge clk);
+        pi_ack = ~req;
+        repeat (30) @(negedge clk);
+        phase_begin();
+        issue(20);
+        settle();
+        phase_end("9 ACK left wrong while idle", faults, links);
+        check(links == 0 && faults <= 2, "9: at most two tries lost after ACK was left wrong while idle");
+
         xtalk_on = 1'b0;
         #1000;
 
@@ -981,7 +1342,7 @@ module asc_bus_tb #(
                  n_rises, n_starts, frame_req_bad, frame_oe_bad, frame_done_bad, frame_hdr_bad);
         $display("RP: %0d accesses, %0d replays, %0d resyncs, %0d completion unknown",
                  accesses, replays, rp_resyncs, unknown);
-        check(n_resets == 21, "RST_N: only the 21 real resets took effect");
+        check(n_resets == 23, "RST_N: only the 23 real resets took effect");
         check(frame_req_bad == 0, "frame: every REQ change inside frame");
         check(frame_oe_bad == 0, "frame: uio_oe only inside frame");
         check(frame_done_bad == 0, "frame: low when done pulses");

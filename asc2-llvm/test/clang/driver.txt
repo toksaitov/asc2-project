@@ -1,0 +1,35 @@
+The commands that the driver of clang runs for Alm. `clang.sh` prints them
+with `clang -###`, and FileCheck compares them with the lines below.
+
+A C file is compiled for a machine without a C library, and the headers of
+this computer are not searched:
+
+CC1: "-cc1" "-triple" "alm"
+CC1-SAME: "-ffreestanding"
+CC1-SAME: "-nostdsysteminc"
+
+Each function is a section of its own, so that `ld.lld` can place a thunk
+between two functions of one object; `-fno-function-sections` turns it off:
+
+CC1-SAME: "-ffunction-sections"
+NOFS: "-cc1" "-triple" "alm"
+NOFS-NOT: "-ffunction-sections"
+
+An assembly file goes through clang's own assembler:
+
+AS: "-cc1as" "-triple" "alm"
+
+The linker is `ld.lld`. It gets the options that are its own, a `-L` for
+each directory of the runtime library that exists, which is none before
+`make runtime` has built it, the object files in their order, and the
+runtime library last:
+
+LINK: ld.lld" {{("-L[^"]*" )*}}"-Ttext=0x80800000" "-Tdata=0x80001000" "{{.*}}start.o" "{{.*}}main.o" "{{.*}}/lib/clang/{{[0-9]+}}/lib/alm/libclang_rt.builtins.a" "-o" "program.elf"
+
+`-nostdlib` leaves the runtime library out:
+
+NOLIB: ld.lld" "-T" "kernel.lds" {{("-L[^"]*" )*}}"{{.*}}start.o" "{{.*}}main.o" "-o" "program.elf"
+
+`-mlong-calls` is a feature of the code generator:
+
+LONG: "-target-feature" "+long-calls"

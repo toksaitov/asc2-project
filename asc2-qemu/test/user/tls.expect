@@ -1,0 +1,12 @@
+= tp: set gives 0, reads 0x12345678
+= tp: the thread has its own 1, the program kept its own 1
+= cmpxchg 5 to 9: result 5, word 9
+= cmpxchg 5 to 11: result 9, word 9
+= cmpxchg read-only: result -14, signal 11 code 2 at the word 1
+= cmpxchg misaligned: result -14, signal 11 code 2 at the word 1
+= cmpxchg past the end of the file: result -14, signal 11 code 2 at the word 1
+= cmpxchg -512 to 3: result -512, word 3
+= cmpxchg -513 to 3: result -513, word 3
+= cmpxchg -514 to 3: result -514, word 3
+= cmpxchg in two processes: the word counts 40000 of 40000
+= cmpxchg that fails beside stores: the word counts 1000000 of 1000000

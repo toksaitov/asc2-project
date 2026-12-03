@@ -4,11 +4,11 @@
 # RP2040 reads it and gives it two registers (see `rp_console.s` for the
 # others):
 #
-#     0x80ff0018  interrupt status: 0x4 = the button was pressed; writing
-#                 0x4 clears the bit
-#     0x80ff001c  interrupt enable: the same bit
-#     0x80ff0034  button: 0x1 while the button is down
-#     0x80ff0038  presses: the number of presses since the reset
+#     0x80ff0018 interrupt status: 0x4 = the button was pressed; writing
+#                0x4 clears the bit
+#     0x80ff001c interrupt enable: the same bit
+#     0x80ff0034 button: 0x1 while the button is down
+#     0x80ff0038 presses: the number of presses since the reset
 #
 # A program that only asks for the level misses a press that begins and ends
 # between two questions. The count of presses misses none, however seldom

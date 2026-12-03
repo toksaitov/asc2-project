@@ -1,0 +1,4 @@
+echo kept > partload
+usertests
+cat partload
+cat README

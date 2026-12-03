@@ -1,0 +1,32 @@
+//===--- BuiltinsAlm.def - Alm builtin function database --------*- C++ -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+//
+// The builtins of Alm: one instruction each, of the dot-product unit or of
+// the arithmetic that serves it (asc2-emulated/asc.h). The users of this
+// file define the BUILTIN macro.
+//
+//===----------------------------------------------------------------------===//
+
+// Pure functions of their operands, never privileged: `dot4`, `ssat`, `usat`
+// and `popcnt`.
+BUILTIN(__builtin_alm_dot4, "iiii", "nc")
+BUILTIN(__builtin_alm_ssat, "ii", "nc")
+BUILTIN(__builtin_alm_usat, "ii", "nc")
+BUILTIN(__builtin_alm_popcnt, "iUi", "nc")
+
+// The array of the dot products. Each reads or changes the registers of the
+// array, and needs the A bit of `cr0` in user mode. The register of
+// `array_set` and `array_get` is a constant of `alm_array.h`.
+BUILTIN(__builtin_alm_array_set, "vIii", "n")
+BUILTIN(__builtin_alm_array_get, "iIi", "n")
+BUILTIN(__builtin_alm_dotv, "ii", "n")
+BUILTIN(__builtin_alm_dotm, "viC*i*", "n")
+BUILTIN(__builtin_alm_learn, "vi", "n")
+BUILTIN(__builtin_alm_xsh, "vi", "n")
+
+#undef BUILTIN

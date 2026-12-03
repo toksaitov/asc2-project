@@ -1,0 +1,17 @@
+#!/bin/sh
+#
+# The start of the system, which init runs once before the shell: the file
+# systems of the kernel, and the disk's ext2 partition on /mnt when the
+# machine has one. The kernel mounts no devtmpfs on the root of an
+# initramfs, so the script does. /tmp is a directory of the root, which is
+# in RAM already; a kernel without CONFIG_TMPFS, as alm_defconfig is,
+# refuses a mount of tmpfs with EINVAL.
+
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+hostname alm
+
+if [ -b /dev/almda1 ]; then
+    mount -t ext2 /dev/almda1 /mnt
+fi

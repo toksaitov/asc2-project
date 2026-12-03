@@ -32,6 +32,10 @@
 #include "sys/lib/kstring.h"
 #include "sys/mm/paging.h"
 
+#ifdef GDB_SERVER
+#include "sys/debug/gdb.h"
+#endif
+
 #define ELF_CLASS_32   1
 #define ELF_DATA_LSB   1
 #define ELF_TYPE_EXEC  2
@@ -247,6 +251,11 @@ int32_t load_program(const char *path, const exec_args_t *args, program_t *progr
     if (result != 0) {
         free_page_dir(program->page_dir);
     }
+#ifdef GDB_SERVER
+    if (result == 0) {
+        gdb_program_loaded(name, program->page_dir, program->entry);
+    }
+#endif
 
     return result;
 }

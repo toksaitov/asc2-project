@@ -16,9 +16,9 @@
 #
 # A register of the RP2040 orders the loss for a test:
 #
-#     0x80ff0030  a write of n makes the RP2040 do the n-th access after
-#                 the write and never answer it; a write of 0 calls the
-#                 order off; reads as the number of accesses left
+#     0x80ff0030 a write of n makes the RP2040 do the n-th access after
+#                the write and never answer it; a write of 0 calls the
+#                order off; reads as the number of accesses left
 #
 # Every request of the CPU counts: a fetch, a read, a write, and a read of
 # a page table entry.

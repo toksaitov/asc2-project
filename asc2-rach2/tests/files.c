@@ -18,13 +18,13 @@
 #define MODE 0644
 
 #define BUF_SIZE 4096
-#define LONG_SIZE 10000    // bytes of a file that lies on three sectors
+#define LONG_SIZE 10000  // bytes of a file that lies on three sectors
 #define SMALL_SIZE 100
-#define WRITE_PART 777     // the sizes of the pieces in which a file is written and read
+#define WRITE_PART 777   // the sizes of the pieces in which a file is written and read
 #define READ_PART 1000
-#define MAX_FILES 8        // file descriptors of a process
-#define NAME_SIZE 256      // bytes of the longest name with its zero byte
-#define DIRENT_WORDS 128   // words of a buffer for entries of the directory
+#define MAX_FILES 8      // file descriptors of a process
+#define NAME_SIZE 256    // bytes of the longest name with its zero byte
+#define DIRENT_WORDS 128 // words of a buffer for entries of the directory
 
 // The buffer is made of words, so that a number can be written at its start
 static unsigned int buf_words[BUF_SIZE / 4];

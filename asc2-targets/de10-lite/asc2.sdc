@@ -1,6 +1,7 @@
 # The clock of the chip is one of two, by the slide switch SW8: the 50 MHz
-# of the board divided by 4, or the clock from the Pico, 12.5 MHz on the
-# bench. The period asked for the Pico's clock is half of its 80 ns.
+# of the board divided by 4, or the clock from the Pico, 37.5 MHz after
+# power-up. The period asked for the Pico's clock is 40 ns; the programs
+# ran with it up to 37.5 MHz.
 create_clock -name clk50 -period 20.000 [get_ports clk50]
 create_generated_clock -name board_clk -source [get_ports clk50] -divide_by 4 [get_registers {div_q[1]}]
 create_clock -name pi_clk -period 40.000 [get_ports pi_clk]

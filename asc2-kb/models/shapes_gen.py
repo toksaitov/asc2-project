@@ -12,7 +12,7 @@ def sub(a, b): return tuple(x - y for x, y in zip(a, b))
 def dot(a, b): return sum(x * y for x, y in zip(a, b))
 
 class Model:
-    def __init__(self, name): self.name = name; self.points = []; self.sides = []   # side: (indices, both_ways, outline)
+    def __init__(self, name): self.name = name; self.points = []; self.sides = [] # side: (indices, both_ways, outline)
     def point(self, x, y, z): self.points.append((round(x), round(y), round(z))); return len(self.points) - 1
     def side(self, indices, outside, both_ways=False):
         # orders the points against the clock as seen from `outside` (a direction away from the model)
@@ -120,11 +120,19 @@ for m in (cube(), yurt(), burkut()):
     out.append('#define %s_POINTS %d' % (n.upper(), len(m.points)))
     out.append('#define %s_EDGES  %d' % (n.upper(), len(edges)))
     out.append('#define %s_SIDES  %d' % (n.upper(), len(m.sides)))
-    if n == 'yurt': out.append('#define YURT_DOOR   %d /* the side that is the door: always dark */' % m.door)
-    if n == 'yurt': out.append('#define YURT_APEX   %d /* the point at the top of the roof */' % m.apex)
+    # The comments of a block start in one column, one space after its longest line
+    if n == 'yurt':
+        door = '#define YURT_DOOR   %d' % m.door
+        apex = '#define YURT_APEX   %d' % m.apex
+        w = max(len(door), len(apex)) + 1
+        out.append(door.ljust(w) + '/* the side that is the door: always dark */')
+        out.append(apex.ljust(w) + '/* the point at the top of the roof */')
     if n == 'burkut':
-        out.append('#define BURKUT_WINGS  %d /* the first point of the wings: for each wing the two points at the body, the two of the elbow, and the tip */' % m.moving)
-        out.append('#define BURKUT_WING_SIDES %d /* the first side of the wings: for each wing the inner part and the outer part */' % 8)
+        wings = '#define BURKUT_WINGS  %d' % m.moving
+        sides = '#define BURKUT_WING_SIDES %d' % 8
+        w = max(len(wings), len(sides)) + 1
+        out.append(wings.ljust(w) + '/* the first point of the wings: for each wing the two points at the body, the two of the elbow, and the tip */')
+        out.append(sides.ljust(w) + '/* the first side of the wings: for each wing the inner part and the outer part */')
     out.append('')
     out.append('static unsigned int %s_points[%s_POINTS] = {' % (n, n.upper()))
     for i in range(0, len(m.points), 6): out.append('    ' + ', '.join(word(p) for p in m.points[i:i + 6]) + ',')

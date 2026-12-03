@@ -1,0 +1,102 @@
+0x80800000 in _start ()
+r0             0x0                 0
+r1             0x0                 0
+r2             0x0                 0
+r3             0x0                 0
+r4             0x0                 0
+r5             0x0                 0
+r6             0x0                 0
+r7             0x0                 0
+fp             0x0                 0x0
+sp             0x0                 0x0
+lr             0x0                 0x0
+ip             0x80800000          0x80800000 <_start>
+flags          0x2                 [ Z ]
+cr0            0x4                 [ F ]
+cr1            0x0                 0x0
+cr2            0x0                 0x0
+cr3            0x0                 0
+cr4            0x0                 [ ]
+cr5            {V = 0x0, N = 0x0, P = 0x0, W = 0x0, U = 0x0, F = 0x0, L = 0x0, M = 0x0, S = 0x0} {V = 0, N = 0, P = false, W = false, U = false, F = false, L = 0, M = false, S = 0}
+cr6            0x0                 0x0
+cr7            0x0                 0
+cr8            0x0                 0
+ksp            0x0                 0x0
+w0             {0x0, 0x0, 0x0, 0x0}
+w1             {0x0, 0x0, 0x0, 0x0}
+w2             {0x0, 0x0, 0x0, 0x0}
+x0             {0x0, 0x0, 0x0, 0x0}
+x1             {0x0, 0x0, 0x0, 0x0}
+x2             {0x0, 0x0, 0x0, 0x0}
+Breakpoint 1 at 0x80800060: file frames.c, line 33.
+
+Breakpoint 1, inner (a=5, b=8, c=13) at frames.c:33
+33	    int sum = a + b * 2 + c * 3;
+#0  inner (a=5, b=8, c=13) at frames.c:33
+#1  0x808000d0 in middle (a=5, b=8) at frames.c:41
+#2  0x80800118 in outer (n=5) at frames.c:50
+#3  0x80800238 in main () at frames.c:94
+35	    counter += sum;
+$1 = 60
+middle (a=5, b=8) at frames.c:43
+43	    return r + 1;
+Value returned is $2 = 120
+$3 = 67
+$4 = {x = 3, y = -4}
+$5 = {0, 1, 4, 9, 16}
+#1  0x80800118 in outer (n=5) at frames.c:50
+50	    return middle(p.x, p.y) - p.x;
+$6 = {x = 5, y = <optimized out>}
+$7 = 5
+Temporary breakpoint 2 at 0x8080025c: file frames.c, line 99.
+
+Temporary breakpoint 2, main () at frames.c:99
+99	        total += squares[i];
+98	    for (i = 0; i < turns; i++) {
+99	        total += squares[i];
+main () at frames.c:101
+101	    narrowed = narrow(5);
+narrow (x=5) at frames.c:63
+63	    return (signed char) (x + 1);
+$8 = 305419776
+$9 = 0xffffffff
+102	    m = mirror(origin);
+$10 = -1
+Temporary breakpoint 3 at 0x808001a8: file frames.c, line 70.
+
+Temporary breakpoint 3, mirror (p=...) at frames.c:70
+70	    struct point q = { p.y, p.x };
+main () at frames.c:102
+102	    m = mirror(origin);
+Value returned is $11 = {x = -4, y = 3}
+Temporary breakpoint 4 at 0x808001f0: file frames.c, line 84.
+
+Temporary breakpoint 4, handle_irq (...) at frames.c:84
+84	{
+#0  handle_irq (...) at frames.c:84
+#1  0x808002d4 in main () at frames.c:103
+Temporary breakpoint 5 at 0x80800410
+
+Temporary breakpoint 5, 0x80800410 in keep_registers ()
+#0  0x80800410 in keep_registers ()
+#1  0x808002e8 in main () at frames.c:104
+#1  0x808002e8 in main () at frames.c:104
+104	    total += keep_registers(7) + seed_registers();
+$12 = 0x8002ffdc
+$13 = 0x8002fff8
+Temporary breakpoint 6 at 0x80800140: file frames.c, line 56.
+
+Temporary breakpoint 6, weigh (a=4, b=5, c=6) at frames.c:56
+56	    return a * 100 + b * 10 + c;
+r4 4040404 r5 5050505 r6 6060606 r7 7070707
+r4 4040404 r5 5050505 r6 6060606 r7 7070707
+r4 40404040 r5 50505050 r6 60606060 r7 70707070
+r4 2b r5 23 r6 0 r7 0
+$14 = 123
+$15 = {x = -4, y = 3}
+$16 = 0x123400005678
+
+Program received signal SIGTRAP, Trace/breakpoint trap.
+0x8080004c in _park ()
+$17 = 0x600d
+[Inferior 1 (Remote target) detached]

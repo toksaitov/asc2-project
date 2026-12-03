@@ -1,0 +1,363 @@
+diff -urN a/arch/alm/Kbuild b/arch/alm/Kbuild
+--- a/arch/alm/Kbuild
++++ b/arch/alm/Kbuild
+@@ -1,6 +1,7 @@
+ # SPDX-License-Identifier: GPL-2.0
+ 
+ obj-y += kernel/
++obj-$(CONFIG_MMU) += mm/
+ 
+ # for cleaning
+ subdir- += boot
+diff -urN a/arch/alm/Kconfig b/arch/alm/Kconfig
+--- a/arch/alm/Kconfig
++++ b/arch/alm/Kconfig
+@@ -21,19 +21,25 @@
+ 	select GENERIC_LIB_LSHRDI3
+ 	select GENERIC_LIB_MULDI3
+ 	select GENERIC_LIB_UCMPDI2
++	select GENERIC_STRNCPY_FROM_USER if MMU
++	select GENERIC_STRNLEN_USER if MMU
+ 	select HAVE_ARCH_KGDB
+ 	select HAVE_ARCH_KGDB_QXFER_PKT
+ 	select HAVE_GENERIC_TIF_BITS
+ 	select HAVE_PAGE_SIZE_4KB
+ 	select HAVE_SYSCALL_TRACEPOINTS
++	select LOCK_MM_AND_FIND_VMA if MMU
+ 	select NO_DMA
+ 	select THREAD_INFO_IN_TASK
+ 	select TRACE_IRQFLAGS_SUPPORT
+ 
+-# The machine translates addresses, and this kernel does not use that yet:
+-# every address is a physical one, in the kernel and in a program alike.
++# With the MMU each program has its own page tables and is an ELF file, and
++# the kernel runs in its window at 0x80000000. Without it every address is a
++# physical one, in the kernel and in a program alike, and a program is a file
++# in the flat format.
+ config MMU
+-	def_bool n
++	bool "Give each program its own address space"
++	default y
+ 
+ config CPU_LITTLE_ENDIAN
+ 	def_bool y
+@@ -51,11 +57,13 @@
+ 	int
+ 	default 2
+ 
+-# The address of the start of RAM as the kernel sees it. With no translation
+-# it is the physical address 0, where a program sees it too: a program in
+-# user mode cannot use the kernel's window at 0x80000000.
++# The address of the start of RAM as the kernel sees it. With the MMU it is
++# the start of the kernel's window. With no translation it is the physical
++# address 0, where a program sees it too: a program in user mode cannot use
++# the window.
+ config PAGE_OFFSET
+ 	hex
++	default 0x80000000 if MMU
+ 	default 0x00000000
+ 
+ menu "Kernel features"
+diff -urN a/arch/alm/configs/alm_nommu_defconfig b/arch/alm/configs/alm_nommu_defconfig
+--- a/arch/alm/configs/alm_nommu_defconfig
++++ b/arch/alm/configs/alm_nommu_defconfig
+@@ -1,3 +1,4 @@
++# CONFIG_MMU is not set
+ # CONFIG_LOCALVERSION_AUTO is not set
+ CONFIG_LOG_BUF_SHIFT=14
+ CONFIG_BLK_DEV_INITRD=y
+diff -urN a/arch/alm/include/asm/io.h b/arch/alm/include/asm/io.h
+--- a/arch/alm/include/asm/io.h
++++ b/arch/alm/include/asm/io.h
+@@ -26,6 +26,14 @@
+ }
+ #define outb outb
+ 
++#ifdef CONFIG_MMU
++/* In mm/ioremap.c. A register in memory is reached through the window. */
++void __iomem *ioremap(phys_addr_t addr, size_t size);
++void iounmap(volatile void __iomem *addr);
++#define ioremap ioremap
++#define iounmap iounmap
++#endif
++
+ #include <asm-generic/io.h>
+ 
+ #endif /* _ASM_ALM_IO_H */
+diff -urN a/arch/alm/include/asm/machine.h b/arch/alm/include/asm/machine.h
+--- a/arch/alm/include/asm/machine.h
++++ b/arch/alm/include/asm/machine.h
+@@ -43,11 +43,19 @@
+ #define CPU_CAUSE_W		0x00020000
+ #define CPU_CAUSE_U		0x00040000
+ #define CPU_CAUSE_F		0x00080000
++#define CPU_CAUSE_LVL_SHIFT	20
++#define CPU_CAUSE_M		0x00400000
++#define CPU_CAUSE_STAT_SHIFT	24
++#define CPU_CAUSE_STAT_MASK	0x07000000
+ 
+ /* Memory */
+ 
+ #define KERN_BASE	0x80000000
+ 
++#define PTE_P		0x1
++#define PTE_W		0x2
++#define PTE_U		0x4
++
+ #define IVT_SIZE	0x400
+ #define IVT_VECTORS	256
+ 
+diff -urN a/arch/alm/include/asm/processor.h b/arch/alm/include/asm/processor.h
+--- a/arch/alm/include/asm/processor.h
++++ b/arch/alm/include/asm/processor.h
+@@ -11,18 +11,30 @@
+ 
+ /*
+  * A program may use the lower half of the addresses. The upper half is the
+- * kernel's window, which raises a bus error in user mode.
++ * kernel's window, which raises a bus error in user mode. With the MMU the
++ * kernel keeps the last eighth of the lower half too, for the addresses of
++ * vmalloc(), and mmap() looks for room from TASK_UNMAPPED_BASE up.
+  */
+-#define TASK_SIZE	_AC(0x80000000, UL)
++#ifdef CONFIG_MMU
++#define TASK_SIZE		_AC(0x70000000, UL)
++#define TASK_UNMAPPED_BASE	_AC(0x30000000, UL)
++#else
++#define TASK_SIZE		_AC(0x80000000, UL)
++#endif
+ #define STACK_TOP	TASK_SIZE
+ #define STACK_TOP_MAX	STACK_TOP
+ 
+ /*
+- * The control register `cr0` while the kernel and its programs run: no
+- * translation, the trap record free, the cache of instructions on, and
+- * fetches of "the next word", which need no address on the bus.
++ * The control register `cr0` while the kernel and its programs run: the
++ * trap record free, the cache of instructions on, fetches of "the next
++ * word", which need no address on the bus, and translation on if the kernel
++ * has page tables.
+  */
++#ifdef CONFIG_MMU
++#define KERNEL_CR0	(CPU_CTRL_C | CPU_CTRL_P)
++#else
+ #define KERNEL_CR0	CPU_CTRL_C
++#endif
+ 
+ #ifndef __ASSEMBLER__
+ 
+diff -urN a/arch/alm/include/asm/syscalls.h b/arch/alm/include/asm/syscalls.h
+--- a/arch/alm/include/asm/syscalls.h
++++ b/arch/alm/include/asm/syscalls.h
+@@ -2,9 +2,16 @@
+ #ifndef _ASM_ALM_SYSCALLS_H
+ #define _ASM_ALM_SYSCALLS_H
+ 
++#include <linux/compiler_types.h>
+ #include <linux/linkage.h>
++#include <linux/types.h>
+ 
+-/* In signal.c. The one system call that the port itself defines. */
++/* In signal.c. */
+ asmlinkage long sys_rt_sigreturn(void);
+ 
++/* In sys_alm.c. The calls that only Alm has. */
++asmlinkage long sys_set_thread_area(unsigned long tp);
++asmlinkage long sys_get_thread_area(void);
++asmlinkage long sys_atomic_cmpxchg_32(u32 __user *mem, u32 old, u32 new);
++
+ #endif /* _ASM_ALM_SYSCALLS_H */
+diff -urN a/arch/alm/include/asm/thread_info.h b/arch/alm/include/asm/thread_info.h
+--- a/arch/alm/include/asm/thread_info.h
++++ b/arch/alm/include/asm/thread_info.h
+@@ -18,6 +18,7 @@
+ 	unsigned long	flags;		/* TIF_* below */
+ 	unsigned long	syscall_work;	/* SYSCALL_WORK_* of the entry code */
+ 	int		preempt_count;	/* 0 if the task may be preempted */
++	unsigned long	tp_value;	/* the thread pointer of the program */
+ };
+ 
+ #define INIT_THREAD_INFO(tsk)			\
+diff -urN a/arch/alm/include/asm/traps.h b/arch/alm/include/asm/traps.h
+--- a/arch/alm/include/asm/traps.h
++++ b/arch/alm/include/asm/traps.h
+@@ -14,6 +14,9 @@
+ asmlinkage void do_exception(struct pt_regs *regs);
+ asmlinkage void do_int(struct pt_regs *regs);
+ asmlinkage void do_irq(struct pt_regs *regs);
++
++/* In mm/fault.c. A page fault, which `do_exception` hands on. */
++asmlinkage void do_page_fault(struct pt_regs *regs);
+ asmlinkage void ret_from_fork(struct task_struct *prev, int (*fn)(void *),
+ 			      void *fn_arg, struct pt_regs *regs);
+ 
+diff -urN a/arch/alm/kernel/Makefile b/arch/alm/kernel/Makefile
+--- a/arch/alm/kernel/Makefile
++++ b/arch/alm/kernel/Makefile
+@@ -3,7 +3,7 @@
+ always-$(KBUILD_BUILTIN) := vmlinux.lds
+ 
+ obj-y := head.o entry.o setup.o traps.o irq.o time.o process.o signal.o \
+-	 ptrace.o syscall_table.o early_printk.o array.o
++	 ptrace.o syscall_table.o sys_alm.o early_printk.o array.o
+ 
+ obj-$(CONFIG_KGDB) += kgdb.o kgdb-xml.o
+ 
+diff -urN a/arch/alm/kernel/Makefile.syscalls b/arch/alm/kernel/Makefile.syscalls
+--- a/arch/alm/kernel/Makefile.syscalls
++++ b/arch/alm/kernel/Makefile.syscalls
+@@ -1,5 +1,6 @@
+ # SPDX-License-Identifier: GPL-2.0
+ 
+-# The calls of scripts/syscall.tbl that every 32-bit machine has, and none of
+-# the older forms that a new machine does without.
+-syscall_abis_32 +=
++# The calls of scripts/syscall.tbl that every 32-bit machine has, none of the
++# older forms that a new machine does without, and the calls of sys_alm.c,
++# which the table lists for `alm`.
++syscall_abis_32 += alm
+diff -urN a/arch/alm/kernel/head.S b/arch/alm/kernel/head.S
+--- a/arch/alm/kernel/head.S
++++ b/arch/alm/kernel/head.S
+@@ -27,10 +27,41 @@
+ SYM_CODE_START(_start)
+ 	cli
+ 
++#ifdef CONFIG_MMU
+ 	/*
+-	 * The control register: no translation, the trap record free, the
+-	 * cache of instructions on, and fetches of "the next word", which
+-	 * need no address on the bus.
++	 * The loader has jumped to the physical address of this code, and
++	 * the kernel is linked for its window, KERN_BASE above. The same
++	 * bytes are there, and the kernel goes on in the window at once.
++	 */
++	li	_in_window r2
++	mov	r2 ip
++_in_window:
++
++	/*
++	 * The top page table of the kernel, by its physical address. The
++	 * table is empty and has its zeros in the image. An address in the
++	 * window needs no table, so paging can be on from here.
++	 */
++	li	swapper_pg_dir r2
++	li	PAGE_OFFSET r3
++	sub	r3 r2
++	mov	r2 cr3
++
++	/*
++	 * The loader names the command line by its physical address, which
++	 * no table maps. The kernel reads the line through the window.
++	 */
++	cmp	0 r1
++	je	_cmdline_in_window
++	add	r3 r1
++_cmdline_in_window:
++#endif
++
++	/*
++	 * The control register, KERNEL_CR0 of asm/processor.h: the trap
++	 * record free, the cache of instructions on, fetches of "the next
++	 * word", which need no address on the bus, and translation on if the
++	 * kernel has page tables.
+ 	 */
+ 	li	KERNEL_CR0 r2
+ 	mov	r2 cr0
+diff -urN a/arch/alm/kernel/process.c b/arch/alm/kernel/process.c
+--- a/arch/alm/kernel/process.c
++++ b/arch/alm/kernel/process.c
+@@ -49,7 +49,7 @@
+  * A kernel thread gets its function and the argument in `r4` and `r5`, which
+  * `__switch_to` restores. A program gets a copy of the frame of its parent,
+  * with 0 in `r0`, the result of the call that made it, and with its own
+- * stack if the parent gave one.
++ * stack and its own thread pointer if the parent gave them.
+  */
+ int copy_thread(struct task_struct *p, const struct kernel_clone_args *args)
+ {
+@@ -69,7 +69,9 @@
+ 		regs->r0 = 0;
+ 		if (args->stack)
+ 			regs->sp = args->stack;
++		if (args->flags & CLONE_SETTLS)
++			task_thread_info(p)->tp_value = args->tls;
+ 		array_fork(p);
+ 	}
+ 
+ 	p->thread.sp = (unsigned long)frame;
+diff -urN a/arch/alm/kernel/setup.c b/arch/alm/kernel/setup.c
+--- a/arch/alm/kernel/setup.c
++++ b/arch/alm/kernel/setup.c
+@@ -71,6 +71,9 @@
+ 		(unsigned long)_end);
+ 
+ 	setup_memory();
++#ifdef CONFIG_MMU
++	paging_init();
++#endif
+ }
+ 
+ static int show_cpuinfo(struct seq_file *m, void *v)
+@@ -78,7 +81,7 @@
+ 	seq_puts(m, "processor\t: 0\n");
+ 	seq_puts(m, "model name\t: Almurut II\n");
+ 	seq_puts(m, "isa\t\t: Alm\n");
+-	seq_puts(m, "mmu\t\t: off\n");
++	seq_printf(m, "mmu\t\t: %s\n", IS_ENABLED(CONFIG_MMU) ? "on" : "off");
+ 	return 0;
+ }
+ 
+diff -urN a/arch/alm/kernel/traps.c b/arch/alm/kernel/traps.c
+--- a/arch/alm/kernel/traps.c
++++ b/arch/alm/kernel/traps.c
+@@ -144,19 +144,43 @@
+ 	[CPU_EXCPTS - 1]	  = { "Unexpected exception", SIGILL, ILL_ILLTRP, true },
+ };
+ 
++#ifdef CONFIG_MMU
+ /*
+- * An exception of the CPU, from `handle_exception` of entry.S. A program
+- * gets a signal. One in the kernel ends the task that ran, or the kernel,
+- * unless the instruction has an entry in the exception table: it then reads
+- * or writes for a program, and the kernel goes on at the other address of
+- * the entry. An invalid instruction in the kernel goes to kgdb first: when
+- * it is a breakpoint of kgdb, kgdb_trap() takes it and nothing else is done.
++ * Tells whether the exception is one for mm/fault.c: a page fault, or a
++ * program that has named an address of the kernel's window, which the chip
++ * calls a bus error and a program must see as an address with no page.
++ */
++static bool is_page_fault(struct pt_regs *regs)
++{
++	if (regs_vector(regs) == CPU_EXCPT_PAGE_FAULT)
++		return true;
++
++	return regs_vector(regs) == CPU_EXCPT_BUS_ERROR && user_mode(regs) &&
++	       regs->addr >= KERN_BASE;
++}
++#endif
++
++/*
++ * An exception of the CPU, from `handle_exception` of entry.S. A page fault
++ * is repaired in mm/fault.c. For any other a program gets a signal. One in
++ * the kernel ends the task that ran, or the kernel, unless the instruction
++ * has an entry in the exception table: it then reads or writes for a
++ * program, and the kernel goes on at the other address of the entry. An
++ * invalid instruction in the kernel goes to kgdb first: when it is a
++ * breakpoint of kgdb, kgdb_trap() takes it and nothing else is done.
+  */
+ asmlinkage __visible void do_exception(struct pt_regs *regs)
+ {
+ 	const struct exception *excpt = &exceptions[regs_vector(regs) % CPU_EXCPTS];
+ 	const struct exception_table_entry *fixup;
+ 
++#ifdef CONFIG_MMU
++	if (is_page_fault(regs)) {
++		do_page_fault(regs);
++		return;
++	}
++#endif
++
+ 	if (!user_mode(regs)) {
+ 		if (regs_vector(regs) == CPU_EXCPT_INVALID_INSTR && kgdb_trap(regs))
+ 			return;

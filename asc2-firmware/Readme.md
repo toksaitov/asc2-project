@@ -5,7 +5,7 @@ This directory holds example programs for the boot ROM of ASC2, written in the a
 
 ## Programs
 
-* [hello.s](hello.s): prints a greeting on the console and then prints back every byte that the console receives. It shows the least that a program needs: a stack, a handler in the vector table, the interrupt controller, and the console of the RP2040.
+* [hello.s](hello.s): prints a greeting on the console and then prints back every byte that the console receives. It shows the least that a program needs: a stack, a handler in the vector table, the interrupt controller, and the console of the bridge.
 
 ## Building and Running
 

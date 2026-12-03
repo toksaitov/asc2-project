@@ -23,27 +23,27 @@
 // the Pico on this bench.
 //
 // Wires (same pins and directions as Test 3):
-//   pi_rst_n  in   RST_N
-//   pi_clk    in   CLK from the Pico, watched by the CLK monitor only
+//   pi_rst_n  in  RST_N
+//   pi_clk    in  CLK from the Pico, watched by the CLK monitor only
 //   uio[7:0]  bidir, driven only by asc_bus during its phase
-//   req       out  REQ
-//   pi_ack    in   ACK
-//   pi_irq    in   IRQ, level, high while an interrupt is pending
-//   pi_dbg_di in   bench safety net: high while the Pico drives uio
-//   dbg_do    out  bench safety net: high while this side drives uio
-//   clk50     in   the board's 50 MHz oscillator, for the pin delays only
+//   req       out REQ
+//   pi_ack    in  ACK
+//   pi_irq    in  IRQ, level, high while an interrupt is pending
+//   pi_dbg_di in  bench safety net: high while the Pico drives uio
+//   dbg_do    out bench safety net: high while this side drives uio
+//   clk50     in  the board's 50 MHz oscillator, for the pin delays only
 //
 // Pin delays (bench only): every chip input passes through dly_line with
 // dly_in stages and every chip output with dly_out stages of 5 ns, like
 // the Tiny Tapeout pads and multiplexer. 0 bypasses.
 //
 // Memory map used (served by bench/firmware):
-//   0x000000-0x02FFFF  RAM, 192 KB; 0x02F000 and up is kernel-only
+//   0x000000-0x02FFFF RAM, 192 KB; 0x02F000 and up is kernel-only
 //     stress region from 0, ram_words words; disk buffers A 0x028000 and
 //     B 0x029000 (the host keeps the region below A)
-//   0x800000-          RP flash, read and fetch only, word at offset o
-//                      holds h(o, fseed)
-//   0xFF0000-0xFF002F  device registers, 4-byte data accesses only
+//   0x800000-         RP flash, read and fetch only, word at offset o
+//                     holds h(o, fseed)
+//   0xFF0000-0xFF002F device registers, 4-byte data accesses only
 //
 // Host control over JTAG, In-System Sources and Probes.
 // Instance "T4A" sources (200 bits, LSB first):
@@ -56,9 +56,9 @@
 //   2 HANDOFF, 3 RECV_TOGGLE   [196:193] log2 transactions per tear
 //   [199:197] reserved
 // Instance "T4A" probes (464 bits, LSB first):
-//   [0] man_done toggle  [8:1] man status  [40:9] man rdata
-//   [41] stress active   [42] bus idle     [74:43] transactions
-//   [106:75] errors      [146:107] round trips (REQ toggles)
+//   [0] man_done toggle [8:1] man status [40:9] man rdata
+//   [41] stress active  [42] bus idle    [74:43] transactions
+//   [106:75] errors     [146:107] round trips (REQ toggles)
 //   [194:147] clocks while stressing
 //   [195] first error recorded  [199:196] its kind  [207:200] status
 //   [231:208] address  [263:232] expected  [295:264] got  [303:296] header
@@ -119,17 +119,17 @@
 // link, so every tear must give exactly one bad-state fault and a retry.
 //
 // Op mask bits select what the stress mix may pick:
-//   0 RAM read (1, 2 or 4 bytes)    1 RAM write (rewrites the same data)
-//   2 RAM fetch run, NEXT           3 RAM data read run, NEXT
-//   4 flash read                    5 flash fetch run, NEXT
-//   6 timer (must not go back)      7 scratch write and read back
-//   8 console echo                  9 disk: write a sector, read it back
-//   10 expected faults              11 answer IRQ
+//   0 RAM read (1, 2 or 4 bytes) 1 RAM write (rewrites the same data)
+//   2 RAM fetch run, NEXT        3 RAM data read run, NEXT
+//   4 flash read                 5 flash fetch run, NEXT
+//   6 timer (must not go back)   7 scratch write and read back
+//   8 console echo               9 disk: write a sector, read it back
+//   10 expected faults           11 answer IRQ
 // A run first fills the RAM region with h(address, seed), then picks
 // random ops until stress_run drops, or until the first error when
 // stop_on_err is set.
 module bench_mem #(
-    parameter int BUS_TO_BITS = 16   // asc_bus timeout and quiet time, 2**n - 1 clocks
+    parameter int BUS_TO_BITS = 16 // asc_bus timeout and quiet time, 2**n clocks
 ) (
     input  logic       clk50,
     input  logic       pi_rst_n,
@@ -180,10 +180,10 @@ module bench_mem #(
     logic fclk;
     logic pll_locked;
     /* verilator lint_off UNUSEDSIGNAL */
-    logic [4:0] pll_clk;   // clk[0] and clk[1] are used
+    logic [4:0] pll_clk; // clk[0] and clk[1] are used
     /* verilator lint_on UNUSEDSIGNAL */
     logic       ck_q;
-    logic       ck_sel_m_q, ck_sel_q;   // 1: chip logic on the CLK wire (torture test)
+    logic       ck_sel_m_q, ck_sel_q; // 1: chip logic on the CLK wire (torture test)
     (* keep = 1 *) logic clk_mux;
 
     // Selected only while RST_N is low; a plain mux is enough then.
@@ -228,7 +228,7 @@ module bench_mem #(
     );
 
     /* verilator lint_off UNUSEDSIGNAL */
-    logic [199:0] src_a;   // [199:197] reserved
+    logic [199:0] src_a;         // [199:197] reserved
     /* verilator lint_on UNUSEDSIGNAL */
     logic [463:0] probe_a;
     logic [495:0] probe_b;
@@ -244,7 +244,7 @@ module bench_mem #(
     logic [31:0]  flt_bad_q = '0;
     logic [31:0]  flt_state_q = '0;
     logic [31:0]  flt_link_q = '0;
-    logic [31:0]  tear_n_q = '0;      // tears applied (tear test)
+    logic [31:0]  tear_n_q = '0; // tears applied (tear test)
     /* verilator lint_on PROCASSINIT */
 
     // Chip clock divider: high for div/2 of every div fast cycles, as the
@@ -584,10 +584,10 @@ module bench_mem #(
         tear_log2 = src_a[196:193];
         tear_mask = (16'd1 << tear_log2) - 16'd1;
         case (tear_sel)
-            2'd0:    tear_state = 3'd1;   // SEND_TOGGLE
-            2'd1:    tear_state = 3'd2;   // SEND_WAIT
-            2'd2:    tear_state = 3'd3;   // HANDOFF
-            default: tear_state = 3'd5;   // RECV_TOGGLE
+            2'd0:    tear_state = 3'd1; // SEND_TOGGLE
+            2'd1:    tear_state = 3'd2; // SEND_WAIT
+            2'd2:    tear_state = 3'd3; // HANDOFF
+            default: tear_state = 3'd5; // RECV_TOGGLE
         endcase
         tear = tear_on && tear_arm_q && (tear_wait_q == 8'd0) && (bus_dbg[15:13] == tear_state);
     end
@@ -761,7 +761,7 @@ module bench_mem #(
     logic [15:0] ram_span;
     logic [17:0] fl_span;
     /* verilator lint_off UNUSEDSIGNAL */
-    logic [31:0] mul_a, mul_b;   // only the high halves are used
+    logic [31:0] mul_a, mul_b; // only the high halves are used
     logic [35:0] mul_c, mul_d;
     /* verilator lint_on UNUSEDSIGNAL */
     logic [3:0]  pick;
@@ -803,7 +803,7 @@ module bench_mem #(
         if (flash_words <= {2'b00, run_len}) begin
             mask_eff[5] = 1'b0;
         end
-        mask_eff[11] = 1'b0;  // IRQ is answered, not picked
+        mask_eff[11] = 1'b0; // IRQ is answered, not picked
 
         // Scaled random indices: (r * n) >> width, uniform over [0, n).
         ram_span = ram_words - run_len;
@@ -1123,7 +1123,7 @@ module bench_mem #(
                                     end
                                 endcase
                             end
-                            default: begin  // OP_FAULT
+                            default: begin // OP_FAULT
                                 sub_q <= f_sb;
                                 case (f_sb)
                                     3'd0: plan(8'h24, 24'h000002, '0, ST_MISALIGNED, '0, C_ST, E_FAULT);

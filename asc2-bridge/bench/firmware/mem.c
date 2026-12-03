@@ -22,7 +22,7 @@
  *   answer and not done again, so a retried write or console read
  *   happens once; the copy is dropped at every server start;
  * * when the chip goes quiet mid-transaction for t_rp_us (the RP
- *   timeout, 4096 chip clocks, far below the chip's 65535), core 1
+ *   timeout, 4096 chip clocks, far below the chip's 65536), core 1
  *   releases uio, waits until REQ has been still for t_rp_us, puts ACK
  *   back level with REQ if the last REQ change went unanswered (in the
  *   middle of the chip's quiet time), and restarts the handshake waiting
@@ -33,15 +33,15 @@
  * * the PIO ignores REQ pulses shorter than 3 cycles (rpbus.pio).
  *
  * Pins (the Test 2 directions):
- *   GP0  RST_N   out  held low until the host releases it
- *   GP1  CLK     out  PWM, sys_clk / divider
+ *   GP0   RST_N  out held low until the host releases it
+ *   GP1   CLK    out PWM, sys_clk / divider
  *   GP2-9 uio    PIO, driven only during the RP phase of a transaction
- *   GP10 REQ     in   (PIO input)
- *   GP11 ACK     out  PIO
- *   GP12 IRQ     out  level, high while an interrupt is pending
- *   GP13 DBG_CK  in   unused here
- *   GP14 DBG_DI  out  PIO side-set: high while the Pico drives uio
- *   GP15 DBG_DO  in   high while the chip drives uio
+ *   GP10  REQ    in  (PIO input)
+ *   GP11  ACK    out PIO
+ *   GP12  IRQ    out level, high while an interrupt is pending
+ *   GP13  DBG_CK in  unused here
+ *   GP14  DBG_DI out PIO side-set: high while the Pico drives uio
+ *   GP15  DBG_DO in  high while the chip drives uio
  *
  * Safety net (bench only): the PIO program checks DBG_DO before turning
  * its uio outputs on. If the chip claims uio, the PIO stops with its
@@ -49,25 +49,25 @@
  * recovers). The DE10 runs the same check against DBG_DI.
  *
  * Memory map served:
- *   0x000000-0x02FFFF  RAM, 192 KB; 0x02F000 and up is kernel-only
- *   0x800000-0x803FFF  ROM, 16 KB, served from a RAM copy (word at offset
- *                      o holds h(o, seed) after "f seed"); read and
- *                      fetch, writes get BUS_ERROR
- *   0xFF0000  ID        read-only, "ALM2"
- *   0xFF0004  SCRATCH   read-write
- *   0xFF0008  TXCOUNT   read-only, transactions served
- *   0xFF000C  TIMER     read-only, microseconds
- *   0xFF0010  CON_STAT  bit 0 an input byte is waiting, bit 1 output ready
- *   0xFF0014  CON_DATA  read: the next input byte, or 0x100 if none;
- *                       write: output byte (the bench checks it against
- *                       the input stream: the chip echoes)
- *   0xFF0018  IRQ_ACK   read: the IRQ line; write: drop it
- *   0xFF0020  DISK_SEC  sector, 0-63
- *   0xFF0024  DISK_BUF  RAM address of a 4 KB buffer, word aligned
- *   0xFF0028  DISK_CMD  write 1: read the sector into the buffer;
- *                       write 2: write the buffer to the sector
- *   0xFF002C  DISK_STAT bit 0 busy, bit 1 error (sticky), [31:16] commands
- *                       done
+ *   0x000000-0x02FFFF RAM, 192 KB; 0x02F000 and up is kernel-only
+ *   0x800000-0x803FFF ROM, 16 KB, served from a RAM copy (word at offset
+ *                     o holds h(o, seed) after "f seed"); read and
+ *                     fetch, writes get BUS_ERROR
+ *   0xFF0000 ID        read-only, "ALM2"
+ *   0xFF0004 SCRATCH   read-write
+ *   0xFF0008 TXCOUNT   read-only, transactions served
+ *   0xFF000C TIMER     read-only, microseconds
+ *   0xFF0010 CON_STAT  bit 0 an input byte is waiting, bit 1 output ready
+ *   0xFF0014 CON_DATA  read: the next input byte, or 0x100 if none;
+ *                      write: output byte (the bench checks it against
+ *                      the input stream: the chip echoes)
+ *   0xFF0018 IRQ_ACK   read: the IRQ line; write: drop it
+ *   0xFF0020 DISK_SEC  sector, 0-63
+ *   0xFF0024 DISK_BUF  RAM address of a 4 KB buffer, word aligned
+ *   0xFF0028 DISK_CMD  write 1: read the sector into the buffer;
+ *                      write 2: write the buffer to the sector
+ *   0xFF002C DISK_STAT bit 0 busy, bit 1 error (sticky), [31:16] commands
+ *                      done
  * Device registers take 4-byte data accesses only. The buffer must not
  * be touched while the disk is busy (the RP reads or writes it then).
  *
@@ -79,38 +79,38 @@
  * FIFO that never drops: the stream waits while the FIFO is full.
  *
  * Commands (one line each, one answer line starting "ok" or "err"):
- *   i      identify
- *   g      configure the pins and (re)start the server; RST_N goes low
- *   c N    CLK = sys_clk / N (N >= 2); "c 0" stops the clock; only while
- *          RST_N is low, so the chip never sees a clock glitch
- *   r 0    stop the server, release uio, hold the chip in reset
- *   r 1    release the chip; needs "g" first, and CLK on
- *   s      statistics
- *   z      clear RAM, scratch and disk state (only while RST_N is low)
- *   d M S  drive strength M mA (2, 4, 8, 12) and slew S (0 slow, 1 fast)
- *          for ACK, IRQ, DBG_DI and uio (default 4 0)
- *   k M S  the same for CLK (default 4 0: gentle, standing in for the
- *          devkit's 47 ohm series resistor)
+ *   i     identify
+ *   g     configure the pins and (re)start the server; RST_N goes low
+ *   c N   CLK = sys_clk / N (N >= 2); "c 0" stops the clock; only while
+ *         RST_N is low, so the chip never sees a clock glitch
+ *   r 0   stop the server, release uio, hold the chip in reset
+ *   r 1   release the chip; needs "g" first, and CLK on
+ *   s     statistics
+ *   z     clear RAM, scratch and disk state (only while RST_N is low)
+ *   d M S drive strength M mA (2, 4, 8, 12) and slew S (0 slow, 1 fast)
+ *         for ACK, IRQ, DBG_DI and uio (default 4 0)
+ *   k M S the same for CLK (default 4 0: gentle, standing in for the
+ *         devkit's 47 ohm series resistor)
  *   f SEED fill the ROM copy with h(o, SEED) (RST_N low)
  *   v SEED check the ROM copy against h(o, SEED)
- *   T US   RP timeout in microseconds, 10 to 100000 (default 100); the
- *          host sets it to 4096 chip clocks; the ACK repair time is 24
- *          times that (98304 chip clocks, see rp_resync)
- *   F M N  inject a fault into every Nth transaction (N 0: off): M 1
- *          drop it before doing it, 2 answer with the wrong SEQ, 3 stall
- *          after the header, 4 do it and lose the answer, 5 do it and
- *          answer too late (the stale check must catch it)
- *   V 0|1  on a safety-net violation halt (0, the default) or recover as
- *          the devkit firmware would (1); every violation is counted
- *   n 0|1  random interrupts every 100-1000 us off or on
- *   t      dump the last TRACE_N transactions served
- *   w      dump the last REQ glitches seen (time in us, 0 high, 1 low)
- *   S KHZ  system clock in kHz, 50000 to 200000 (only after "r 0"); for
- *          measuring how the transaction rate scales with the RP clock
- *   p 0|1  core 1 cycle profile off or on (cleared when turned on)
- *   P      print the profile: cycles per transaction waiting for a
- *          header, receiving, deciding, answering
- *   x      stop the server; every pin back to an input
+ *   T US  RP timeout in microseconds, 10 to 100000 (default 100); the
+ *         host sets it to 4096 chip clocks; the ACK repair time is 24
+ *         times that (98304 chip clocks, see rp_resync)
+ *   F M N inject a fault into every Nth transaction (N 0: off): M 1
+ *         drop it before doing it, 2 answer with the wrong SEQ, 3 stall
+ *         after the header, 4 do it and lose the answer, 5 do it and
+ *         answer too late (the stale check must catch it)
+ *   V 0|1 on a safety-net violation halt (0, the default) or recover as
+ *         the devkit firmware would (1); every violation is counted
+ *   n 0|1 random interrupts every 100-1000 us off or on
+ *   t     dump the last TRACE_N transactions served
+ *   w     dump the last REQ glitches seen (time in us, 0 high, 1 low)
+ *   S KHZ system clock in kHz, 50000 to 200000 (only after "r 0"); for
+ *         measuring how the transaction rate scales with the RP clock
+ *   p 0|1 core 1 cycle profile off or on (cleared when turned on)
+ *   P     print the profile: cycles per transaction waiting for a
+ *         header, receiving, deciding, answering
+ *   x     stop the server; every pin back to an input
  *
  * Bench diagnostics: PIO block 1 watches REQ and counts pulses shorter
  * than about 20 ns ("req_gl_hi", "req_gl_lo" in the statistics). A real
@@ -333,8 +333,8 @@ static __force_inline void flash_sync(void)
  * chip's last REQ change, ACK differs from REQ, and the first answer after
  * the restart would set ACK to the level it already has: the chip would
  * see nothing. So in that case ACK is set equal to REQ first, but only in
- * the middle of the chip's quiet time: the chip waits 65535 clocks for the
- * missing answer, then stays quiet 65535 clocks, taking ACK's level as its
+ * the middle of the chip's quiet time: the chip waits 65536 clocks for the
+ * missing answer, then stays quiet 65536 clocks, taking ACK's level as its
  * new baseline and nothing more. t_fix_us (98304 chip clocks after the
  * last REQ change, 24 x T_rp) is that middle, with 32768 clocks of margin
  * each way. A REQ change while waiting is another unanswered attempt and
@@ -355,7 +355,7 @@ static void __not_in_flash_func(rp_resync)(uint32_t why, uint32_t info)
     uint32_t changes = 0;
     hw_clear_bits(&pio0_hw->ctrl, SM_EN);
     pio0_hw->sm[SM].instr = ins_osr0;
-    pio0_hw->sm[SM].instr = ins_rel;      /* uio inputs, PDRV low */
+    pio0_hw->sm[SM].instr = ins_rel; /* uio inputs, PDRV low */
     uint32_t lvl = (sio_hw->gpio_in >> PIN_REQ) & 1u;
     uint32_t t0 = timer_hw->timerawl;
     uint32_t fixed = 0;
@@ -407,7 +407,7 @@ static void __not_in_flash_func(on_viol)(void)
 {
     stat_viol++;
     if (viol_recover) {
-        pio0_hw->irq = 1u;   /* the state machine sits at halt: clear first */
+        pio0_hw->irq = 1u; /* the state machine sits at halt: clear first */
         rp_resync(7u, stat_viol);
         return;
     }
@@ -564,18 +564,18 @@ static void __not_in_flash_func(server)(void)
 
     systick_hw->rvr = 0x00FFFFFFu;
     systick_hw->cvr = 0;
-    systick_hw->csr = 5u;  /* processor clock, no interrupt */
+    systick_hw->csr = 5u; /* processor clock, no interrupt */
     uint32_t p_end = systick_hw->cvr;
     uint32_t p_hdr = 0;
     uint32_t p_rcv = 0;
     uint32_t p_cmp = 0;
 
-    pio0_hw->txf[SM] = CMD_RECV;  /* the first header */
+    pio0_hw->txf[SM] = CMD_RECV; /* the first header */
 
     for (;;) {
         core1_phase = PH_HDR;
         uint32_t hdr = rx_get() & 0xFFu;
-        uint32_t t_last = timer_hw->timerawl;  /* the chip's last sign of life */
+        uint32_t t_last = timer_hw->timerawl; /* the chip's last sign of life */
         if (prof_on) {
             p_hdr = systick_hw->cvr;
         }
@@ -589,7 +589,7 @@ static void __not_in_flash_func(server)(void)
                 inj = inj_mode;
             }
         }
-        if (inj == 3u) {  /* stall after the header */
+        if (inj == 3u) { /* stall after the header */
             stat_inj++;
             rp_resync(1u, hdr);
             continue;
@@ -599,7 +599,7 @@ static void __not_in_flash_func(server)(void)
         bool wr = (hdr & 0x80u) != 0;
         bool nx = (hdr & 0x40u) != 0;
         uint32_t sc = (hdr >> 4) & 3u;
-        uint32_t kind = (hdr >> 3) & 1u;  /* 1 fetch, 0 data */
+        uint32_t kind = (hdr >> 3) & 1u; /* 1 fetch, 0 data */
         bool kernel = (hdr & 0x04u) != 0;
         uint32_t size = (sc == 0u) ? 1u : (sc == 1u) ? 2u : (sc == 2u) ? 4u : 0u;
         uint32_t nhead = nx ? 0u : 4u;
@@ -638,7 +638,7 @@ static void __not_in_flash_func(server)(void)
             rp_resync(2u, got | (nrecv << 8) | (hdr << 16));
             continue;
         }
-        if (inj == 1u) {  /* drop: nothing done, no answer */
+        if (inj == 1u) { /* drop: nothing done, no answer */
             stat_inj++;
             rp_resync(3u, hdr);
             continue;
@@ -741,12 +741,12 @@ static void __not_in_flash_func(server)(void)
             last_rd = rdata;
         }
 
-        if (inj == 4u) {  /* done, but the answer is lost */
+        if (inj == 4u) { /* done, but the answer is lost */
             stat_inj++;
             rp_resync(4u, hdr);
             continue;
         }
-        if (inj == 5u) {  /* done, answer late */
+        if (inj == 5u) { /* done, answer late */
             stat_inj++;
             uint32_t t0 = timer_hw->timerawl;
             while (timer_hw->timerawl - t0 <= 2u * t_rp_us) {
@@ -767,7 +767,7 @@ static void __not_in_flash_func(server)(void)
         uint32_t stb = (seq ? 0x80u : 0x40u) | st;
         if (inj == 2u) {
             stat_inj++;
-            stb = (seq ? 0x40u : 0x80u) | st;  /* wrong SEQ */
+            stb = (seq ? 0x40u : 0x80u) | st; /* wrong SEQ */
         }
         uint32_t nrd = (st == ST_OK && !wr) ? size : 0u;
         uint32_t ncmd = 0;
@@ -775,8 +775,8 @@ static void __not_in_flash_func(server)(void)
         for (uint32_t i = 0; i < nrd; i++) {
             cmd[ncmd++] = CMD_DRIVE((rdata >> (8u * i)) & 0xFFu);
         }
-        cmd[ncmd++] = CMD_RECV;  /* release */
-        cmd[ncmd++] = CMD_RECV;  /* next header */
+        cmd[ncmd++] = CMD_RECV; /* release */
+        cmd[ncmd++] = CMD_RECV; /* next header */
         uint32_t drop = nrd + 2u;
         bool viol = false;
         uint32_t i = 0;

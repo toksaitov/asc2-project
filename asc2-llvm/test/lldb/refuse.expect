@@ -1,0 +1,46 @@
+(lldb) target create TMP/frames-O2.elf
+Current executable set to 'TMP/frames-O2.elf' (alm).
+(lldb) gdb-remote 127.0.0.1:PORT
+Process 1 stopped
+* thread #1, stop reason = signal SIGTRAP
+       frame #0: 0x80800000 frames-O2.elf`_start
+frames-O2.elf`_start:
+->  0x80800000 <+0>:  li     0x0 sp
+    0x80800004 <+4>:  lih    0x8003 sp
+    0x80800008 <+8>:  mov    cr0 r0
+    0x8080000c <+12>: and    -0x5 r0
+(lldb) settings set interpreter.stop-command-source-on-error false
+(lldb) command source -s 0 'test/lldb/refuse.lldb'
+Executing commands in './test/lldb/refuse.lldb'.
+(lldb) # The session of session.sh through refuse.py, which refuses the read of r1.
+(lldb) # `finish` from `wide` gives no result, since its high word is in r1.
+(lldb) breakpoint set -n wide
+Breakpoint 1: where = frames-O2.elf`wide + 12 at frames.c:69:12, address = 0x8080019c
+(lldb) continue
+Process 1 resuming
+Process 1 stopped
+* thread #1, stop reason = breakpoint 1.1
+       frame #0: 0x8080019c frames-O2.elf`wide(value=4) at frames.c:69:12
+   66  	
+   67  	__attribute__((noinline)) long long wide(int value)
+   68  	{
+-> 69  	    return (long long)value << 32 | 3;
+    	           ^
+   70  	}
+   71  	
+   72  	int main(void)
+(lldb) finish
+Process 1 stopped
+* thread #1, stop reason = step out
+       frame #0: 0x80800298 frames-O2.elf`main at frames.c:86:21
+   83  	    b = relay(twice, a);
+   84  	    c = leaf(b);
+   85  	    w = wide(seed);
+-> 86  	    return a == 102 && q.x == 7 && q.y == 3 && b == 205 && c == 411 &&
+    	                    ^
+   87  	        w == 0x400000003 ? 0 : 1;
+   88  	}
+(lldb) register read r1
+r1           = error: unavailable
+(lldb) process kill
+Process 1 exited with status = 6 (0x00000006) failed to send k packet

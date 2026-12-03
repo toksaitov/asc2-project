@@ -5,15 +5,19 @@
 # RP2040 copies the whole sector between the disk and the buffer by itself.
 # The registers (see `rp_console.s` for the others):
 #
-#     0x80ff0018  interrupt status: 0x2 = a disk command has ended; writing
-#                 0x2 clears the bit
-#     0x80ff001c  interrupt enable: the same bit
-#     0x80ff0020  disk sector: the number of the sector
-#     0x80ff0024  disk buffer: the physical address of the buffer
-#     0x80ff0028  disk command: 1 = read the sector into the buffer,
-#                               2 = write the buffer to the sector
-#     0x80ff002c  disk status: 0x1 = a command is running,
-#                              0x2 = the last command has failed
+#     0x80ff0018 interrupt status: 0x2 = a disk command has ended; writing
+#                0x2 clears the bit
+#     0x80ff001c interrupt enable: the same bit
+#     0x80ff0020 disk sector: the number of the sector
+#     0x80ff0024 disk buffer: the physical address of the buffer
+#     0x80ff0028 disk command: 1 = read the sector into the buffer,
+#                              2 = write the buffer to the sector
+#     0x80ff002c disk status: 0x1 = a command is running,
+#                             0x2 = the last command has failed
+#     0x80ff0080 disk sum: the RP2040 writes a sector only if the buffer
+#                has the sum that the CPU has written here before the
+#                command, and the first sum written after a read that has
+#                ended well checks that read (see `rp_disk_sum.s`)
 #
 # A command takes time. While it runs, the buffer belongs to the RP2040, and
 # writes to the disk's registers are ignored. The kernel either asks the
@@ -90,7 +94,8 @@ main:
     cmp 0x0 r0
     jne fail
 
-    # Fill the buffer at 0x21000 with numbers and write it to the sector 3.
+    # Fill the buffer at 0x21000 with numbers, whose sum is 0x805fe00, and
+    # write it to the sector 3.
     li 0x4 r7
     li 0x80021000 r1
     li 0x0 r0
@@ -102,6 +107,8 @@ _fill_4:
     add 0x1 r0
     cmp 0x400 r0
     jne _fill_4
+    li 0x805fe00 r0
+    sr r0 0x80(r3)
     li 0x3 r0
     li 0x00021000 r1
     li 0x2 r2
@@ -167,13 +174,21 @@ _compare_5:
     cmp 0x101 r0
     jne fail
 
-    # A sector past the end of the disk: the command fails.
+    # A sector past the end of the disk: the command fails. The read of the
+    # sector 3 before it has ended well and has got no sum, but each command
+    # forgets the check of the read before it: a sum written now checks
+    # nothing, and the status stays 0x2.
     li 0x7 r7
     li 0x4 r0
     li 0x00020000 r1
     li 0x1 r2
     call start_disk
     call wait_for_disk
+    cmp 0x2 r0
+    jne fail
+    li 0x1 r0
+    sr r0 0x80(r3)
+    lr 0x2c(r3) r0
     cmp 0x2 r0
     jne fail
 

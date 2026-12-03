@@ -1,4 +1,5 @@
-# Sipeed Tang Nano 20K: the board, its FPGA, and its tools
+Sipeed Tang Nano 20K: the board, its FPGA, and its tools
+========================================================
 
 All facts retrieved 2026-11-28 unless a line says otherwise.
 Repository paths are relative to [asc2-kb/](./).
@@ -10,7 +11,7 @@ The target that uses these facts is [../asc2-targets/tang-nano-20k/](../asc2-tar
 
 ## 0. Key facts and risks (read first)
 
-* The FPGA is a Gowin GW2AR-LV18QN88C8/I7 with 20736 LUT4 and 15552 registers. The chip of Almurut II with the wires to the bridge takes 9685 LUT4 (47 %, computed) and 2918 registers. [src: wiki; section 6 below]
+* The FPGA is a Gowin GW2AR-LV18QN88C8/I7 with 20736 LUT4 and 15552 registers. The chip of Almurut II with the wires to the bridge takes 9048 LUT4 (44 %, computed) and 2921 registers. [src: wiki; section 6 below]
 * Every I/O bank of the FPGA is at 3.3 V on this board, so the pins join the 3.3 V pins of an RP2040 or an RP2350 with plain wires. [src: wiki, pin picture `tang_nano_20k_pinlabel.png`, legend "BANK0 to BANK6, VIO = 3.3V"]
 * The board has two rows of 20 pins, `J5` and `J6` in the schematic. 34 of the 40 are pins of the FPGA. Only four of them go nowhere else on the board (71, 72, 73, 74); every other one is shared with a part of the board. Section 3 has the list. [src: schematic, all three versions]
 * `J5` place 1 is the 5 V of the USB socket. A 3.3 V pin of a bridge on it can be destroyed. `J5` place 16 and `J6` place 19 are the 3.3 V of the board. [src: schematic]
@@ -42,7 +43,7 @@ The target that uses these facts is [../asc2-targets/tang-nano-20k/](../asc2-tar
 
 A place is counted from the USB socket. Seen from the side of the chips with the USB socket up, `J6` is the left row, beside the key `S1` and the LEDs, and `J5` is the right row, beside the key `S2`. Seen from the side of the pins, they change sides. [src: wiki, pin picture; schematic] The pins that Almurut II uses, and the reason for each, are in [../asc2-targets/tang-nano-20k/Readme.md](../asc2-targets/tang-nano-20k/Readme.md).
 
-```
+```text
 J6 place  1   2   3   4   5   6   7   8   9   10  11  12  13  14  15  16  17  18  19     20
 FPGA pin  73  74  75  85  77  15  16  27  28  25  26  29  30  31  17  20  19  18  3.3 V  GND
 
@@ -85,9 +86,9 @@ The chip is built from the files of its repository without a change. Three thing
 * Yosys puts a table of the decoder into a block RAM and the page numbers of the TLB into RAM of the logic cells. The options `-nobram -nolutram` keep the chip in logic cells and registers, as on the shuttle. [src: Yosys log with and without the options, 2026-11-28]
 * The delays of the pins need a clock near 200 MHz. The `rPLL` makes 199.8 MHz from the 27 MHz: times 37, divided by 5. [computed; src: [asc2.sv](../asc2-targets/tang-nano-20k/asc2.sv) of the target]
 
-The result of the build of 2026-11-28 [src: `hardware.pnr`]:
+The result of the build of 2026-12-02 [src: `hardware.pnr`]:
 
-* 9685 of 20736 LUT4, 2918 registers, 320 adder cells, 1 of 2 PLLs, 2 of 24 clock buffers, 23 pins. No block RAM and no RAM of the logic cells.
-* The clock of the chip reaches 61 MHz after routing, where the bridge gives at most 25 MHz.
+* 9048 of 20736 LUT4, 2921 registers, 326 adder cells, 1 of 2 PLLs, 2 of 24 clock buffers, 23 pins. No block RAM and no RAM of the logic cells.
+* The clock of the chip reaches 66 MHz after routing, and the board's suites pass with the bridge's clock at 37.5 MHz and at 50 MHz.
 * nextpnr names no figure for the 199.8 MHz clock of the delays. Its registers are chains of three, each fed straight from the one before. [src: [pin_delay.sv](../asc2-targets/fpga-common/pin_delay.sv); nextpnr log: "Clock 'pll_clk' has no interior paths"]
 * Three warnings, none an error: two wires of the keyboard and the clock pin from the bridge are not on dedicated routes.

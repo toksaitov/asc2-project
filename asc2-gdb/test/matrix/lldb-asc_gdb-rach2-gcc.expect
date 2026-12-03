@@ -1,0 +1,178 @@
+(lldb) target create TMP/rach2-gcc/rach2.elf
+Current executable set to 'TMP/rach2-gcc/rach2.elf' (alm).
+(lldb) gdb-remote 127.0.0.1:PORT
+Process N stopped
+* thread #N, stop reason = signal SIGTRAP
+       frame #0: 0x80004094 rach2.elf`gdb_break + 4
+rach2.elf`gdb_break:
+->  0x80004094 <+4>: ret    
+
+rach2.elf`read_cr3:
+    0x80004098 <+0>: mov    cr3 r0
+    0x8000409c <+4>: ret    
+
+rach2.elf`read_cr7:
+    0x800040a0 <+0>: mov    cr7 r0
+(lldb) settings set interpreter.stop-command-source-on-error false
+(lldb) command source -s 0 'TMP/lldb-asc_gdb-rach2-gcc.lldb'
+Executing commands in 'TMP/lldb-asc_gdb-rach2-gcc.lldb'.
+(lldb) # The session of matrix.sh on Rach2's debug server. LLDB is connected to
+(lldb) # the server, which holds the kernel in its wait for a debugger at start.
+(lldb) # matrix.sh writes the folder of the built programs into the path of the
+(lldb) # shell. Each operation follows its marker; matrix.sh gives the end of the
+(lldb) # session.
+(lldb) # == exec
+(lldb) # The first instruction of the shell, the first program, and its symbols
+(lldb) process plugin packet monitor exec ish
+The next program ish stops at its entry
+  packet: qRcmd,6578656320697368
+response: OK
+(lldb) continue
+Program ish stops at its entry, 0x00401278
+Process N resuming
+Process N stopped
+* thread #N, stop reason = signal SIGTRAP
+       frame #0: 0x00401278 
+->  0x401278: lr     0x0(sp) r0
+    0x40127c: mov    sp r1
+    0x401280: add    0x4 r1
+    0x401284: mov    r0 r2
+(lldb) target modules add TMP/rach2-gcc/bin/ish
+(lldb) target modules load --file ish --slide 0
+(lldb) frame info
+frame #0: 0x00401278 ish`_start
+(lldb) # == user
+(lldb) # A breakpoint in the program, and its frames
+(lldb) breakpoint set -n main
+Breakpoint 1: where = ish`main at ish.c:198:1, address = 0x004004a4
+(lldb) continue
+Process N resuming
+Process N stopped
+* thread #N, stop reason = breakpoint 1.1
+       frame #0: 0x004004a4 ish`main(argc=1, argv=0x007fffd8, envp=0x007fffe0) at ish.c:198:1
+   195 	 * the null-terminated `envp` from the initial process stack.
+   196 	 */
+   197 	int main(int argc, char **argv, char **envp)
+-> 198 	{
+    	^
+   199 	    char *home = ish_get_first_environment_variable(Environment_Variable_Home,
+   200 	                                                    sizeof(Environment_Variable_Home) - 1, envp);
+   201 	    char *paths = ish_get_first_environment_variable(Environment_Variable_Path,
+(lldb) bt
+* thread #N, stop reason = breakpoint 1.1
+   * frame #0: 0x004004a4 ish`main(argc=1, argv=0x007fffd8, envp=0x007fffe0) at ish.c:198:1
+     frame #1: 0x004012a4 ish`_start + 44
+(lldb) # == break
+(lldb) # The path of motd, the first file that the shell opens, as the kernel
+(lldb) # parses it
+(lldb) breakpoint set -n parse_path
+Breakpoint 2: 8 locations.
+(lldb) continue
+Process N resuming
+Process N stopped
+* thread #N, stop reason = breakpoint 2.6
+       frame #0: 0x80009c10 rach2.elf`parse_path(path="motd", name=0x80013e1c) at file.c:89:5 [inlined]
+   86  	
+   87  	int32_t parse_path(const char *path, const char **name)
+   88  	{
+-> 89  	    if (path[0] == '\0') {
+    	    ^
+   90  	        return -ENOENT;
+   91  	    }
+   92
+(lldb) # == bt
+(lldb) # The frames of the kernel, down to the frame of the entry: LLDB does not
+(lldb) # unwind through the trap
+(lldb) bt 6
+* thread #N, stop reason = breakpoint 2.6
+   * frame #0: 0x80009c10 rach2.elf`parse_path(path="motd", name=0x80013e1c) at file.c:89:5 [inlined]
+     frame #1: 0x80009c10 rach2.elf`file_open(path="motd", flags=0, mode=0) at file.c:167:20
+     frame #2: 0x800062f4 rach2.elf`sys_open(path_addr=4200752, flags=0, mode=0) at syscall.c:74:5
+     frame #3: 0x8000678c rach2.elf`syscall_handler(params=0x80013fc4) at syscall.c:376:13
+     frame #4: 0x800042e4 rach2.elf`isr_router(params=0x80013fc4) at isr.c:80:9
+     frame #5: 0x80004370 rach2.elf`isr_entry + 100
+(lldb) # == print
+(lldb) p path
+(const char *) 0x80013e6b "motd"
+(lldb) p current_proc->pid
+(uint32_t) 1
+(lldb) p Prompt
+(const const char[3]) "$ "
+(lldb) # == step
+(lldb) # With the breakpoints taken away, finish runs on to the caller: GCC's
+(lldb) # inlined head of parse_path calls the rest of it, parse_path.part.0
+(lldb) breakpoint delete -f
+All breakpoints removed. (2 breakpoints)
+(lldb) step
+Process N stopped
+* thread #N, stop reason = step in
+       frame #0: 0x80009c1c rach2.elf`parse_path(path="motd", name=0x80013e1c) at file.c:93:8 [inlined]
+   90  	        return -ENOENT;
+   91  	    }
+   92  	
+-> 93  	    while (*path == '/') {
+    	       ^
+   94  	        ++path;
+   95  	    }
+   96  	    if (path[0] == '\0' || (path[0] == '.' && path[1] == '\0')) {
+(lldb) # == finish
+(lldb) finish
+Process N stopped
+* thread #N, stop reason = step out
+       frame #0: 0x80009c38 rach2.elf`file_open(path="motd", flags=0, mode=0) at file.c:168:5
+   165 	{
+   166 	    const char *name;
+   167 	    int32_t kind = parse_path(path, &name);
+-> 168 	    if (kind < 0) {
+    	    ^
+   169 	        return kind;
+   170 	    }
+   171
+(lldb) # == x/4i
+(lldb) x/4i $pc
+->  0x80009c38: cmp    0x0 r0
+    0x80009c3c: jl     0x80009c88
+    0x80009c40: lr     0xc(fp) r4
+    0x80009c44: and    0x3 r4
+(lldb) # == write
+(lldb) # The memory of the kernel, and the program's text, each written and put
+(lldb) # back; the boot ROM is read, and a write there is refused
+(lldb) memory write -s 1 path 0x4d
+(lldb) p path
+(const char *) 0x80013e6b "Motd"
+(lldb) memory write -s 1 path 0x6d
+(lldb) memory write -s 1 &Prompt 0x25
+(lldb) p Prompt
+(const const char[3]) "% "
+(lldb) memory write -s 1 &Prompt 0x24
+(lldb) disassemble -s 0x80800000 -c 3
+rach2.elf`_boot:
+    0x80800000 <+0>: li     0x43c8 r0
+    0x80800004 <+4>: lih    0x8000 r0
+    0x80800008 <+8>: jmp    r0
+(lldb) memory write -s 4 0x80800000 0
+error: Memory write to 0x80800000 failed: memory write failed for 0x80800000
+(lldb) command source -s 0 'TMP/shell.lldb'
+Executing commands in 'TMP/shell.lldb'.
+(lldb) # == shell
+(lldb) settings set stop-disassembly-display never
+(lldb) settings set frame-format "frame #${frame.index}: ${module.file.basename}{`${function.name-with-args}}{ at ${line.file.basename}:${line.number}{:${line.column}}}\n"
+(lldb) continue
+Welcome! This is ASC2
+a 32-bit computer and
+its AI accelerator.
+Type tour for a show,
+ls lists the programs
+$ Process N resuming
+Process N stopped
+* thread #N, stop reason = signal SIGINT
+       frame #0: rach2.elf`wait_for_interrupt
+(lldb) bt
+* thread #N, stop reason = signal SIGINT
+   * frame #0: rach2.elf`wait_for_interrupt
+     frame #1: rach2.elf`scheduler at sched.c:61:1
+     frame #2: rach2.elf`kernel_main at kernel.c:77:5
+     frame #3: rach2.elf`_zero_end
+(lldb) # == end
+(lldb) detach
+Process N detached

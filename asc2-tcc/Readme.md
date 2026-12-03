@@ -1,7 +1,7 @@
-ASC2 C Compiler
-===============
+ASC2 TinyCC
+===========
 
-This directory contains the C compiler of ASC2: TinyCC 0.9.27 with a code generator for Alm, the instruction set of ASC2. The compiler runs on the computer that builds the software and writes programs for ASC2. The overview of the whole platform is in [../Readme.md](../Readme.md).
+This directory contains TinyCC 0.9.27 with a code generator for Alm, the instruction set of ASC2. It is the small one of the three C compilers of ASC2, beside clang of [../asc2-llvm/](../asc2-llvm/) and GCC of [../asc2-gcc/](../asc2-gcc/), and it builds the kernel Rach2, xv6, and the demos. The compiler runs on the computer that builds the software and writes programs for ASC2. The overview of the whole platform is in [../Readme.md](../Readme.md).
 
 * [tcc-0.9.27.tar.bz2](tcc-0.9.27.tar.bz2): the TinyCC release as it was published.
 * [alm-gen.c](alm-gen.c): the code generator. It turns the operations of C into instructions of the machine.
@@ -50,13 +50,15 @@ The language is C99 as TinyCC 0.9.27 implements it, with these rules for the mac
 * A jump inside a function and a call reach 32767 instructions in either direction. The compiler or the linker reports one that does not.
 * The macro `__alm__` is defined, and `__asc2__`, its older name, with it.
 
-## The Calling Convention
+## Calling Convention
 
-* The caller pushes the arguments, the last one first, and removes them after the call. Each argument takes a whole number of 4-byte words. A `char` or a `short` is passed as an `int`. A 64-bit argument takes two words, the lower half at the lower address. A structure is copied onto the stack in place of an argument.
+* The caller pushes the arguments, the last one first, and removes them after the call. Each argument takes a whole number of 4-byte words. A `char` or a `short` is passed as an `int`. A 64-bit argument takes two words, the lower half at the lower address. A structure is copied onto the stack in place of an argument; an empty one takes no word.
 * `call` leaves the return address in `lr`.
 * The result comes back in `r0`. A 64-bit result has its upper half in `r1`. A `char` or a `short` comes back extended to 32 bits.
 * A function that returns a structure gets the address of a place for it as a hidden first argument. The caller removes this argument too.
+* clang and GCC pass a complex number, which TinyCC lacks, as the words of its real part followed by those of its imaginary part, and return it as a structure, through the hidden argument, whatever its size.
 * A function may change `r0`-`r3` and the flags. It restores `r4`-`r7`, `fp`, and `sp`.
+* `char`, `short`, `int`, `long` and `long long` are aligned to their sizes and a pointer to 4. A structure is aligned to the largest alignment of its members, and its size is a multiple of it. `__attribute__((aligned))` with no number aligns to 4, the alignment of the stack, as it does in clang and GCC, which define `__BIGGEST_ALIGNMENT__` as 4, so a structure has one layout in the three compilers.
 
 A function that the compiler writes starts and ends like this:
 
@@ -96,8 +98,8 @@ TinyCC compiles in one pass and keeps the values of an expression on a stack of 
 
 The machine has no instruction for the following, so the compiler calls the runtime library:
 
-* [/](./) and `%`: `__divsi3`, `__modsi3`, `__udivsi3`, `__umodsi3`
-* 64-bit [/](./) and `%`: `__divdi3`, `__moddi3`, `__udivdi3`, `__umoddi3`
+* `/` and `%`: `__divsi3`, `__modsi3`, `__udivsi3`, `__umodsi3`
+* 64-bit `/` and `%`: `__divdi3`, `__moddi3`, `__udivdi3`, `__umoddi3`
 * a 64-bit product: `__umulsidi3`
 * a 64-bit shift by a count that is not a constant: `__ashldi3`, `__lshrdi3`, `__ashrdi3`
 * a copy of a structure and the zeros of a partly initialized local array: `memmove`, `memset`
@@ -108,7 +110,7 @@ A division by zero does not stop the program. The quotient is all ones, and the 
 
 The compiler writes the same ELF32 object files as the assembler: the machine number `0xa5c2`, relocation sections with addends, and the four relocation types of `ELF_RELOC_ALM_` in [../asc2-emulated/asc.h](../asc2-emulated/asc.h). The linker therefore joins files from both.
 
-## The Patch
+## Patch
 
 [alm-target.patch](alm-target.patch) changes six files of TinyCC:
 

@@ -1,0 +1,12 @@
+# The machine asc2 and the devices of the Almurut II SoC that it holds.
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+config ASC2
+    bool
+    default y
+    depends on ALM
+    select ALM_PIC
+    select ALM_PIT
+    select ALM_KBDC
+    select ALM_BRIDGE

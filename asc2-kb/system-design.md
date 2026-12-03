@@ -45,21 +45,21 @@ What still costs: the bytes of a file start at an odd place of the disk, after a
 
 The first process is the program `ish` on the disk, with the arguments `ish` and the environment `HOME=/` and `PATH=/`. A disk without a file system or without `ish` stops the kernel with a message.
 
-## The Console
+## Console
 
 * Output is as before: a byte is written when the console can take it.
 * Input is read a line at a time. A process that reads sleeps until a line is complete. Only then does the kernel allow the console's interrupt and take bytes. It echoes them, lets Backspace remove the last one, and ends the line at Enter. `ctrl+d` on an empty line ends the input: the read returns 0.
 * What is typed before a program reads stays in the Pico. So the output of a session is the same at any speed of typing, and a test can give its whole input at once.
 * The console and the disk share interrupt line 2 of the chip. The handler asks the interrupt status register of the RP2040 which of them it was.
 
-## The Disk
+## Disk
 
 * The driver reads and writes one sector of 4 KB. It gives the RP2040 the sector's number and the address of a buffer in RAM and starts the command.
 * A read is waited for in a loop. A write to the flash takes tens of milliseconds, so the process sleeps until the disk's interrupt, and other processes run meanwhile. Before the first process exists the kernel waits in a loop in both cases.
 * The contract has no register with the size of the disk. The kernel finds it at the start: it asks for sectors with doubled numbers until the disk refuses one, and then halves the gap.
 * A cache of two sectors stands between the file system and the driver. It gives bytes at any position of the disk, also across the border of two sectors. A changed sector is written when its place is needed and at the end of every system call that changed the disk. So the disk is whole whenever the shell waits for a command, and a reset there loses nothing.
 
-## The File System
+## File System
 
 KRFFS is the file system of Rach2: the K&R storage allocator on a disk. The disk is one ring of nodes. A node is a header and the bytes of a file after it. A header has the type (the root, free space, or a file), the name with its hash, and three sizes: of the node, of the node before it, and of the data in use. A new file takes the first free node that is large enough, and the rest of that node stays free. A removed file becomes free space and joins the free nodes next to it. A file that grows takes space from a free node after it, or moves to a free node that is large enough.
 
@@ -83,7 +83,7 @@ The numbers and the meanings are those of Linux for the i386, as in Rach2: `exit
 * `utimensat` does what `touch` asks: it sets the times of an open file to now.
 * A process has 8 file descriptors. Each is the console, a file, or the root directory. `fork` copies them, positions included.
 
-## The Programs
+## Programs
 
 * [asc2-rach2/user/](../asc2-rach2/user/) has what every program is linked with: the start-up code and the system calls as C functions ([user.h](../asc2-rach2/user/user.h), [syscalls.s](../asc2-rach2/user/syscalls.s)).
 * [asc2-rach2/ish/](../asc2-rach2/ish/) is `ish` of Rach2 in its own style, with these changes: the system calls come from [user.h](../asc2-rach2/user/user.h); it prints a prompt when its input is the console; the redirection files are opened in the child, so the shell does not keep them; `<` and `>` may stand anywhere on the line, and the last one of a kind counts; `exit` without a number ends the shell with the status of the last command. A name that is no program gives the status 127, a file that cannot run 126, and a child that the kernel has stopped 128 plus the number of the reason, as in the shells of Linux.

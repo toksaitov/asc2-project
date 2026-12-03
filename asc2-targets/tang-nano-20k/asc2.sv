@@ -9,29 +9,29 @@
 // J5 and J6. J5 is the row whose pin next to the USB socket is the 5 V of
 // the board. The place of a pin in its row is counted from the USB socket:
 //
-//   port         FPGA pin  row, place  Pico   job
-//   clk27        4                            the 27 MHz clock of the board
-//   pi_rst_n     26        J6 11       GP0    the reset, low to reset
-//   pi_clk       77        J6 5        GP1    the clock from the bridge
-//   uio[0]       73        J6 1        GP2    the bytes of the bus
-//   uio[1]       74        J6 2        GP3
-//   uio[2]       27        J6 8        GP4
-//   uio[3]       28        J6 9        GP5
-//   uio[4]       29        J6 12       GP6
-//   uio[5]       30        J6 13       GP7
-//   uio[6]       31        J6 14       GP8
-//   uio[7]       42        J5 5        GP9
-//   req          41        J5 6        GP10   REQ, the strobe of the chip
-//   pi_ack       48        J5 10       GP11   ACK, the strobe of the bridge
-//   pi_irq       56        J5 7        GP12   IRQ, high while a device of the bridge asks
-//   pi_stop      54        J5 8        GP13   STOP from the bridge
-//   pi_drives    72        J5 17       GP14   high while the bridge drives uio
-//   chip_drives  71        J5 18       GP15   high while the chip drives uio
-//   kbd_clk      85        J6 4        GP16   the clock line of the keyboard
-//   kbd_data     80        J5 4        GP17   the data line of the keyboard
-//   pi_dbg_ck    25        J6 10       GP18   the clock of the debug port
-//   pi_dbg_di    53        J5 19       GP19   the data input of the debug port
-//   dbg_do       52        J5 20       GP20   the data output of the debug port
+//   port        FPGA pin row, place Pico job
+//   clk27       4                        the 27 MHz clock of the board
+//   pi_rst_n    26       J6 11      GP0  the reset, low to reset
+//   pi_clk      77       J6 5       GP1  the clock from the bridge
+//   uio[0]      73       J6 1       GP2  the bytes of the bus
+//   uio[1]      74       J6 2       GP3
+//   uio[2]      27       J6 8       GP4
+//   uio[3]      28       J6 9       GP5
+//   uio[4]      29       J6 12      GP6
+//   uio[5]      30       J6 13      GP7
+//   uio[6]      31       J6 14      GP8
+//   uio[7]      42       J5 5       GP9
+//   req         41       J5 6       GP10 REQ, the strobe of the chip
+//   pi_ack      48       J5 10      GP11 ACK, the strobe of the bridge
+//   pi_irq      56       J5 7       GP12 IRQ, high while a device of the bridge asks
+//   pi_stop     54       J5 8       GP13 STOP from the bridge
+//   pi_drives   72       J5 17      GP14 high while the bridge drives uio
+//   chip_drives 71       J5 18      GP15 high while the chip drives uio
+//   kbd_clk     85       J6 4       GP16 the clock line of the keyboard
+//   kbd_data    80       J5 4       GP17 the data line of the keyboard
+//   pi_dbg_ck   25       J6 10      GP18 the clock of the debug port
+//   pi_dbg_di   53       J5 19      GP19 the data input of the debug port
+//   dbg_do      52       J5 20      GP20 the data output of the debug port
 //
 // Readme.md says why each wire has its pin, and which pins of the two rows
 // take no wire.
@@ -62,7 +62,7 @@
 // Three wires are on pins that also go to the audio amplifier of the
 // board. The amplifier stays off: its pin of the FPGA is low.
 module asc2 #(
-    parameter int KEY_BITS = 18  // a key counts after 2^18 clocks of 27 MHz, about 10 ms
+    parameter int KEY_BITS = 18 // a key counts after 2^18 clocks of 27 MHz, about 10 ms
 ) (
     input  logic       clk27,
     input  logic       pi_rst_n,
@@ -93,13 +93,14 @@ module asc2 #(
     logic       chosen_clk;
     logic       clk;
 
-    logic [1:0] reset_q;  // the reset, as the clock of the board sees it
+    logic [1:0] reset_q; // the reset, as the clock of the board sees it
     logic       in_reset;
 
     logic       stop;
 
     // FRAME has no LED here, and the PLL has outputs that nobody needs
     logic       frame;
+    logic       bus_off;
     logic       pll_lock;
     logic       pll_clkp;
     logic       pll_clkd;
@@ -180,7 +181,8 @@ module asc2 #(
         .dbg_ck        (pi_dbg_ck),
         .dbg_di        (pi_dbg_di),
         .dbg_do        (dbg_do),
-        .frame         (frame)
+        .frame         (frame),
+        .bus_off       (bus_off)
     );
 
     always_comb begin
@@ -193,6 +195,6 @@ module asc2 #(
         led_n       = ~{req, pi_ack, stop, !pi_rst_n, is_late, is_pi_clk};
         amp_on      = 1'b0;
 
-        unused_pins = &{frame, pll_lock, pll_clkp, pll_clkd, pll_clkd3, 1'b0};
+        unused_pins = &{frame, bus_off, pll_lock, pll_clkp, pll_clkd, pll_clkd3, 1'b0};
     end
 endmodule

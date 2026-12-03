@@ -1,0 +1,34 @@
+diff -urN a/include/uapi/linux/audit.h b/include/uapi/linux/audit.h
+--- a/include/uapi/linux/audit.h
++++ b/include/uapi/linux/audit.h
+@@ -394,6 +394,7 @@
+ #define __AUDIT_ARCH_LE	   0x40000000
+ 
+ #define AUDIT_ARCH_AARCH64	(EM_AARCH64|__AUDIT_ARCH_64BIT|__AUDIT_ARCH_LE)
++#define AUDIT_ARCH_ALM		(EM_ALM|__AUDIT_ARCH_LE)
+ #define AUDIT_ARCH_ALPHA	(EM_ALPHA|__AUDIT_ARCH_64BIT|__AUDIT_ARCH_LE)
+ #define AUDIT_ARCH_ARCOMPACT	(EM_ARCOMPACT|__AUDIT_ARCH_LE)
+ #define AUDIT_ARCH_ARCOMPACTBE	(EM_ARCOMPACT)
+diff -urN a/include/uapi/linux/elf-em.h b/include/uapi/linux/elf-em.h
+--- a/include/uapi/linux/elf-em.h
++++ b/include/uapi/linux/elf-em.h
+@@ -64,6 +64,8 @@
+ #define EM_CYGNUS_M32R	0x9041
+ /* This is the old interim value for S/390 architecture */
+ #define EM_S390_OLD	0xA390
++/* Alm, the instruction set of the Almurut II SoC; not a registered number */
++#define EM_ALM		0xA5C2
+ /* Also Panasonic/MEI MN10300, AM33 */
+ #define EM_CYGNUS_MN10300 0xbeef
+ 
+diff -urN a/scripts/Makefile.clang b/scripts/Makefile.clang
+--- a/scripts/Makefile.clang
++++ b/scripts/Makefile.clang
+@@ -1,6 +1,7 @@
+ # Individual arch/{arch}/Makefiles should use -EL/-EB to set intended
+ # endianness and -m32/-m64 to set word size based on Kconfigs instead of
+ # relying on the target triple.
++CLANG_TARGET_FLAGS_alm		:= alm
+ CLANG_TARGET_FLAGS_arm		:= arm-linux-gnueabi
+ CLANG_TARGET_FLAGS_arm64	:= aarch64-linux-gnu
+ CLANG_TARGET_FLAGS_hexagon	:= hexagon-linux-musl

@@ -1,6 +1,7 @@
 # Makes the pictures of the front page, ../../Readme.md: the diagrams, and the
 # animated pictures of the showcase from a run of `tour` on the emulator. Every
-# picture can be made again from the sources but chip.png and chip-glide.gif.
+# picture can be made again from the sources but chip.png, chip-glide.gif and
+# support.png.
 #
 #   tools/diagrams.py  draws the diagrams as SVG files, each for GitHub's light
 #                      theme and for its dark theme: system, accelerator,
@@ -15,6 +16,9 @@
 #   chip-glide.gif     wires of the chip in 3D, recorded by hand in the Tiny
 #                      Tapeout Explorer, which opens the layout that the build
 #                      of the chip publishes
+#   support.png        the emblem of the American University of Central Asia
+#                      with the line on the fund that supports the work, the
+#                      same picture as on the page of the chip
 #   the other *.gif    the screen of the machine while the kernel runs `tour`
 #                      with nobody at the button, one for each program of the
 #                      tour, and title.gif, the last scene of `film`
@@ -28,10 +32,13 @@
 # clock: for each of its 20 steps in a second it shows the frame that the
 # screen held at that moment.
 
+FOLDER_VARIABLES=BUILD_DIR RACH2_DIR
+include ../../folders.mk
+
 REFTRACE=../../asc2-tools/reftrace/asc_reftrace
 RACH2_DIR=../../asc2-rach2
 KERNEL=$(RACH2_DIR)/build/rach2.bin
-DISK=$(RACH2_DIR)/build/disk.img
+DISK=$(RACH2_DIR)/build/system.img
 TOUR_IN=../../asc2-tests/kernel/tour.in
 BUILD_DIR=build
 TOUR=$(BUILD_DIR)/tour.film
@@ -69,4 +76,7 @@ films: $(TOUR)
 
 .PHONY: clean
 clean:
-	rm -rf $(BUILD_DIR)
+	rm -rf "$(BUILD_DIR)"
+
+# The folder variables listed at the top, now that all of them are set
+$(foreach v,$(FOLDER_VARIABLES),$(call FOLDER_CHECK,$(v)))

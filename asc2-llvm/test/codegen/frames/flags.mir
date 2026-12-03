@@ -1,0 +1,562 @@
+# Under the Apache License v2.0 with LLVM Exceptions, as LLVM is.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# A slot more than 32 KB below fp is reached through `add`, which changes
+# the flags. Between a compare and its jump the flags are live, so the
+# address is formed before the compare, and `cmp` and `je` stay together.
+#
+# RUN: llc -mtriple=alm -start-before=prolog-epilog -verify-machineinstrs %s -o - | FileCheck %s
+# RUN: llc -mtriple=alm -run-pass=branch-folder -verify-machineinstrs %s -o - | llc -mtriple=alm -x mir -run-pass=prolog-epilog -verify-machineinstrs - -o - | FileCheck --check-prefix=FOLD %s
+#
+# CHECK-LABEL: "flags":
+# CHECK:      li -65544 [[S:r[1-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: cmp 0 r0
+# CHECK-NEXT: sr r0 0([[S]])
+# CHECK-NEXT: je
+#
+# A shift by zero leaves the flags as they were, so a shift between the
+# compare and the access is no place for `add`: the address is formed
+# before the compare.
+# CHECK-LABEL: shift:
+# CHECK:      li -65544 [[S:r[2-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: cmp 0 r0
+# CHECK-NEXT: shl r0 r1
+# CHECK-NEXT: sr r0 0([[S]])
+# CHECK-NEXT: je
+#
+# When the flags are live on entry to the block, no instruction of it sets
+# them, and `add` goes between `push flags` and `pop flags`.
+# CHECK-LABEL: entry:
+# CHECK:      cmp 0 r0
+# CHECK-NEXT: push flags
+# CHECK-NEXT: li -65544 [[S:r[1-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: pop flags
+# CHECK-NEXT: sr r0 0([[S]])
+# CHECK-NEXT: je
+#
+# A shift by zero is no place for `add` before the access either, since
+# the compare before it sets the flags that `je` reads.
+# CHECK-LABEL: before:
+# CHECK:      li -65544 [[S:r[2-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: cmp 0 r0
+# CHECK-NEXT: shl 0 r1
+# CHECK-NEXT: sr r0 0([[S]])
+# CHECK-NEXT: je
+#
+# Nor does a shift by zero after the access end the flags of the compare:
+# `je` still reads them.
+# CHECK-LABEL: after:
+# CHECK:      li -65544 [[S:r[2-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: cmp 0 r0
+# CHECK-NEXT: sr r0 0([[S]])
+# CHECK-NEXT: shl 32 r1
+# CHECK-NEXT: je
+#
+# The flags of the compare may pass into the next block. In `through`, a
+# shift by zero there passes them on to `je`. LEA, which becomes `mov`, has
+# a dead def of FLAGS and the shift an undef read, so the list of what is
+# live into the block lacks FLAGS: the scan of the next block passes the
+# shift, finds the read of `je`, and the address is formed before the
+# compare.
+# CHECK-LABEL: through:
+# CHECK:      li -65544 [[S:r[3-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: cmp 0 r0
+# CHECK-NEXT: sr r0 0([[S]])
+# CHECK-NEXT: mov r2 r3
+# CHECK-NEXT: shl 0 r1
+# CHECK-NEXT: je
+#
+# In `successor`, the LEA of displacement 0 stands at the start of the next
+# block, and the shift after it reads the flags that the LEA passes on. No
+# read is undef, and FLAGS is not live into the block: the scan of the next
+# block passes the LEA, which writes no flags, finds the shift's read, and
+# the address is formed before the compare.
+# CHECK-LABEL: successor:
+# CHECK:      li -65544 [[S:r[3-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: cmp 0 r0
+# CHECK-NEXT: sr r0 0([[S]])
+# CHECK-NEXT: mov r2 r3
+# CHECK-NEXT: shl 0 r1
+# CHECK-NEXT: je
+#
+# The address of a place with displacement 0 is only `mov`, which leaves
+# the flags as they were, before the access or after it.
+# CHECK-LABEL: lea:
+# CHECK:      li -65544 [[S:r[3-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: cmp 0 r0
+# CHECK-NEXT: mov r2 r1
+# CHECK-NEXT: sr r0 0([[S]])
+# CHECK-NEXT: mov r2 r1
+# CHECK-NEXT: je
+#
+# The selector marks the read of the flags of a shift undef when nothing
+# reads the flags it sets, and such a read takes no value. In `undef`, the
+# flags are dead at the two loads of far slots after the call, and each
+# address is formed next to its load, not before the `add` ahead of the
+# call, where it would be live across the call in one of r4-r7, which the
+# function does not save.
+# CHECK-LABEL: undef:
+# CHECK:      add r1 r0
+# CHECK-NEXT: call g
+# CHECK-NEXT: li -65544 [[S:r[0-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: lr 0([[S]]) r1
+# CHECK-NEXT: li -65540 [[T:r[0-7]]]
+# CHECK-NEXT: add fp [[T]]
+# CHECK-NEXT: lr 0([[T]]) r0
+# CHECK-NEXT: shl 2 r1
+#
+# In `two`, every register is live at two stores to far slots between the
+# compare and `je`. The address of the first is formed before the compare,
+# in a register that the scavenger frees through its slot. The second
+# keeps the flags with `push flags` and `pop flags`, so that the registers
+# of the two are not live at once: the scavenger has one slot.
+# CHECK-LABEL: two:
+# CHECK:      li 3 r3
+# CHECK-NEXT: sr [[R:r[0-7]]] -4(fp)
+# CHECK-NEXT: li -65544 [[R]]
+# CHECK-NEXT: add fp [[R]]
+# CHECK-NEXT: cmp 0 r0
+# CHECK-NEXT: sr r0 0([[R]])
+# CHECK-NEXT: lr -4(fp) [[R]]
+# CHECK-NEXT: push flags
+# CHECK-NEXT: li -65540 [[S:r[0-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: pop flags
+# CHECK-NEXT: sr r1 0([[S]])
+# CHECK-NEXT: je
+#
+# `dead` is `through` with a second store to a far slot after the LEA. The
+# address of the first is formed before the compare, so the second keeps
+# the flags with `push flags`. The flags that it saves are those of the
+# compare, which `mov` leaves as they were, but the MIR marks the def of
+# FLAGS of the LEA dead: it is made live again, or `push flags` would read
+# a dead register.
+# CHECK-LABEL: dead:
+# CHECK:      li -65544 [[S:r[3-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: cmp 0 r0
+# CHECK-NEXT: sr r0 0([[S]])
+# CHECK-NEXT: mov r2 r3
+# CHECK-NEXT: push flags
+# CHECK-NEXT: li -65540 [[T:r[0-7]]]
+# CHECK-NEXT: add fp [[T]]
+# CHECK-NEXT: pop flags
+# CHECK-NEXT: sr r0 0([[T]])
+# CHECK-NEXT: shl 0 r1
+# CHECK-NEXT: je
+#
+# In `carried`, the store follows the LEA in the next block, which FLAGS is
+# not live into, so the flags are kept with `push flags` there. FLAGS is
+# made live into that block and the def of the LEA before it live again.
+# CHECK-LABEL: carried:
+# CHECK:      cmp 0 r0
+# CHECK-NEXT: mov r2 r3
+# CHECK-NEXT: push flags
+# CHECK-NEXT: li -65544 [[S:r[0-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: pop flags
+# CHECK-NEXT: sr r0 0([[S]])
+# CHECK-NEXT: shl 0 r1
+# CHECK-NEXT: je
+#
+# `erased` is `dead` with the def of FLAGS of the compare marked dead as
+# well, since in the MIR nothing reads it: the read of the shift is undef.
+# The expansion of the LEA into `mov` erases its def, and `push flags`
+# reads the flags of the compare, so the def of the compare is made live
+# again too. The first RUN line verifies the code after each pass, the
+# expansion of the LEA among them.
+# CHECK-LABEL: erased:
+# CHECK:      li -65544 [[S:r[3-7]]]
+# CHECK-NEXT: add fp [[S]]
+# CHECK-NEXT: cmp 0 r0
+# CHECK-NEXT: sr r0 0([[S]])
+# CHECK-NEXT: mov r2 r3
+# CHECK-NEXT: push flags
+# CHECK-NEXT: li -65540 [[T:r[0-7]]]
+# CHECK-NEXT: add fp [[T]]
+# CHECK-NEXT: pop flags
+# CHECK-NEXT: sr r0 0([[T]])
+# CHECK-NEXT: shl 0 r1
+# CHECK-NEXT: je
+#
+# In `next`, two compares, each with a store to a far slot, end in the same
+# shift by zero and `je`. Branch folding merges the two tails into a block
+# into which it finds the flags live, and each address is formed before its
+# compare.
+# FOLD-LABEL: name: next
+# FOLD:      bb.1:
+# FOLD:      LI32 -65544
+# FOLD-NEXT: ADDrr
+# FOLD-NEXT: CMPri 0, $r0
+# FOLD-NEXT: SRm $r0
+# FOLD:      bb.2:
+# FOLD:      LI32 -65540
+# FOLD-NEXT: ADDrr
+# FOLD-NEXT: CMPri 1, $r0
+# FOLD-NEXT: SRm $r1
+# FOLD:      bb.3:
+# FOLD-NEXT: successors:
+# FOLD-NEXT: liveins: $r1, $flags
+# FOLD:      SHLri $r1, 0
+# FOLD-NEXT: JEi
+
+--- |
+  define void @flags() { ret void }
+  define void @shift() { ret void }
+  define void @entry() { ret void }
+  define void @before() { ret void }
+  define void @after() { ret void }
+  define void @through() { ret void }
+  define void @successor() { ret void }
+  define void @lea() { ret void }
+  define void @next() { ret void }
+  declare void @g()
+  define void @undef() { ret void }
+  define void @two() { ret void }
+  define void @dead() { ret void }
+  define void @carried() { ret void }
+  define void @erased() { ret void }
+...
+---
+name: flags
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0
+    CMPri 0, $r0, implicit-def $flags
+    SRm $r0, %stack.0, 0
+    JEi %bb.2, implicit killed $flags
+  bb.1:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.2:
+    $r0 = LI 2
+    RET implicit $r0
+...
+---
+name: shift
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $r1
+    CMPri 0, $r0, implicit-def $flags
+    $r1 = SHLrr $r1, $r0, implicit-def $flags, implicit $flags
+    SRm $r0, %stack.0, 0
+    JEi %bb.2, implicit killed $flags
+  bb.1:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.2:
+    $r0 = LI 2
+    RET implicit $r0
+...
+---
+name: entry
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0
+    CMPri 0, $r0, implicit-def $flags
+  bb.1:
+    successors: %bb.2, %bb.3
+    liveins: $r0, $flags
+    SRm $r0, %stack.0, 0
+    JEi %bb.3, implicit killed $flags
+  bb.2:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.3:
+    $r0 = LI 2
+    RET implicit $r0
+...
+---
+name: before
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $r1
+    CMPri 0, $r0, implicit-def $flags
+    $r1 = SHLri $r1, 0, implicit-def $flags, implicit $flags
+    SRm $r0, %stack.0, 0
+    JEi %bb.2, implicit killed $flags
+  bb.1:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.2:
+    $r0 = LI 2
+    RET implicit $r0
+...
+---
+name: after
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $r1
+    CMPri 0, $r0, implicit-def $flags
+    SRm $r0, %stack.0, 0
+    $r1 = SHLri $r1, 32, implicit-def $flags, implicit $flags
+    JEi %bb.2, implicit killed $flags
+  bb.1:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.2:
+    $r0 = LI 2
+    RET implicit $r0
+...
+---
+name: through
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $r1, $r2
+    CMPri 0, $r0, implicit-def $flags
+    SRm $r0, %stack.0, 0
+    $r3 = LEA $r2, 0, implicit-def dead $flags
+  bb.1:
+    successors: %bb.2, %bb.3
+    liveins: $r1
+    $r1 = SHLri $r1, 0, implicit-def $flags, implicit undef $flags
+    JEi %bb.3, implicit killed $flags
+  bb.2:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.3:
+    $r0 = LI 2
+    RET implicit $r0
+...
+---
+name: successor
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $r1, $r2
+    CMPri 0, $r0, implicit-def $flags
+    SRm $r0, %stack.0, 0
+  bb.1:
+    successors: %bb.2, %bb.3
+    liveins: $r1, $r2
+    $r3 = LEA $r2, 0, implicit-def $flags
+    $r1 = SHLri $r1, 0, implicit-def $flags, implicit $flags
+    JEi %bb.3, implicit killed $flags
+  bb.2:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.3:
+    $r0 = LI 2
+    RET implicit $r0
+...
+---
+name: lea
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $r2
+    CMPri 0, $r0, implicit-def $flags
+    $r1 = LEA $r2, 0, implicit-def $flags
+    SRm $r0, %stack.0, 0
+    $r1 = LEA $r2, 0, implicit-def $flags
+    JEi %bb.2, implicit killed $flags
+  bb.1:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.2:
+    $r0 = LI 2
+    RET implicit $r0
+...
+---
+name: next
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $r1, $r2
+    CMPri 0, $r2, implicit-def $flags
+    JEi %bb.2, implicit killed $flags
+  bb.1:
+    successors: %bb.3, %bb.4
+    liveins: $r0, $r1
+    CMPri 0, $r0, implicit-def $flags
+    SRm $r0, %stack.0, 0
+    $r1 = SHLri $r1, 0, implicit-def $flags, implicit $flags
+    JEi %bb.4, implicit killed $flags
+    JMPi %bb.3
+  bb.2:
+    successors: %bb.3, %bb.4
+    liveins: $r0, $r1
+    CMPri 1, $r0, implicit-def $flags
+    SRm $r1, %stack.0, 4
+    $r1 = SHLri $r1, 0, implicit-def $flags, implicit $flags
+    JEi %bb.4, implicit killed $flags
+  bb.3:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.4:
+    $r0 = LI 2
+    RET implicit $r0
+...
+---
+name: undef
+tracksRegLiveness: true
+frameInfo:
+  adjustsStack: true
+  hasCalls: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    liveins: $r0, $r1
+    $r0 = ADDrr $r0, $r1, implicit-def dead $flags
+    CALLi @g, csr, implicit-def dead $lr, implicit $sp, implicit-def $sp
+    $r1 = LRm %stack.0, 0
+    $r0 = LRm %stack.0, 4
+    $r1 = SHLri $r1, 2, implicit-def dead $flags, implicit undef $flags
+    $r0 = ADDrr $r0, killed $r1, implicit-def dead $flags
+    RET implicit $r0
+...
+---
+name: two
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $r1, $r2, $r4, $r5, $r6, $r7
+    $r3 = LI 3
+    CMPri 0, $r0, implicit-def $flags
+    SRm $r0, %stack.0, 0
+    SRm $r1, %stack.0, 4
+    JEi %bb.2, implicit killed $flags
+  bb.1:
+    liveins: $r1, $r2, $r3, $r4, $r5, $r6, $r7
+    $r0 = LI 1
+    RET implicit $r0, implicit $r1, implicit $r2, implicit $r3, implicit $r4, implicit $r5, implicit $r6, implicit $r7
+  bb.2:
+    liveins: $r1, $r2, $r3, $r4, $r5, $r6, $r7
+    $r0 = LI 2
+    RET implicit $r0, implicit $r1, implicit $r2, implicit $r3, implicit $r4, implicit $r5, implicit $r6, implicit $r7
+...
+---
+name: dead
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $r1, $r2
+    CMPri 0, $r0, implicit-def $flags
+    SRm $r0, %stack.0, 0
+    $r3 = LEA $r2, 0, implicit-def dead $flags
+    SRm $r0, %stack.0, 4
+  bb.1:
+    successors: %bb.2, %bb.3
+    liveins: $r1
+    $r1 = SHLri $r1, 0, implicit-def $flags, implicit undef $flags
+    JEi %bb.3, implicit killed $flags
+  bb.2:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.3:
+    $r0 = LI 2
+    RET implicit $r0
+...
+---
+name: carried
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $r1, $r2
+    CMPri 0, $r0, implicit-def $flags
+    $r3 = LEA $r2, 0, implicit-def dead $flags
+  bb.1:
+    successors: %bb.2, %bb.3
+    liveins: $r0, $r1
+    SRm $r0, %stack.0, 0
+    $r1 = SHLri $r1, 0, implicit-def $flags, implicit undef $flags
+    JEi %bb.3, implicit killed $flags
+  bb.2:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.3:
+    $r0 = LI 2
+    RET implicit $r0
+...
+---
+name: erased
+tracksRegLiveness: true
+stack:
+  - { id: 0, size: 65536, alignment: 4 }
+  - { id: 1, size: 4, alignment: 4 }
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $r1, $r2
+    CMPri 0, $r0, implicit-def dead $flags
+    SRm $r0, %stack.0, 0
+    $r3 = LEA $r2, 0, implicit-def dead $flags
+    SRm $r0, %stack.0, 4
+  bb.1:
+    successors: %bb.2, %bb.3
+    liveins: $r1
+    $r1 = SHLri $r1, 0, implicit-def $flags, implicit undef $flags
+    JEi %bb.3, implicit killed $flags
+  bb.2:
+    $r0 = LI 1
+    RET implicit $r0
+  bb.3:
+    $r0 = LI 2
+    RET implicit $r0
+...

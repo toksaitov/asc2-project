@@ -1,0 +1,22 @@
+# Bounded proofs of the bus unit; `make formal` in the folder above runs
+# them. The depth is longer than the longest request, four tries.
+[tasks]
+prove
+cover
+
+[options]
+prove: mode bmc
+prove: depth 640
+cover: mode cover
+cover: depth 640
+
+[engines]
+smtbmc yices
+
+[script]
+read_verilog -formal -sv asc_bus.sv
+read_verilog -formal -sv asc_bus_formal.sv
+prep -top asc_bus_formal
+
+[files]
+asc_bus_formal.sv

@@ -14,12 +14,12 @@
 #
 # The handler here reads the same two tables that the CPU reads by itself:
 #
-#     0x00400000-0x00403fff  the boot ROM, for user programs, read-only
-#     0x00410000             0x20000, for user programs
-#     0x00411000             0x21000, for user programs, read-only
-#     0x00412000             0x22000, for the kernel only
-#     0x00810000             0x20000 again, through an entry of the top
-#                            table that is for the kernel only
+#     0x00400000-0x00403fff the boot ROM, for user programs, read-only
+#     0x00410000            0x20000, for user programs
+#     0x00411000            0x21000, for user programs, read-only
+#     0x00412000            0x22000, for the kernel only
+#     0x00810000            0x20000 again, through an entry of the top
+#                           table that is for the kernel only
 #
 # An access needs the permission in both entries, the one of the top table
 # and the one of the second table. The CPU checks both when it reads the

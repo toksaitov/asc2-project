@@ -1,0 +1,11 @@
+dev
+dev/console
+proc
+mnt
+bin
+init
+bin/sh
+bin/hello
+bin/sleep
+bin/badaddr
+bin/restart

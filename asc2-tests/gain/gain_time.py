@@ -31,10 +31,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gain
 
-FACTORS = (4, 8)        # the two amounts of work, in the amounts of `gain.py`: more work, so that the clock of the bridge is fine enough
-ANSWER_DELAYS = (0, 4)  # clocks before the RP2040 of the test answers a change of REQ
-BOARD_RUNS = 3          # runs of a program on the board; the least time counts
-BOARD_SECONDS = "2.5"   # seconds that the bridge waits for the line of a program
+FACTORS = (4, 8)       # the two amounts of work, in the amounts of `gain.py`: more work, so that the clock of the bridge is fine enough
+ANSWER_DELAYS = (0, 4) # clocks before the RP2040 of the test answers a change of REQ
+BOARD_RUNS = 3         # runs of a program on the board; the least time counts
+BOARD_SECONDS = "2.5"  # seconds that the bridge waits for the line of a program
 
 # The frame of `gain.py` with the time: the program keeps the clock of the
 # bridge in memory at its start and prints `T=` and the microseconds that
@@ -113,8 +113,14 @@ def micros_of(bridge, image):
     """Returns the microseconds that a program has measured on the board: the least of some runs."""
     times = []
     for _ in range(BOARD_RUNS):
-        result = subprocess.run(["python3", "-I", bridge, "run", image, "--for", BOARD_SECONDS], capture_output=True, text=True)
+        board_file = os.environ.get("BRIDGE_BOARD_FILE")
+        checked = ["--board-file", board_file] if board_file else []
+        result = subprocess.run(["python3", "-I", bridge] + checked + ["run", image, "--for", BOARD_SECONDS],
+                                capture_output=True, text=True)
         found = re.search(r"T=([0-9a-f]{8})", result.stdout)
+        if result.returncode != 0:
+            sys.exit("%s: the run on the board has failed with the status %d, so its time is not taken\n%s%s"
+                     % (image, result.returncode, result.stdout, result.stderr))
         if found is None:
             sys.exit("%s: the program has printed no time on the board\n%s%s" % (image, result.stdout, result.stderr))
         times.append(int(found.group(1), 16))

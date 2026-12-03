@@ -8,7 +8,7 @@
 #define GROUND_Y   58 /* the first row of the ground */
 #define SUN_SIDE   13 /* the side of the box of the sun */
 #define RAY_BIAS   24 /* what is added to the points of the rays, so that none is negative */
-#define RAY_PHASES 8 /* the rays turn in this many steps and are then as at the start */
+#define RAY_PHASES 8  /* the rays turn in this many steps and are then as at the start */
 #define RAY_WORDS  16 /* words of a step: eight rays of two points */
 #define STARS      28
 #define GLOW_ROWS  9

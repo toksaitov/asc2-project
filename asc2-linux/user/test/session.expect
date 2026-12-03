@@ -1,0 +1,18 @@
+# hello world
+# sub/
+# file
+# dir/sub/file
+ls: nothing: errno=2
+# a file of one line
+# cat: nothing: errno=2
+# # hello, world
+argument 1: one
+argument 2: two
+# sh: nothing: not found
+# # Usage: sleep seconds
+# # badaddr: EFAULT, as it should be
+# restart: the sleep went on after a stop
+# Usage: mount [-t type device directory]
+# # inner
+# # back
+# 
