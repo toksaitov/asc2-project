@@ -131,6 +131,13 @@ tools: $(BUILD)/build.ninja
 lldb: $(LLDB_BUILD)/build.ninja
 	ninja -C $(LLDB_BUILD) -j $(JOBS) lldb
 
+# The tools and LLDB out of one folder, for a package of the SDK:
+# `build-lldb/` holds LLVM, clang and the linker as well, so a host that
+# builds only this compiles LLVM once.
+.PHONY: lldb-tools
+lldb-tools: lldb
+	ninja -C $(LLDB_BUILD) -j $(JOBS) $(TOOLS)
+
 # The runtime library is built by a second `make`, which reads the times of
 # the new compiler after Ninja has written it.
 .PHONY: runtime

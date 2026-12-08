@@ -1,0 +1,64 @@
+name: sdk
+on:
+  push:
+    branches: [sdk]
+    paths:
+      - .github/workflows/sdk.yaml
+      - asc2-sdk/**
+      - asc2-llvm/**
+  workflow_dispatch:
+
+# A newer push to a branch stops the run of the older one
+concurrency:
+  group: sdk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # What a build of LLVM with LLDB from nothing takes on the two smallest
+  # kinds of runner: the first figures the layout of the SDK's jobs needs
+  measure-macos:
+    runs-on: macos-15
+    timeout-minutes: 350
+    steps:
+      - name: Checkout the platform
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Install Ninja
+        run: command -v ninja || brew install ninja
+
+      - name: Build LLVM with LLDB
+        run: sh asc2-sdk/measure.sh 3
+
+  measure-windows-arm64:
+    runs-on: windows-11-arm
+    timeout-minutes: 350
+    env:
+      # `ln -s` makes a link, as the Makefile of LLVM expects, and not a copy
+      MSYS: winsymlinks:nativestrict
+    steps:
+      # The files keep their line ends: a patch with CR LF does not apply
+      - name: Keep the line ends
+        run: git config --global core.autocrlf false
+
+      - name: Checkout the platform
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Install MSYS2 with its tools for Windows on Arm
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: CLANGARM64
+          install: >-
+            make patch tar xz
+            mingw-w64-clang-aarch64-clang
+            mingw-w64-clang-aarch64-lld
+            mingw-w64-clang-aarch64-cmake
+            mingw-w64-clang-aarch64-ninja
+            mingw-w64-clang-aarch64-libxml2
+            mingw-w64-clang-aarch64-python
+
+      - name: Build LLVM with LLDB
+        shell: msys2 {0}
+        run: sh asc2-sdk/measure.sh 4
