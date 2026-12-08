@@ -27,6 +27,19 @@ JOBS=4
 # environment, takes it from a directory that holds it already.
 DIST?=$(BUILD)/dist
 
+# On Windows the build runs in a shell of MSYS2, whose `ln -s` copies its
+# target unless `MSYS` asks for a symbolic link of Windows; `build-lldb/`
+# reaches the tree through such a link. Windows makes a link only to a file
+# that is there, and some links of the archive point at files that are absent
+# or come later in it. They are in the Linux trees that the driver tests of
+# clang and flang read, `Inputs/*_linux_tree`, and beside the Python scripts
+# of `llvm/utils/mlgo-utils/`. The build reads none of those files, so the
+# archive is unpacked without them.
+ifeq ($(OS),Windows_NT)
+export MSYS=winsymlinks:nativestrict
+UNPACK_FLAGS=--exclude='*/Inputs/*_linux_tree' --exclude='*/mlgo-utils/*.py'
+endif
+
 # ccache keeps the object files of LLVM, so a second build of the same
 # sources only links. Its cache is where CCACHE_DIR in the environment says,
 # or ccache's own directory. Without ccache every file is compiled.
@@ -173,7 +186,7 @@ $(SRC)/.patched: $(DIST)/$(TARBALL) alm-llvm.patch
 	rm -rf "$(SRC)"
 	mkdir -p $(BUILD)
 	(shasum -a 256 $(DIST)/$(TARBALL) 2> /dev/null || sha256sum $(DIST)/$(TARBALL)) | grep -q '^$(SHA256) '
-	tar -xJmf $(DIST)/$(TARBALL) -C $(BUILD)
+	tar -xJmf $(DIST)/$(TARBALL) -C $(BUILD) $(UNPACK_FLAGS)
 	patch -s -d $(SRC) -p1 < alm-llvm.patch
 	touch $@
 

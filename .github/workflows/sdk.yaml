@@ -8,36 +8,20 @@ on:
       - asc2-llvm/**
   workflow_dispatch:
 
-# A newer push to a branch stops the run of the older one
-concurrency:
-  group: sdk-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
 jobs:
-  # What a build of LLVM with LLDB from nothing takes on the two smallest
-  # kinds of runner: the first figures the layout of the SDK's jobs needs
-  measure-macos:
-    runs-on: macos-15
-    timeout-minutes: 350
-    steps:
-      - name: Checkout the platform
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Install Ninja
-        run: command -v ninja || brew install ninja
-
-      - name: Build LLVM with LLDB
-        run: sh asc2-sdk/measure.sh 3
-
+  # What a build of LLVM with LLDB from nothing takes on Windows on Arm, one
+  # of the two smallest kinds of runner: a figure the layout of the SDK's
+  # jobs needs
   measure-windows-arm64:
     runs-on: windows-11-arm
     timeout-minutes: 350
-    env:
-      # `ln -s` makes a link, as the Makefile of LLVM expects, and not a copy
-      MSYS: winsymlinks:nativestrict
+    # A newer push to a branch stops the older run of this job
+    concurrency:
+      group: sdk-${{ github.ref }}-measure-windows-arm64
+      cancel-in-progress: true
     steps:
       # The files keep their line ends: a patch with CR LF does not apply
       - name: Keep the line ends
