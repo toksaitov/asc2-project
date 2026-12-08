@@ -1,9 +1,10 @@
 #!/bin/sh
 #
 # measure.sh: build LLVM with LLDB from nothing and report what the build
-# took: the seconds, the size of the build folders, and the least free
-# memory and disk seen, sampled once a minute. The plan of the SDK takes
-# its figures from here; the file goes when they are in the plan.
+# took: the seconds, the size of the build folders and of a package's part
+# of them, and the least free memory and disk seen, sampled once a minute.
+# The plan of the SDK takes its figures from here; the file goes when they
+# are in the plan.
 #
 # Usage: measure.sh JOBS
 
@@ -47,6 +48,15 @@ sample()
     done
 }
 
+# What a package would take from the build, in MB: the programs, the shared
+# libraries beside or under them, and clang's own headers
+package()
+{
+    cd "$llvm/build-lldb"
+    find bin lib -maxdepth 1 ! -type d ! -name '*tblgen*' ! -name '*.a' -print0 |
+        xargs -0 du -skc lib/clang | awk 'END { printf "%d", $1 / 1024 }'
+}
+
 # Runs on every way out, so a build that fails still tells how far it came
 report()
 {
@@ -59,6 +69,11 @@ report()
     done
     echo "least free memory, MB: $(awk 'NR == 1 || $2 < least { least = $2 } END { print least }' "$samples")"
     echo "least free disk, MB: $(awk 'NR == 1 || $3 < least { least = $3 } END { print least }' "$samples")"
+    if [ -d "$llvm/build-lldb/lib/clang" ]; then
+        echo "package's part, MB: $(package)"
+        "$llvm/build-lldb/bin/clang" --version | head -1
+        "$llvm/build-lldb/bin/lldb" --version | head -1
+    fi
 }
 
 start=$(date +%s)
