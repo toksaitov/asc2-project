@@ -2,8 +2,8 @@
 # Under the GNU General Public License v3 or later, as GCC is; see
 # COPYING3.  SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Checks what alm-elf-gcc hands to the assembler of LLVM through
-# `bin/alm-elf-as`: the sections and their alignment, symbols named like
+# Checks what alm-elf-gcc hands to the assembler of LLVM through the `as`
+# of `alm-elf-tool.c`: the sections and their alignment, symbols named like
 # registers, the relocations of an address, inline assembly and its
 # clobber of the flags, files of assembly with and without the
 # preprocessor, names with spaces, and the DWARF of `-g`.
@@ -35,9 +35,10 @@ TMP=$(trap '' HUP INT TERM; mktemp -d "$(pwd)/build/tmp/as.XXXXXX") || exit 1
 trap 'exit 1' HUP INT TERM
 [ -z "$held" ] || exit 1
 
-# GCC calls the assembler of `bin/`
+# GCC calls the assembler among the tools of its own prefix, which it
+# reaches from the folder of its library
 $GCC -v -O2 -c -o $TMP/data.o test/as/data.c 2> $TMP/v.log || fail data.c
-grep -q "^ $(pwd)/bin/alm-elf-as " $TMP/v.log || fail alm-elf-as
+grep -q "^ $(pwd)/build/install/.*/alm-elf/bin/as " $TMP/v.log || fail as
 
 # The sections of code, data, zeroed data and constants
 $LLVM/llvm-readelf -S $TMP/data.o > $TMP/sections.log || fail readelf

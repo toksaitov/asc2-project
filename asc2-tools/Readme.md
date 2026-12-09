@@ -5,7 +5,7 @@ This directory contains three tools that the tests and the builds of ASC2 run on
 
 * [reftrace/](reftrace/): `asc_reftrace`, the emulator without a screen. It runs a firmware image until the CPU is parked, prints one line of CPU state for every instruction that has run, and reports the result that the program has left in `r0`. `asc_reftrace_8m` is the same tool for a machine with 8 MB of RAM. [trace_common.h](reftrace/trace_common.h) holds the format of the lines, the exit statuses, and the code that the runner shares with `asc_trace` in [asc2-tests/chip/](../asc2-tests/chip/), which runs an image on the hardware description of the chip.
 * [elf2fw/](elf2fw/): `asc_elf2fw`, which turns a program linked by TinyCC or by `ld.lld` of LLVM into a firmware image, and `asc_elf2fw_8m`, which does so for a machine with 8 MB of RAM.
-* [krffs/](krffs/): `asc_krffs`, which makes a disk image with the file system of the kernel from files of this computer, and lists, reads, and checks such an image.
+* [krffs/](krffs/): `asc_krffs`, which makes a disk image with the file system of the kernel from files of this computer, adds files to such an image, and lists, reads, and checks it.
 * [gdbstub/](gdbstub/): the target description of Alm for GDB's remote protocol, [target.xml](gdbstub/target.xml) and its three features, and `copy-xml.sh`, which copies them into GDB's, QEMU's and Linux's trees and checks the copies. [debug-interface.md](gdbstub/debug-interface.md) is the contract of every debug server of Alm.
 
 ## Running a Program Without a Screen
@@ -57,12 +57,14 @@ The program is an ELF file that the linker of [../asc2-tcc/](../asc2-tcc/) or `l
 ```bash
 make -C krffs
 krffs/asc_krffs make image size_in_kb [file...]
+krffs/asc_krffs add image file...
 krffs/asc_krffs list image
 krffs/asc_krffs get image name output_file
 krffs/asc_krffs check image
 ```
 
 * `make` writes a new image with the given files. A file keeps its name without its directories and the permissions that it has on this computer.
+* `add` puts more files into an image, each into the first free room that holds it. The image stays as it was unless every file has found its room.
 * `list` prints the size and the name of every file, as `ls` of the machine does.
 * `get` copies a file of the image into a file of this computer.
 * `check` prints the nodes of the image and ends with an error if the file system is not sound: a node that does not follow the one before it, sizes that do not fit, a name that does not go with its number, or two free nodes side by side.

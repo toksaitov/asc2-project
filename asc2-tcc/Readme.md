@@ -22,7 +22,7 @@ The build needs Make, a C compiler, `tar` with bzip2, `patch`, and `shasum` or `
 * `build/libtcc1.a`: the runtime library
 * `build/include/`: `stdarg.h`, `stdbool.h`, and `stddef.h` of TinyCC
 
-The path of `build/` is written into `tcc`, so the program finds its headers by itself and must be rebuilt if the directory moves. `make clean` and then `make` do that.
+`tcc` takes its headers and its library from the folder of its own file, so `build/` may be copied or moved, and the compiler may be started through a link. It defines the macros of Alm and none of the computer that runs it. `make check` shows both.
 
 ## Compiling a Program
 

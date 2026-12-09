@@ -11,13 +11,14 @@
 # into `build/install`.
 #
 # GCC writes assembly, and the assembler, the linker and the archiver of
-# Alm are those of `../asc2-llvm`, which must be built first. The scripts in
-# `bin/` give them the names of the GNU tools that GCC calls. libgcc takes
-# its division, its 64-bit helpers and its functions of memory from the
-# runtime library of clang in `../asc2-llvm/lib`, so that code of both
-# compilers gives the same results.
+# Alm are those of `../asc2-llvm`, which must be built first. The program of
+# `alm-elf-tool.c` gives them the names of the GNU tools that GCC calls, in
+# the folder where an installed GCC looks for its tools. libgcc takes its
+# division, its 64-bit helpers and its functions of memory from the runtime
+# library of clang in `../asc2-llvm/lib`, so that code of both compilers
+# gives the same results.
 
-FOLDER_VARIABLES=BIN BUILD DIST LIB OBJ PREFIX SRC VERSION
+FOLDER_VARIABLES=BUILD DIST LIB OBJ PREFIX SRC VERSION
 include ../folders.mk
 
 VERSION=16.2.0
@@ -29,13 +30,12 @@ BUILD=build
 SRC=$(BUILD)/gcc-$(VERSION)
 OBJ=$(BUILD)/obj
 PREFIX=$(abspath $(BUILD)/install)
-BIN=$(abspath bin)
 # abspath works on words: a BUILD or a clone with a space in its path would
 # make another prefix, and the install would go somewhere else. An empty
 # BUILD would put the build at the root, and `clean` would remove /tmp
 # Each name is counted alone, so that an empty one and a split one do not
 # make up the count together, and BUILD must have no space around it.
-ifneq ($(words $(BUILD))$(words $(PREFIX))$(words $(BIN)),111)
+ifneq ($(words $(BUILD))$(words $(PREFIX)),11)
 $(error BUILD is empty or has a space, or the path of the clone has a space, which abspath takes as two names: nothing was done)
 endif
 ifneq "$(BUILD)" "$(strip $(BUILD))"
@@ -48,7 +48,14 @@ JOBS=4
 LIB=../asc2-llvm/lib
 LIB_FILES=$(addprefix $(LIB)/,division.c llong.c memcpy.c memmove.c memset.c memcmp.c)
 
-# The assembler of `bin/alm-elf-as`. libgcc's objects hold the call frame
+# The tools: one program under the six names, in the folder of the prefix
+# where GCC looks for `as` and `ld` when it compiles and links. LLVM_BIN is
+# the path from that folder to the programs of LLVM; a build with another
+# PREFIX gives it too.
+TOOLS=$(PREFIX)/alm-elf/bin
+LLVM_BIN=../../../../../asc2-llvm/build/bin
+
+# The assembler behind `as`. libgcc's objects hold the call frame
 # information it writes, so a new one makes them again.
 CLANG=../asc2-llvm/build/bin/clang
 
@@ -67,45 +74,60 @@ HOST_CXX=$(if $(CCACHE),ccache )g++
 # The compiler of C alone, with no C library and no headers of one: the
 # program brings its own, as the tests in `asc2-tests` do. The libraries of
 # GCC that need an operating system are left out, and so are the messages
-# in other languages.
+# in other languages. The build is told where each tool is; the compiler it
+# makes keeps no path and looks for them from its own place, so the prefix
+# may be moved. HOST_FLAGS are the options that a package of the SDK adds
+# for its host.
 CONFIGURE_FLAGS=--target=alm-elf \
                 --prefix=$(PREFIX) \
                 --enable-languages=c \
                 --without-headers \
-                --with-as=$(BIN)/alm-elf-as \
-                --with-ld=$(BIN)/alm-elf-ld \
                 --disable-nls \
                 --disable-shared \
                 --disable-threads \
                 --disable-libssp \
                 --disable-libquadmath \
                 --disable-libgomp \
-                --disable-libatomic
+                --disable-libatomic \
+                AS_FOR_TARGET=$(TOOLS)/as \
+                LD_FOR_TARGET=$(TOOLS)/ld \
+                AR_FOR_TARGET=$(TOOLS)/ar \
+                RANLIB_FOR_TARGET=$(TOOLS)/ranlib \
+                NM_FOR_TARGET=$(TOOLS)/nm \
+                OBJDUMP_FOR_TARGET=$(TOOLS)/objdump \
+                $(HOST_FLAGS)
+HOST_FLAGS=
 
 .PHONY: all
 all: install
 
 .PHONY: install
 install: $(OBJ)/.built
-	PATH=$(BIN):$$PATH $(MAKE) -C $(OBJ) install-gcc install-target-libgcc
+	$(MAKE) -C $(OBJ) install-gcc install-target-libgcc
 
 $(OBJ)/.built: $(OBJ)/Makefile $(shell find gcc libgcc -type f) $(LIB_FILES) $(CLANG)
 	$(MAKE) copy
-	PATH=$(BIN):$$PATH $(MAKE) -C $(OBJ) -j $(JOBS) all-gcc
+	$(MAKE) -C $(OBJ) -j $(JOBS) all-gcc
 	# libgcc's objects do not depend on the compiler and the assembler
 	# that made them, so they are made again by the new ones
 	rm -rf "$(OBJ)/alm-elf/libgcc"
-	PATH=$(BIN):$$PATH $(MAKE) -C $(OBJ) -j $(JOBS) all-target-libgcc
+	$(MAKE) -C $(OBJ) -j $(JOBS) all-target-libgcc
 	touch $@
 
+# One program under each name of a tool: the other names are links to `as`.
+$(TOOLS)/as: alm-elf-tool.c Makefile
+	mkdir -p $(TOOLS)
+	$(HOST_CC) -O2 -std=c11 -Wall -Wextra -Werror -DLLVM_BIN='"$(LLVM_BIN)"' -o $@ alm-elf-tool.c
+	for name in ld ar ranlib nm objdump; do ln -sf as $(TOOLS)/$$name || exit 1; done
+
 # A new tree, a change of this file, which holds the options of configure,
-# or of the tools of bin/, which configure tries, configures GCC again in
-# an empty build/obj, so that no cache of configure outlives what it read.
-$(OBJ)/Makefile: $(SRC)/.patched Makefile $(wildcard bin/*)
+# or of the tools, which configure tries, configures GCC again in an empty
+# build/obj, so that no cache of configure outlives what it read.
+$(OBJ)/Makefile: $(SRC)/.patched Makefile $(TOOLS)/as
 	$(MAKE) copy
 	rm -rf "$(OBJ)"
 	mkdir -p $(OBJ)
-	cd $(OBJ) && PATH=$(BIN):$$PATH CC="$(HOST_CC)" CXX="$(HOST_CXX)" \
+	cd $(OBJ) && CC="$(HOST_CC)" CXX="$(HOST_CXX)" \
 	    $(abspath $(SRC))/configure $(CONFIGURE_FLAGS)
 
 # check FILE: the shell command that succeeds when FILE has the SHA-256 of

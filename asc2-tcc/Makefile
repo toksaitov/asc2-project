@@ -18,7 +18,9 @@ SRC=$(BUILD)/tcc-$(VERSION)
 TCC=$(BUILD)/tcc
 
 # TinyCC looks for its headers and its runtime library in these directories.
-# `{B}` stands for the directory in `CONFIG_TCCDIR`.
+# `{B}` stands for the directory of the compiler's own file, so `build/` may
+# be copied or moved, or for `CONFIG_TCCDIR` on a system that does not tell
+# a program where its file is.
 TCC_DEFS=-DONE_SOURCE=1 -DTCC_TARGET_ALM \
          -DCONFIG_TCCDIR='"$(abspath $(BUILD))"' \
          -DCONFIG_TCC_SYSINCLUDEPATHS='"{B}/include"' \
@@ -72,6 +74,12 @@ $(BUILD)/libtcc1.a: $(LIB_OBJS)
 $(BUILD)/include/%.h: $(SRC)/.patched
 	mkdir -p $(BUILD)/include
 	cp $(SRC)/include/$*.h $@
+
+# The compiler works from any folder and defines no macro of the host;
+# `check.sh` tells how that is shown.
+.PHONY: check
+check: all
+	sh check.sh $(BUILD)
 
 .PHONY: clean
 clean:

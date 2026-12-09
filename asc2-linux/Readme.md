@@ -21,7 +21,7 @@ The kernel itself is Linux 6.18.65 with a port to Alm. Its archive stays outside
 * [test/drivers/standin/](test/drivers/standin/): the test of the drivers without the kernel around them.
 * [test/mmu/](test/mmu/): the test of the memory code, with a stand-in for the rest of the kernel, and in [test/mmu/init/](test/mmu/init/) the `/init` of the test of the kernel with the MMU, a static ELF program, and the list of its initramfs.
 * [user/busybox.config](user/busybox.config): the options of BusyBox, the shell and tools of the kernel with the MMU.
-* [rootfs/](rootfs/): the root file system of the kernel with the MMU, BusyBox and the files of [rootfs/etc/](rootfs/etc/), as an initramfs list and as an ext2 image.
+* [rootfs/](rootfs/): the root file system of the kernel with the MMU, BusyBox, the files of [rootfs/etc/](rootfs/etc/) and the command of [rootfs/bin/](rootfs/bin/), as an initramfs list and as an ext2 image.
 * [Makefile](Makefile): builds the kernel and runs the tests.
 
 The kernel without the MMU runs a program from a file in the flat format, which the kernel can load at any address. The programs and what makes their files:
@@ -262,6 +262,25 @@ make -C rootfs
 ```
 
 The kernel with the MMU runs BusyBox 1.38.0, linked statically with the musl of [../asc2-musl/](../asc2-musl/) at `0x00400000`: the shell `ash`, the usual tools on files and text, `init`, `mount`, `ps`, `free`, `dmesg` and `vi`, and nothing of the network. `make -C rootfs` checks the release's archive by its SHA-256 and by the signature of its maintainer against [rootfs/busybox.pub](rootfs/busybox.pub) with GnuPG's `gpg` and `gpgv`, configures it from [user/busybox.config](user/busybox.config), which lists the options that differ from `make allnoconfig`, runs `make` in `asc2-musl`, which builds musl when it is missing or older than its sources, and builds BusyBox with the clang of `asc2-llvm`. The root in `rootfs/build/root` is BusyBox with a link for each of its programs, the files of [rootfs/etc/](rootfs/etc/) and `/init`, a link to BusyBox, which runs as `init`: [rootfs/etc/inittab](rootfs/etc/inittab) runs [rootfs/etc/init.d/rcS](rootfs/etc/init.d/rcS), which mounts `/proc`, `/sys`, `/dev` and the disk's first partition on `/mnt`, and then a shell on the console. `/tmp` is a directory of the root, which is in RAM already: the kernel has no `CONFIG_TMPFS` and refuses a mount of tmpfs. The same root is `rootfs/build/initramfs.list`, for `CONFIG_INITRAMFS_SOURCE`, and `rootfs/build/rootfs.ext2`, an ext2 file system that `fakeroot` and the `mke2fs` of e2fsprogs make and that [rootfs/mkpart.sh](rootfs/mkpart.sh) puts on a disk of `boot/mkdisk.sh` as its first partition, `/dev/almda1`.
+
+```bash
+make busybox-disk
+../asc2-tools/reftrace/asc_reftrace_8m -q -u "# " -d build/busybox.img -o console.txt boot/build/loader.bin
+```
+
+`make busybox-disk` builds this root, the kernel with the MMU and the root in it as its initramfs, in `build/kernel-busybox`, and the disk `build/busybox.img` that the loader starts: the kernel, which boots quietly, and the ext2 image as the first partition, which the system mounts on `/mnt`. The machine with 8 MB of RAM boots it to the prompt of the shell in 53 million instructions.
+
+A computer with no tool for ext2 brings a program to this system behind the partition. `dd` fills the program with zeros to whole sectors of 4096 bytes, `cat` puts it after a copy of the disk, and [rootfs/bin/take](rootfs/bin/take) of the system copies everything behind the partition into a file and marks it as a program:
+
+```bash
+dd if=hello of=hello.sectors bs=4096 conv=sync
+cat build/busybox.img hello.sectors > disk.img
+```
+
+```
+# take hello
+# ./hello
+```
 
 `make linux-mmu-suite` in [../asc2-tests/](../asc2-tests/) boots the kernel with the MMU and this root and types two sessions there, with a reboot between them. The first runs `/mnt/process`, a program of musl that the suite puts on the disk, which checks `fork`, the growth of the heap and the stack, and the signal of a load from a bad address. `/mnt/array` checks that the registers of the AI accelerator are each process's own: two processes that hand a byte to each other a hundred times each check their registers on every turn, a program reads its own registers after a signal handler has written them, a child of `fork` reads its parent's, and a program that `exec` starts reads zeros. `/mnt/digits`, the recognizer of [../asc2-nn/](../asc2-nn/) in its array form, recognizes the 20 test pictures.
 

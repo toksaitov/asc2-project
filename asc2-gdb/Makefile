@@ -42,13 +42,15 @@ $(foreach path,CURDIR BUILD DIST SRC OBJ,$(eval $(call ONE_PATH_GUARD,$(path))))
 # links. Its cache is where CCACHE_DIR in the environment says, or ccache's
 # own directory. Without ccache every file is compiled.
 CCACHE=$(shell command -v ccache 2> /dev/null)
-CC_FLAGS=$(if $(CCACHE),CC="ccache gcc" CXX="ccache g++")
+HOST_CC=$(if $(CCACHE),ccache )gcc
+HOST_CXX=$(if $(CCACHE),ccache )g++
 
 # Alm is the only target, and the debugger the only program: the simulator,
 # the server, the assembler, the linker and the binary tools of the tree are
 # left out, since the emulator and LLVM are those of Alm. Python, Guile and
 # the translations are no part of a debugger for the course. A warning of a
-# newer compiler does not stop the build.
+# newer compiler does not stop the build. HOST_FLAGS are the options that a
+# package of the SDK adds for its host.
 CONFIGURE_FLAGS=--target=alm-elf \
                 --prefix=$(CURDIR)/$(BUILD) \
                 --disable-sim \
@@ -61,7 +63,9 @@ CONFIGURE_FLAGS=--target=alm-elf \
                 --disable-nls \
                 --disable-werror \
                 --without-python \
-                --without-guile
+                --without-guile \
+                $(HOST_FLAGS)
+HOST_FLAGS=
 
 .PHONY: all
 all: $(OBJ)/Makefile
@@ -99,7 +103,7 @@ copy: $(SRC)/.patched
 $(OBJ)/Makefile: Makefile $(SRC)/.patched | copy
 	rm -rf "$(OBJ)"
 	mkdir -p $(OBJ)
-	cd $(OBJ) && ../gdb-$(VERSION)/configure $(CONFIGURE_FLAGS) $(CC_FLAGS)
+	cd $(OBJ) && ../gdb-$(VERSION)/configure $(CONFIGURE_FLAGS) CC="$(HOST_CC)" CXX="$(HOST_CXX)"
 
 # The C files of the target description's features, from which GDB builds
 # its registers for a server that sends no description, are made from the

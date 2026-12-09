@@ -8,7 +8,8 @@
 # all targets share with `alm-llvm.patch`, copies the files of the Alm target
 # from `llvm/`, `clang/`, `lld/` and `lldb/` into the tree, and compiles it
 # with CMake and Ninja into `build/`. Then the new clang compiles the runtime
-# library. `make lldb` builds the debugger LLDB into `build-lldb/`.
+# library. `make lldb` builds the debugger LLDB into `build-lldb/`, and
+# `make PROJECTS='clang;lld;lldb'` builds it in `build/` with the rest.
 
 FOLDER_VARIABLES=BUILD DIST LLDB_BUILD RT_BUILD RT_SRC SRC VERSION
 include ../folders.mk
@@ -79,8 +80,14 @@ CMAKE_FLAGS=-G Ninja \
             -DLLVM_ENABLE_BINDINGS=OFF \
             -DCLANG_ENABLE_STATIC_ANALYZER=OFF \
             -DCLANG_ENABLE_OBJC_REWRITER=OFF \
-            $(CCACHE_FLAGS) $(LLD_FLAGS)
+            $(CCACHE_FLAGS) $(LLD_FLAGS) $(HOST_FLAGS) \
+            $(if $(findstring lldb,$(PROJECTS)),$(LLDB_FLAGS))
 PROJECTS=clang;lld
+
+# The options that a package of the SDK adds for its host: where the
+# libraries of the host are and which of them LLVM takes. The tree gives
+# none, and CMake takes what the computer has.
+HOST_FLAGS=
 
 # The compiler, the linker and the tools that a build of the Linux kernel
 # with `LLVM=1` calls, then the tools of the tests and the reader of DWARF,
@@ -94,6 +101,9 @@ TOOLS=clang lld llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readelf llvm-stri
 # `lldb` among the projects, so that the compiler's `build/` keeps its
 # configuration. Python, Lua and libedit are left out; libxml2 stays, since
 # LLDB reads the registers from the description that a debug server sends.
+# A build from nothing that wants the debugger, such as a package of the
+# SDK, names `lldb` among the projects itself: `build/` then holds LLDB
+# with the tools, and LLVM is compiled once.
 # The tree is reached through a link in `build-lldb/`, so that the paths of
 # the sources relative to the build folder are those of `build/`, and
 # ccache, which keeps paths relative to its base_dir, gives the objects of
@@ -137,19 +147,12 @@ all: runtime
 
 .PHONY: tools
 tools: $(BUILD)/build.ninja
-	ninja -C $(BUILD) -j $(JOBS) $(TOOLS)
+	ninja -C $(BUILD) -j $(JOBS) $(TOOLS) $(if $(findstring lldb,$(PROJECTS)),lldb)
 
 # LLDB itself: the program `lldb` and its library `liblldb`.
 .PHONY: lldb
 lldb: $(LLDB_BUILD)/build.ninja
 	ninja -C $(LLDB_BUILD) -j $(JOBS) lldb
-
-# The tools and LLDB out of one folder, for a package of the SDK:
-# `build-lldb/` holds LLVM, clang and the linker as well, so a host that
-# builds only this compiles LLVM once.
-.PHONY: lldb-tools
-lldb-tools: lldb
-	ninja -C $(LLDB_BUILD) -j $(JOBS) $(TOOLS)
 
 # The runtime library is built by a second `make`, which reads the times of
 # the new compiler after Ninja has written it.
@@ -208,7 +211,7 @@ $(LLDB_BUILD)/build.ninja: PROJECTS=clang;lld;lldb
 $(LLDB_BUILD)/build.ninja: Makefile | copy
 	mkdir -p $(LLDB_BUILD)
 	ln -sfn ../$(SRC) $(LLDB_BUILD)/$(notdir $(SRC))
-	cmake -S $(LLDB_BUILD)/$(notdir $(SRC))/llvm -B $(LLDB_BUILD) $(CMAKE_FLAGS) $(LLDB_FLAGS)
+	cmake -S $(LLDB_BUILD)/$(notdir $(SRC))/llvm -B $(LLDB_BUILD) $(CMAKE_FLAGS)
 
 .PHONY: clean
 clean:

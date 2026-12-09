@@ -7,12 +7,12 @@
 # runs the operating systems, which takes most of an hour; `make` leaves
 # out both.
 
-TESTS=notices smoke as md abi libgcc joint cfi
+TESTS=notices tool smoke as md abi libgcc joint cfi
 
 .PHONY: all finish os $(TESTS)
 all: $(TESTS)
 
-smoke as libgcc cfi:
+tool smoke as libgcc cfi:
 	@sh $@.sh
 
 md abi joint finish os:
@@ -22,7 +22,7 @@ md abi joint finish os:
 # in its first lines, those of libgcc/ with the runtime exception.
 notices:
 	@cd .. && status=0; \
-	for f in $$(find Makefile alm-gcc.patch bin gcc libgcc test -type f); do \
+	for f in $$(find Makefile alm-gcc.patch alm-elf-tool.c gcc libgcc test -type f); do \
 	    case $$f in \
 	    libgcc/*) id='GPL-3.0-or-later WITH GCC-exception-3.1' ;; \
 	    *) id='GPL-3.0-or-later' ;; \

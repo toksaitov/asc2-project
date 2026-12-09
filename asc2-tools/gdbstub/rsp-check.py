@@ -295,12 +295,15 @@ def row_regs(row):
 class Server:
     """asc_gdb on a pipe: the protocol on its standard input and output."""
 
-    def __init__(self, ctx, name, opts, bound=True, tag=''):
+    def __init__(self, ctx, name, opts, bound=True, tag='', start=None, env=None):
         self.ctx = ctx
         self.log = os.path.join(ctx.tmp, '%s%s.log' % (name, tag))
-        args = [ctx.gdb] + (['-n', '100000000'] if bound else []) + opts + [ctx.build(name)[0]]
+        args = [start or ctx.gdb] + (['-n', '100000000'] if bound else []) + opts + [ctx.build(name)[0]]
         with open(self.log, 'wb') as log:
-            self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
+            # A server started by another name runs in the scratch folder,
+            # where no file of the description is
+            self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
+                                         cwd=ctx.tmp if start else None, env=env)
         ctx.servers.append(self.proc)
         self.rsp = Rsp(self.proc.stdout.fileno(), self.proc.stdin.fileno())
 
@@ -592,6 +595,21 @@ def check_tlb(ctx):
     srv.kill()
 
 
+XML_FILES = ['target.xml', 'alm-core.xml', 'alm-sys.xml', 'alm-dot.xml']
+
+
+def description(rsp, annex):
+    """A file of the target's description, read in parts as a debugger reads it."""
+    xml = ''
+    while True:
+        reply = rsp.ask('qXfer:features:read:%s:%x,100' % (annex, len(xml)))
+        if reply[:1] not in ('m', 'l'):
+            raise Failure('qXfer of %s: got %r' % (annex, reply))
+        xml += reply[1:]
+        if reply[0] == 'l':
+            return xml.encode('latin-1')
+
+
 def check_packets(ctx):
     srv = Server(ctx, 'cpu_add_sub', ['-o', os.path.join(ctx.tmp, 'packets.out')])
     rsp = srv.rsp
@@ -619,16 +637,8 @@ def check_packets(ctx):
     expect('vCont;c:2;s:1', rsp.ask('vCont;c:2;s:1'), 'T05')
     expect('ip after three steps', rsp.reg(REG_IP), rows[2]['next_ip'])
 
-    for annex in ['target.xml', 'alm-core.xml', 'alm-sys.xml', 'alm-dot.xml']:
-        xml = ''
-        while True:
-            reply = rsp.ask('qXfer:features:read:%s:%x,100' % (annex, len(xml)))
-            if reply[:1] not in ('m', 'l'):
-                raise Failure('qXfer of %s: got %r' % (annex, reply))
-            xml += reply[1:]
-            if reply[0] == 'l':
-                break
-        expect(annex, xml.encode('latin-1'), read_file(os.path.join(os.path.dirname(ctx.gdb), annex)))
+    for annex in XML_FILES:
+        expect(annex, description(rsp, annex), read_file(os.path.join(os.path.dirname(ctx.gdb), annex)))
 
     # A packet of exactly PacketSize bytes is taken; one byte more is refused
     head = b'X80002000,ff2:'
@@ -798,6 +808,21 @@ def check_detach(ctx):
     expect('the report', srv.stderr().splitlines()[:1], [line])
 
 
+def check_place(ctx):
+    """The description is beside the server's file, however the server is started."""
+    folder, name = os.path.split(ctx.gdb)
+    link = os.path.join(ctx.tmp, 'link')
+    os.symlink(ctx.gdb, link)
+    starts = [('a link', link, None), ('the bare name', name, {'PATH': folder})]
+    for tag, start, env in starts:
+        srv = Server(ctx, 'cpu_add_sub', ['-o', os.path.join(ctx.tmp, 'place.out')],
+                     tag='-place', start=start, env=env)
+        for annex in XML_FILES:
+            expect('%s by %s' % (annex, tag), description(srv.rsp, annex),
+                   read_file(os.path.join(folder, annex)))
+        srv.kill()
+
+
 def main():
     if len(sys.argv) != 7:
         print('Usage: rsp-check.py GDB ASA REFTRACE ASM_DIR PROBE TMP', file=sys.stderr)
@@ -817,6 +842,7 @@ def main():
         ('console reads', lambda: check_console_reads(ctx)),
         ('tlb', lambda: check_tlb(ctx)),
         ('packets', lambda: check_packets(ctx)),
+        ('place', lambda: check_place(ctx)),
         ('tcp', lambda: check_tcp(ctx)),
         ('tcp late console', lambda: check_tcp_late_console(ctx, 'idle')),
         ('tcp late console in a packet', lambda: check_tcp_late_console(ctx, 'packet')),

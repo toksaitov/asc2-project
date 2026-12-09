@@ -65,6 +65,31 @@ LIBGCC=$(shell $(GCC_DRIVER) -print-libgcc-file-name 2> /dev/null)
 GCC_TOOLCHAIN=$(GCC_DRIVER) $(shell $(GCC_DRIVER) -print-prog-name=cc1 2> /dev/null) $(LLVM_DIR)/build/bin/ld.lld $(LIBGCC) $(LLVM_DIR)/test/link/firmware.ld $(LLVM_DIR)/test/link/program.ld
 GCC_BUILD_DIR=build/gcc
 
+# `make SDK=folder` checks the programs of an unpacked SDK in place of the
+# tree's own: the suites take the assembler, the emulator, the small tools,
+# the three compilers with their libraries and the linker scripts from the
+# package and build none of them. Rach2 is built into `build/sdk/rach2`,
+# apart from the tree's build, and its make is given the package's tools.
+SDK=
+ifneq ($(SDK),)
+SDK_DIR=$(abspath $(SDK))
+ASA=$(SDK_DIR)/bin/asa
+REFTRACE=$(SDK_DIR)/bin/asc_reftrace
+TCC=$(SDK_DIR)/bin/alm-tcc
+LIBTCC1=$(SDK_DIR)/lib/tcc/libtcc1.a
+ELF2FW=$(SDK_DIR)/bin/asc_elf2fw
+KRFFS=$(SDK_DIR)/bin/asc_krffs
+RACH2_BUILD_DIR=$(abspath build/sdk/rach2)
+RACH2_TOOLS=ASA=$(ASA) ELF2FW=$(ELF2FW) KRFFS=$(KRFFS)
+CLANG=$(SDK_DIR)/bin/alm-clang -O2 -ffreestanding
+CLANG_RT=$(SDK_DIR)/lib/llvm/lib/clang/23/lib/alm/libclang_rt.builtins.a
+CLANG_LDFLAGS=-nostdlib -Wl,-T,$(SDK_DIR)/alm/bare/firmware.ld
+CLANG_PROGRAM_LDFLAGS=-nostdlib -Wl,-T,$(SDK_DIR)/alm/rach2/program.ld -Wl,--strip-all
+CLANG_TOOLCHAIN=$(SDK_DIR)/bin/alm-clang $(CLANG_RT)
+GCC_DRIVER=$(SDK_DIR)/bin/alm-elf-gcc
+GCC_TOOLCHAIN=$(GCC_DRIVER)
+endif
+
 # The script that runs a program on the board through the Pico
 BRIDGE=python3 -I ../asc2-bridge/host/bridge.py
 BOARD_BUILD_DIR=build/board
@@ -196,7 +221,8 @@ include programs.mk
 
 # The flags of the build for this computer. The optimizer is off: a mistake
 # in a test that C leaves undefined must not make the two outputs differ.
-HOST_CCFLAGS=-std=c11 -O0 -fwrapv -fno-strict-aliasing -Wall -Wextra
+# A `char` of Alm is signed, and one of Arm is not.
+HOST_CCFLAGS=-std=c11 -O0 -fwrapv -fno-strict-aliasing -fsigned-char -Wall -Wextra
 
 # The compiler of the C suite, which also links, and its library
 C_CC=$(TCC)
@@ -238,11 +264,13 @@ bridge-test:
 chip-smoke:
 	$(MAKE) -C chip GROUPS=asm TESTS="cpu_data_move cpu_array cpu_irq_kbd cpu_icache mmu_lookup cpu_nested_trap" suite slow faults
 
+ifeq ($(SDK),)
 $(ASA): ../asc2-assembler/asa.c ../asc2-emulated/asc.h
 	$(MAKE) -C ../asc2-assembler all
 
 $(REFTRACE): ../asc2-tools/reftrace/asc_reftrace.c ../asc2-tools/reftrace/trace_common.h ../asc2-emulated/asc.h
 	$(CC) $(CCFLAGS) -I$(REFTRACE_INC) -o $@ ../asc2-tools/reftrace/asc_reftrace.c
+endif
 
 # The machines with 8 MB, which the Makefile of `../asc2-tools/reftrace`
 # builds. With `BOARD_8M` the two names are one.
@@ -338,36 +366,43 @@ long-suite: $(REFTRACE) $(ASA)
 		echo "passed: long/$$test"; \
 	done
 
+# With SDK the tools are the package's, and the targets that build them
+# do nothing.
+.PHONY: tcc elf2fw rach2 llvm
+ifeq ($(SDK),)
 # TinyCC's make builds the assembler too when it is missing, so the one of
 # $(ASA) above runs first and alone.
-.PHONY: tcc
 tcc: $(ASA)
 	$(MAKE) -C $(TCC_DIR) all
 
-.PHONY: elf2fw
 elf2fw:
 	$(MAKE) -C ../asc2-tools/elf2fw all
 
 # rach2 builds TinyCC by its own make, which must not run beside the one of
 # `tcc`: both would unpack and patch the same tree.
-.PHONY: rach2
 rach2: tcc
 	$(MAKE) -C $(RACH2_DIR) all
 
 # The kernel and its disks, built by clang. The tools that the build of rach2
 # runs are built first, by their own makes: the variables of this make reach
 # every make below it, and TinyCC's must not take clang for its compiler.
-.PHONY: llvm
 llvm:
 	@if [ ! -x $(LLVM_DIR)/build/bin/clang ] || [ ! -f $(CLANG_RT) ]; then \
 		echo "FAILED: clang or its runtime library is not built; run make in ../asc2-llvm first"; \
 		exit 1; \
 	fi
+else
+tcc elf2fw llvm:
+
+rach2:
+	$(MAKE) -C $(RACH2_DIR) BUILD_DIR=$(RACH2_BUILD_DIR) $(RACH2_TOOLS) TCC=$(TCC) LIBTCC1=$(LIBTCC1) \
+	  $(RACH2_BUILD_DIR)/rach2.bin $(RACH2_BUILD_DIR)/system.img $(RACH2_BUILD_DIR)/tests/disk.img
+endif
 
 .PHONY: clang-rach2
 clang-rach2: llvm elf2fw $(ASA)
-	$(MAKE) -C ../asc2-tools/krffs all
-	$(MAKE) -C $(RACH2_DIR) BUILD_DIR=$(abspath $(CLANG_BUILD_DIR))/rach2 \
+	$(if $(SDK),,$(MAKE) -C ../asc2-tools/krffs all)
+	$(MAKE) -C $(RACH2_DIR) BUILD_DIR=$(abspath $(CLANG_BUILD_DIR))/rach2 $(RACH2_TOOLS) \
 	  TCC="$(CLANG)" LIBTCC1=$(CLANG_RT) KERNEL_LDFLAGS="$(CLANG_LDFLAGS)" \
 	  PROGRAM_LDFLAGS="$(CLANG_PROGRAM_LDFLAGS)" TOOLCHAIN="$(CLANG_TOOLCHAIN)" \
 	  $(abspath $(CLANG_BUILD_DIR))/rach2/rach2.bin \
@@ -387,8 +422,8 @@ gcc: llvm
 	fi
 
 gcc-rach2: gcc elf2fw $(ASA)
-	$(MAKE) -C ../asc2-tools/krffs all
-	$(MAKE) -C $(RACH2_DIR) BUILD_DIR=$(abspath $(GCC_BUILD_DIR))/rach2 \
+	$(if $(SDK),,$(MAKE) -C ../asc2-tools/krffs all)
+	$(MAKE) -C $(RACH2_DIR) BUILD_DIR=$(abspath $(GCC_BUILD_DIR))/rach2 $(RACH2_TOOLS) \
 	  TCC="$(ALM_GCC)" LIBTCC1=$(LIBGCC) KERNEL_LDFLAGS="$(CLANG_LDFLAGS)" \
 	  PROGRAM_LDFLAGS="$(CLANG_PROGRAM_LDFLAGS)" TOOLCHAIN="$(GCC_TOOLCHAIN)" \
 	  $(abspath $(GCC_BUILD_DIR))/rach2/rach2.bin \
@@ -872,6 +907,7 @@ $(error BOARD_LINUX_DISK has a space around it, which the recipes would split: n
 endif
 
 # The folder variables listed at the top, now that all of them are set
+$(if $(SDK),$(call FOLDER_CHECK,SDK))
 $(foreach v,$(FOLDER_VARIABLES),$(call FOLDER_CHECK,$(v)))
 # KEPT_DISK_DIR stands only inside quotes, so a space in it is kept;
 # an empty one would make the kept disks' paths start at the root

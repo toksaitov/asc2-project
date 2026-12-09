@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Builds QEMU for Alm, the instruction set of the Almurut II SoC: the
-# machine `qemu-system-alm -M asc2` and the user mode `qemu-alm`. The QEMU
+# machine `qemu-system-alm -M asc2` and, on Linux, the user mode `qemu-alm`,
+# which runs a Linux program of Alm on the kernel of the host. The QEMU
 # release is taken as its original archive. The build checks it, unpacks
 # it, changes it with `alm-qemu.patch` (the lists that all targets share,
 # a RAM size that `-m` gives exactly to the machine that asks for it, which
@@ -10,11 +11,13 @@
 # debugger's access to physical memory and the refusal of its write to a
 # ROM, and the stack, the code pages and the thread pointer of the user
 # mode), copies
-# the files of Alm into the tree, and compiles it into `build/obj`. The two
-# programs are left in `build/obj`. glib and pixman are the host's, or are
-# built by deps.mk when the host lacks them.
+# the files of Alm into the tree, and compiles it into `build/obj`. The
+# programs are left in `build/obj`; `make install PREFIX=directory` puts
+# them, with the files they read when they run, into a directory that may
+# be moved. glib and pixman are the host's, or are built by deps.mk when
+# the host lacks them.
 
-FOLDER_VARIABLES=BUILD DEPS DIST OBJ SRC
+FOLDER_VARIABLES=BUILD DEPS DIST OBJ PREFIX SRC
 include ../folders.mk
 
 VERSION=11.1.4
@@ -34,6 +37,7 @@ $(error BUILD has a space around it, which would split the paths of the recipes:
 endif
 SRC=$(BUILD)/qemu-$(VERSION)
 OBJ=$(BUILD)/obj
+PREFIX=$(BUILD)/install
 JOBS=4
 
 # ccache keeps the object files, so a second build of the same sources
@@ -54,10 +58,23 @@ DIST?=$(BUILD)/dist
 OWN=configs hw include linux-user target
 OWN_FILES=$(shell find $(OWN) gdb-xml -type f)
 
-CONFIGURE_FLAGS=--target-list=alm-softmmu,alm-linux-user \
+# The user mode turns the system calls of the program into those of the
+# host's kernel, so it is built on Linux alone.
+ifeq ($(shell uname -s),Linux)
+TARGETS=alm-softmmu,alm-linux-user
+PROGRAMS=qemu-system-alm qemu-alm
+else
+TARGETS=alm-softmmu
+PROGRAMS=qemu-system-alm
+endif
+
+# HOST_FLAGS are the options that a package of the SDK adds for its host.
+CONFIGURE_FLAGS=--target-list=$(TARGETS) \
                 --disable-docs \
                 --disable-werror \
-                $(if $(CCACHE),--cc="ccache cc")
+                $(if $(CCACHE),--cc="ccache cc") \
+                $(HOST_FLAGS)
+HOST_FLAGS=
 
 .PHONY: all
 all: $(OBJ)/.built
@@ -66,8 +83,18 @@ include deps.mk
 
 $(OBJ)/.built: $(OBJ)/build.ninja $(OWN_FILES)
 	$(MAKE) copy
-	ninja -C $(OBJ) -j $(JOBS) qemu-system-alm qemu-alm
+	ninja -C $(OBJ) -j $(JOBS) $(PROGRAMS)
 	touch $@
+
+# The programs, and the keyboard layouts that `-k` names, as QEMU's own
+# install lays them out: a program finds `share/qemu` from the place of its
+# own file in `bin`. The machine of Alm reads no other file of QEMU.
+.PHONY: install
+install: $(OBJ)/.built
+	mkdir -p $(PREFIX)/bin $(PREFIX)/share/qemu/keymaps
+	cd $(OBJ) && cp $(PROGRAMS) $(abspath $(PREFIX))/bin/
+	cp $(SRC)/pc-bios/keymaps/* $(PREFIX)/share/qemu/keymaps/
+	rm -f $(PREFIX)/share/qemu/keymaps/meson.build
 
 # A new tree or a change of this file, which holds the options of
 # configure, configures QEMU again in an empty build/obj.

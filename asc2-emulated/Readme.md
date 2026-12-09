@@ -26,10 +26,10 @@ The binary is a firmware image made by the assembler in [../asc2-assembler/](../
 
 The screen has three panels: the CPU and the devices on the left, the console in the middle, and physical memory on the right. `ctrl+c` exits, and `ctrl+z` pauses or continues. While the machine is paused, `s` runs one instruction, `j` and `k` scroll the memory panel, and `g` and `G` jump to the start of RAM and of the boot ROM.
 
-The machine has 192 KB of RAM. Another amount is set when the emulator is built, in bytes: a multiple of the 4 KB page, up to the 8 MB (`0x800000`) that end where the boot ROM starts. `-B` builds `asc` again though its sources have not changed.
+The machine has 192 KB of RAM. `make` also builds `asc_8m`, the same machine with 8 MB, the most that fit below the boot ROM, which Linux needs. Another amount is set when the emulator is built, in bytes: a multiple of the 4 KB page, up to the 8 MB (`0x800000`). `-B` builds `asc` again though its sources have not changed.
 
 ```bash
-make -B RAM_SIZE=0x800000
+make -B RAM_SIZE=0x400000 asc
 ```
 
 `asc` is an `ncurses` program and needs a terminal. Tests and scripts use `../asc2-tools/reftrace/asc_reftrace`, which runs the same [asc.h](asc.h) with no screen.

@@ -13,12 +13,16 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 #include "../reftrace/trace_common.h"
 #include "rsp.h"
@@ -1176,6 +1180,48 @@ static void close_gdb(server_t *srv)
     srv->breaks_count = 0; // breakpoints belong to the connection that set them
 }
 
+/*
+    Returns the directory of the program's own file, in memory that the
+    caller frees, or NULL when there is no memory. The system names the file
+    with its links resolved, so the files beside it are found when the
+    program is started by its bare name from the `PATH` or through a link.
+    Where the system has no name for it, the directory is that of `argv[0]`.
+*/
+static char *program_dir(const char *argv0)
+{
+    char file[PATH_MAX];
+    const char *path = argv0;
+#ifdef __APPLE__
+    char given[PATH_MAX];
+    uint32_t size = sizeof(given);
+    if (_NSGetExecutablePath(given, &size) == 0 && realpath(given, file) != NULL) {
+        path = file;
+    }
+#else
+    // Linux keeps the name as the target of this link
+    ssize_t length = readlink("/proc/self/exe", file, sizeof(file) - 1);
+    if (length > 0) {
+        file[length] = '\0';
+        path = file;
+    }
+#endif
+
+    char *dir = malloc(strlen(path) + 2);
+    if (dir == NULL) {
+        return NULL;
+    }
+    strcpy(dir, path);
+
+    char *slash = strrchr(dir, '/');
+    if (slash != NULL) {
+        *slash = '\0';
+    } else {
+        strcpy(dir, ".");
+    }
+
+    return dir;
+}
+
 int main(int argc, char *argv[])
 {
     int status = TRACE_EXIT_ERROR;
@@ -1208,18 +1254,11 @@ int main(int argc, char *argv[])
         goto end;
     }
 
-    // The files of the target's description are next to the program unless `-x` says where
+    // The files of the target's description are next to the program's file unless `-x` says where
     if (srv.args.xml_dir == NULL) {
-        if ((xml_dir = malloc(strlen(argv[0]) + 2)) == NULL) {
+        if ((xml_dir = program_dir(argv[0])) == NULL) {
             perror("Not enough memory for the path of the XML files");
             goto end;
-        }
-        strcpy(xml_dir, argv[0]);
-        char *slash = strrchr(xml_dir, '/');
-        if (slash != NULL) {
-            *slash = '\0';
-        } else {
-            strcpy(xml_dir, ".");
         }
         srv.args.xml_dir = xml_dir;
     }

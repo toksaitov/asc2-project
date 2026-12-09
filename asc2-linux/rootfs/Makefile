@@ -68,7 +68,7 @@ BB_MAKE=$(MAKE) -C $(SRC) O=$(OUT) HOSTCC=gcc \
 	CFLAGS_busybox='-Wl,--image-base=0x00400000 $(SYSROOT)/lib/crt1.o $(SYSROOT)/lib/crti.o -L$(SYSROOT)/lib' \
 	CONFIG_EXTRA_LDLIBS='"c :crtn.o"'
 
-OURS=$(shell find etc -type f)
+OURS=$(shell find etc bin -type f)
 
 .PHONY: all
 all: $(BUILD)/initramfs.list $(BUILD)/rootfs.ext2
@@ -162,10 +162,11 @@ $(BUILD)/root.made: $(OUT)/busybox $(OURS)
 	rm -rf "$(ROOT)"
 	$(BB_MAKE) CONFIG_PREFIX=$(ROOT) install > /dev/null
 	cp -R etc $(ROOT)/
+	cp bin/take $(ROOT)/bin/
 	mkdir -p $(ROOT)/dev $(ROOT)/proc $(ROOT)/sys $(ROOT)/mnt $(ROOT)/tmp $(ROOT)/root
 	chmod -R a-st $(ROOT)
 	chmod -R u=rwX,go=rX $(ROOT)
-	chmod 755 $(ROOT)/etc/init.d/rcS
+	chmod 755 $(ROOT)/etc/init.d/rcS $(ROOT)/bin/take
 	chmod 700 $(ROOT)/root
 	chmod 1777 $(ROOT)/tmp
 	ln -s bin/busybox $(ROOT)/init

@@ -31,7 +31,8 @@ The build needs Make, a C compiler, Python 3 with `venv`, Ninja, `pkg-config`, g
 * The archive `qemu-11.1.4.tar.xz` comes from download.qemu.org, 140 MB, into `build/dist/`. The build checks it against its SHA-256.
 * The sources are unpacked into `build/qemu-11.1.4/`, and [alm-qemu.patch](alm-qemu.patch) is applied to them.
 * [configs/](configs/), [hw/](hw/), [include/](include/), [linux-user/](linux-user/) and [target/](target/) are copied over the unpacked tree, and [gdb-xml/](gdb-xml/) into its `gdbstub/gdb-xml/`. This step runs on every `make`, so a changed file reaches the build.
-* `configure` sets up the build in `build/obj/` with the two targets of Alm alone, and Ninja compiles `qemu-system-alm` and `qemu-alm` with 4 jobs. `make JOBS=8` changes the number. A change of the Makefile configures QEMU again in an empty `build/obj/`.
+* `configure` sets up the build in `build/obj/` with the targets of Alm alone, and Ninja compiles `qemu-system-alm` and, on Linux, `qemu-alm` with 4 jobs. The user mode hands the system calls of its program to the kernel of the host, so no other host builds it. `make JOBS=8` changes the number. A change of the Makefile configures QEMU again in an empty `build/obj/`.
+* `make install PREFIX=directory` copies the programs into `bin/` of the directory and the keyboard layouts that `-k` names into its `share/qemu/keymaps/`. A program finds the layouts from the place of its own file, so the directory may be moved. `HOST_FLAGS` adds options to those of `configure`.
 
 When `pkg-config` finds no glib or pixman new enough, [deps.mk](deps.mk) builds them first, and `make BUILD_DEPS=yes` does it even when the computer has its own:
 

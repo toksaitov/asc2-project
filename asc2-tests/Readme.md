@@ -181,6 +181,14 @@ The kernel and the programs that clang builds are smaller and faster than those 
 
 The sessions of the kernel are compared with the files of [kernel/gcc/](kernel/gcc/), which differ from those of clang in the sizes of `ish`, the addresses of the instructions that stop a process, the least number of free pages, and the lines that depend on when a press reaches a program; they are made from `build/gcc/kernel/`.
 
+## The Programs of an SDK
+
+```bash
+make SDK=../asc2-sdk/build/asc2-sdk emu-suite c-suite kernel-suite clang-suite gcc-suite
+```
+
+`SDK` names the folder of an unpacked SDK. The suites then take the assembler, `asc_reftrace`, `asc_elf2fw`, `asc_krffs`, the three compilers with their runtime libraries and the linker scripts from the package and build none of them, so they check the programs that the package holds. Rach2 is built into `build/sdk/rach2`, apart from the tree's own build. The path may not hold a space.
+
 ## Linux
 
 Both suites of Linux build the kernel of [../asc2-linux/](../asc2-linux/) with the clang of [../asc2-llvm/](../asc2-llvm/), put it on a disk, and boot it with the loader on the machine with 8 MB of RAM. The tree of the kernel comes from `make tree` in [../asc2-linux/](../asc2-linux/), which fetches the archive of the release the first time. Each run prints the number of instructions it has run.

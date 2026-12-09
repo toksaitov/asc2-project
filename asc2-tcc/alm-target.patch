@@ -11,7 +11,53 @@
  #ifdef TCC_TARGET_X86_64
  #include "x86_64-gen.c"
  #include "x86_64-link.c"
-@@ -806,6 +810,12 @@
+@@ -127,6 +131,36 @@
+     return TRUE;
+ }
+ #endif
++#endif
++
++#if defined TCC_TARGET_ALM && !defined _WIN32
++# ifdef __APPLE__
++#  include <mach-o/dyld.h>
++# endif
++/* the compiler for Alm has its library and its includes at the location
++   of its own file, which the system names with the links resolved, so the
++   folder may be put anywhere; CONFIG_TCCDIR serves where the system has no
++   name for the file */
++static void tcc_set_lib_path_own(TCCState *s)
++{
++    char path[4096], *p;
++# ifdef __APPLE__
++    char given[4096];
++    uint32_t size = sizeof given;
++    if (_NSGetExecutablePath(given, &size) != 0 || !realpath(given, path))
++        path[0] = 0;
++# else
++    ssize_t n = readlink("/proc/self/exe", path, sizeof path - 1);
++    path[n > 0 ? n : 0] = 0;
++# endif
++    p = tcc_basename(path);
++    if (p > path) {
++        p[-1] = 0;
++        tcc_set_lib_path(s, path);
++    } else {
++        tcc_set_lib_path(s, CONFIG_TCCDIR);
++    }
++}
+ #endif
+ 
+ /********************************************************/
+@@ -750,6 +784,8 @@
+ #endif
+ #ifdef _WIN32
+     tcc_set_lib_path_w32(s);
++#elif defined TCC_TARGET_ALM
++    tcc_set_lib_path_own(s);
+ #else
+     tcc_set_lib_path(s, CONFIG_TCCDIR);
+ #endif
+@@ -806,6 +842,12 @@
      tcc_define_symbol(s, "__aarch64__", NULL);
  #elif defined TCC_TARGET_C67
      tcc_define_symbol(s, "__C67__", NULL);
@@ -24,7 +70,17 @@
  #endif
  
  #ifdef TCC_TARGET_PE
-@@ -1341,6 +1351,9 @@
+@@ -817,7 +859,8 @@
+     tcc_define_symbol(s, "__unix__", NULL);
+     tcc_define_symbol(s, "__unix", NULL);
+     tcc_define_symbol(s, "unix", NULL);
+-# if defined(__linux__)
++    /* a compiler for Alm defines the same macros on every host */
++# if defined(__linux__) && !defined TCC_TARGET_ALM
+     tcc_define_symbol(s, "__linux__", NULL);
+     tcc_define_symbol(s, "__linux", NULL);
+ # endif
+@@ -1341,6 +1384,9 @@
                  || link_option(option, "Ttext=", &p)) {
              s->text_addr = strtoull(p, &end, 16);
              s->has_text_addr = 1;

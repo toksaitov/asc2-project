@@ -4,45 +4,193 @@ on:
     branches: [sdk]
     paths:
       - .github/workflows/sdk.yaml
-      - asc2-sdk/**
+      - folders.mk
+      - asc2-assembler/**
+      - asc2-emulated/**
+      - asc2-firmware/**
+      - asc2-gcc/**
+      - asc2-gdb/**
+      - asc2-linux/**
       - asc2-llvm/**
+      - asc2-musl/**
+      - asc2-qemu/**
+      - asc2-rach2/**
+      - asc2-sdk/**
+      - asc2-tcc/**
+      - asc2-tests/c/**
+      - asc2-tools/**
+      - asc2-xv6/**
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to a branch stops the run of the older one
+concurrency:
+  group: sdk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  # What a build of LLVM with LLDB from nothing takes on Windows on Arm, one
-  # of the two smallest kinds of runner: a figure the layout of the SDK's
-  # jobs needs
-  measure-windows-arm64:
-    runs-on: windows-11-arm
-    timeout-minutes: 350
-    # A newer push to a branch stops the older run of this job
-    concurrency:
-      group: sdk-${{ github.ref }}-measure-windows-arm64
-      cancel-in-progress: true
+  # The programs of each Linux host, built in the container of AlmaLinux 8
+  # by `asc2-sdk/Makefile`, and on x86-64 the Alm side, which every package
+  # shares. Each job hands on its parts as one archive.
+  build-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: linux-x86_64
+            runner: ubuntu-24.04
+            parts: llvm gcc gdb qemu tools alm
+          - host: linux-arm64
+            runner: ubuntu-24.04-arm
+            parts: llvm gcc gdb qemu tools
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 330
     steps:
-      # The files keep their line ends: a patch with CR LF does not apply
-      - name: Keep the line ends
-        run: git config --global core.autocrlf false
+      # The builds take more room than a runner has free: the tools of
+      # other languages go
+      - name: Make room on the disk
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
 
       - name: Checkout the platform
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - name: Install MSYS2 with its tools for Windows on Arm
-        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+      # The archives of the sources, as the Makefiles download them, are
+      # kept between runs; the key changes when a version does
+      - name: Keep the downloaded archives
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          msystem: CLANGARM64
-          install: >-
-            make patch tar xz
-            mingw-w64-clang-aarch64-clang
-            mingw-w64-clang-aarch64-lld
-            mingw-w64-clang-aarch64-cmake
-            mingw-w64-clang-aarch64-ninja
-            mingw-w64-clang-aarch64-libxml2
-            mingw-w64-clang-aarch64-python
+          path: |
+            asc2-sdk/build/dist
+            asc2-llvm/build/dist
+            asc2-gcc/build/dist
+            asc2-gdb/build/dist
+            asc2-qemu/build/dist
+            asc2-musl/build/dist
+            asc2-linux/build/dist
+            asc2-linux/rootfs/build/dist
+          key: dist-${{ hashFiles('asc2-sdk/libs.sh', 'asc2-*/Makefile', 'asc2-linux/rootfs/Makefile') }}
+          restore-keys: dist-
 
-      - name: Build LLVM with LLDB
-        shell: msys2 {0}
-        run: sh asc2-sdk/measure.sh 4
+      - name: Build the container
+        run: docker build -t asc2-sdk-linux -f asc2-sdk/linux/Containerfile asc2-sdk/linux
+
+      - name: Build the parts
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w asc2-sdk-linux \
+              make -C asc2-sdk ${{ matrix.parts }} JOBS=$(nproc)
+
+      - name: Pack the parts
+        run: tar -C asc2-sdk/build/parts -cf parts-${{ matrix.host }}.tar .
+
+      - name: Hand on the parts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: parts-${{ matrix.host }}
+          path: parts-${{ matrix.host }}.tar
+          retention-days: 3
+
+  # The folder of each Linux package from its parts and the Alm side: its
+  # audit, and its archive
+  package-linux:
+    needs: build-linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: linux-x86_64
+            runner: ubuntu-24.04
+          - host: linux-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the platform
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Take the parts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: parts-*
+
+      # The version is the date of the commit and the number of the run
+      - name: Collect, audit and pack the package
+        run: |
+          mkdir -p asc2-sdk/build/parts
+          tar -C asc2-sdk/build/parts -xf parts-${{ matrix.host }}/parts-${{ matrix.host }}.tar
+          tar -C asc2-sdk/build/parts -xf parts-linux-x86_64/parts-linux-x86_64.tar ./alm
+          version=$(git log -1 --format=%cd --date=format:%Y.%m.%d).${{ github.run_number }}
+          make -C asc2-sdk collect audit archive VERSION=$version COMMIT=${{ github.sha }}
+
+      - name: Hand on the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sdk-${{ matrix.host }}
+          path: asc2-sdk/build/asc2-sdk-*.tar.xz
+          compression-level: 0
+          retention-days: 7
+
+  # The check of each package on the systems it serves, each in a container
+  # of its own, as a user without rights, with a PATH of the system's
+  # folders and the package's `bin` alone. The package is unpacked into a
+  # folder with a space in its name.
+  check-linux:
+    needs: package-linux
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [linux-x86_64, linux-arm64]
+        system:
+          - almalinux:8
+          - debian:11
+          - debian:13
+          - ubuntu:20.04
+          - ubuntu:24.04
+          - ubuntu:26.04
+          - fedora:latest
+          - opensuse/leap:15.6
+          - archlinux:latest
+        exclude:
+          - host: linux-arm64
+            system: archlinux:latest
+    runs-on: ${{ matrix.host == 'linux-arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - name: Take the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: sdk-${{ matrix.host }}
+
+      - name: Unpack the package
+        run: |
+          mkdir "$RUNNER_TEMP/the sdk"
+          tar -C "$RUNNER_TEMP/the sdk" -xf asc2-sdk-*.tar.xz
+
+      - name: Run the check on ${{ matrix.system }}
+        run: |
+          docker run --rm --user 1000:1000 --env HOME=/tmp --workdir /tmp \
+              --mount "type=bind,src=$RUNNER_TEMP/the sdk,dst=/opt/the sdk,readonly" \
+              ${{ matrix.system }} \
+              /bin/sh -c 'PATH="/opt/the sdk/asc2-sdk/bin:/usr/bin:/bin"; export PATH; asc2-sdk-check'
+
+  # The tree's emulator, C and kernel suites with the tools of the x86-64
+  # package, its three compilers and its make among them
+  suites:
+    needs: package-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout the platform
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Take the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: sdk-linux-x86_64
+
+      - name: Run the suites with the package's tools
+        run: |
+          tar -C "$RUNNER_TEMP" -xf asc2-sdk-*.tar.xz
+          "$RUNNER_TEMP/asc2-sdk/bin/make" -C asc2-tests SDK="$RUNNER_TEMP/asc2-sdk" \
+              emu-suite c-suite kernel-suite clang-suite gcc-suite

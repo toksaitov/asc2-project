@@ -14,7 +14,9 @@
 
 #include "asc.h"
 
+#ifndef PROGRAM_NAME
 #define PROGRAM_NAME "asc"
+#endif
 #define HELP_MSG "Zoom out in the terminal to see all panels. "                                       \
                  "Press 'ctrl+c' to exit, 'ctrl+z' to pause/continue. "                               \
                  "When paused: 's' steps one instruction, 'j' and 'k' scroll the memory panel, "      \

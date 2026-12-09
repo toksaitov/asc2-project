@@ -1,0 +1,21 @@
+# The system that builds the Linux packages of the SDK: AlmaLinux 8, whose
+# glibc 2.28 is the oldest that the packages run on, with a newer GCC of the
+# distribution and the tools that the builds call. It holds no library that
+# a package could take from it by mistake: `libs.sh` builds those. The last
+# lines are for the kernels and their disks; `fakeroot` is in EPEL, the
+# extra packages of the Fedora project for this system.
+FROM almalinux:8
+
+RUN dnf -y install dnf-plugins-core epel-release && \
+    dnf config-manager --set-enabled powertools && \
+    dnf -y install \
+        gcc-toolset-14-gcc gcc-toolset-14-gcc-c++ gcc-toolset-14-binutils \
+        make cmake ninja-build pkgconf-pkg-config \
+        python3.12 python3.12-pip python3.12-setuptools python3.12-wheel \
+        bison flex texinfo perl \
+        patch diffutils file which findutils \
+        tar xz bzip2 gzip curl \
+        bc rsync gnupg2 e2fsprogs fakeroot && \
+    dnf clean all
+
+ENV PATH=/opt/rh/gcc-toolset-14/root/usr/bin:$PATH

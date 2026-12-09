@@ -550,6 +550,41 @@ mmu-boot-check: $(MMU_IMAGE)
 	fi
 	@echo "mmu boot test: $$(grep -c '^mmu: ok ' $(MMU_BOOT)/init.out) checks passed, 0 FAILED, after $$(sed -n 's/^retired //p' $(MMU_BOOT)/count.txt) instructions"
 
+# The system that boots to the shell of BusyBox on the machine with 8 MB of
+# RAM. `rootfs/` builds the root: the list that puts it into the kernel as
+# its initramfs, and the ext2 image that is the partition of the disk. The
+# kernel is the one with the MMU, `alm_defconfig`, with ext2 for that
+# partition, and it boots quietly, so that its messages do not mix with the
+# lines of the shell. `make busybox-disk` writes `build/busybox.img`, the
+# disk that the loader of `boot/` starts. The suite of
+# `../asc2-tests/linux-mmu/` configures its kernel the same way and adds
+# its programs to the partition.
+BUSYBOX_OUT=$(KERNELS)/kernel-busybox
+BUSYBOX_IMAGE=$(BUSYBOX_OUT)/arch/alm/boot/Image
+BUSYBOX_DISK=$(KERNELS)/busybox.img
+ROOTFS=$(abspath rootfs/build)
+
+.PHONY: rootfs
+rootfs: $(SRC)/.copied
+	$(MAKE) -C rootfs all
+
+$(BUSYBOX_OUT)/.config: $(SRC)/.copied $(ROOTFS)/initramfs.list
+	$(KMAKE) O=$(BUSYBOX_OUT) alm_defconfig
+	$(SRC)/scripts/config --file $@ --set-str INITRAMFS_SOURCE $(ROOTFS)/initramfs.list --enable EXT2_FS
+	$(KMAKE) O=$(BUSYBOX_OUT) olddefconfig
+
+.PHONY: busybox-image
+busybox-image: rootfs
+	$(MAKE) $(BUSYBOX_OUT)/.config
+	$(KMAKE) O=$(BUSYBOX_OUT) Image
+
+.PHONY: busybox-disk
+busybox-disk: busybox-image
+	$(MAKE) -C boot all
+	sh boot/mkdisk.sh $(BUSYBOX_IMAGE) $(BOOT_ADDR) $(BOOT_ADDR) "quiet" $(BUSYBOX_DISK).new
+	sh rootfs/mkpart.sh $(BUSYBOX_DISK).new $(ROOTFS)/rootfs.ext2
+	mv $(BUSYBOX_DISK).new $(BUSYBOX_DISK)
+
 .PHONY: clean
 clean:
 	rm -rf "$(BUILD)"

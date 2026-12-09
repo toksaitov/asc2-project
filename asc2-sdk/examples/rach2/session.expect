@@ -1,0 +1,26 @@
+Rach2 for Almurut II
+192 KB RAM, 176 free
+Welcome! This is ASC2
+a 32-bit computer and
+its AI accelerator.
+Type tour for a show,
+ls lists the programs
+$ hello
+Hello, Rach2!
+$ hello ASC2 students
+Hello, ASC2!
+Hello, students!
+$ hello-s
+Hello from assembly!
+$ cat hello.txt
+Hello, ASC2!
+Hello, students!
+$ exit
+The first process has ended with the exit code 0
+The network of the scheduler: dot4 and C gave the same sum every time
+No processes are left: 0 page faults repaired, 26 pages free at the least
+
+Goodbye! The shell
+has ended and the
+machine has stopped.
+Reset it to restart.

@@ -1,0 +1,35 @@
+#!/bin/sh
+#
+# take: copies the program that the disk holds after its file system into
+# a file of the current directory, and marks the file as a program.
+#
+# Usage: take name
+#
+# The computer that builds a program has no tool that writes a file system
+# of Linux, so it puts the program on the disk behind the partition, with
+# zeros up to the end of the program's last sector; the zeros do a program
+# no harm. /sys counts the disk and its partition in units of 512 bytes,
+# and the disk has sectors of 4096.
+
+set -eu
+
+if [ $# -ne 1 ]; then
+    echo "Usage: take name" >&2
+    exit 2
+fi
+
+disk=/sys/block/almda
+if [ ! -r $disk/almda1/start ]; then
+    echo "take: the disk has no partition" >&2
+    exit 1
+fi
+
+first=$((($(cat $disk/almda1/start) + $(cat $disk/almda1/size)) / 8))
+count=$(($(cat $disk/size) / 8 - first))
+if [ $count -le 0 ]; then
+    echo "take: the disk holds nothing after its file system" >&2
+    exit 1
+fi
+
+dd if=/dev/almda of="$1" bs=4096 skip=$first count=$count 2> /dev/null
+chmod 755 "$1"
