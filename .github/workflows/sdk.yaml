@@ -35,6 +35,9 @@ jobs:
           - {host: windows-arm64, runner: windows-11-arm, shell: 'msys2 {0}'}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 355
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     steps:
       - name: Preserve source line endings
         if: runner.os == 'Windows'
@@ -54,7 +57,6 @@ jobs:
         uses: ./.github/actions/sdk-host
       - name: Record the build tools
         id: toolchain
-        shell: ${{ matrix.shell }}
         run: |
           case "$RUNNER_OS" in
           Linux) docker image inspect asc2-sdk-linux --format '{{.Id}}' > image-id
@@ -111,7 +113,6 @@ jobs:
             asc2-linux/rootfs/build/dist
           key: alm-${{ steps.native.outputs.key }}-${{ hashFiles('asc2-assembler/**', 'asc2-rach2/**', 'asc2-demos/**', 'asc2-musl/**', 'asc2-linux/**', 'asc2-xv6/**', 'asc2-tcc/**', 'asc2-tests/linux-mmu/**', 'asc2-tests/c/**', 'asc2-emulated/*.h', 'asc2-tools/elf2fw/**', 'asc2-tools/krffs/**') }}
       - name: Compile the host tools
-        shell: ${{ matrix.shell }}
         env:
           HOST: ${{ matrix.host }}
           VERSION: ${{ needs.version.outputs.version }}
@@ -224,6 +225,9 @@ jobs:
       matrix: *hosts
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     steps:
       - if: runner.os == 'Windows'
         shell: pwsh
@@ -238,7 +242,6 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: {name: gcc-x86_64}
       - name: Collect, audit and archive
-        shell: ${{ matrix.shell }}
         env:
           HOST: ${{ matrix.host }}
           VERSION: ${{ needs.version.outputs.version }}
