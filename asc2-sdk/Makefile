@@ -6,8 +6,8 @@
 # and `make alm` for what is the same on every host. `make` collects the
 # parts into `build/asc2-sdk` and gives each public program its name in
 # `bin/`; `make audit` checks what the programs ask of the host, and
-# `make archive` packs the folder. `Readme.md`, which goes into the
-# package, tells how a package is used.
+# `make archive` packs the folder. `Guide.md` goes into the package as
+# its `Readme.md` and tells how a package is used.
 
 FOLDER_VARIABLES=BUILD DIST
 include ../folders.mk
@@ -258,7 +258,8 @@ collect:
 	for link in $(LINKS); do ln -s ../lib/$${link#*:} $(SDK)/bin/$${link%%:*} || exit 1; done
 	cp -R examples $(SDK)/
 	cp ../asc2-firmware/hello.s $(SDK)/examples/bare/
-	cp env.sh Readme.md $(SDK)/
+	cp env.sh $(SDK)/
+	cp Guide.md $(SDK)/Readme.md
 	printf 'ASC2 SDK %s for %s\ncommit %s\n' '$(VERSION)' '$(HOST)' '$(COMMIT)' > $(SDK)/VERSION
 
 # The programs of the package may ask the host for its C library alone

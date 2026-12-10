@@ -20,6 +20,8 @@ on:
       - asc2-tests/c/**
       - asc2-tools/**
       - asc2-xv6/**
+      # A change of documents alone builds nothing
+      - '!**.md'
   workflow_dispatch:
 
 permissions:

@@ -19,7 +19,7 @@ ASC2 was made at the American University of Central Asia ([https://auca.kg](http
   <sub>The layout of the chip, 1.38 mm by 0.23 mm, as its build draws it.</sub>
 </p>
 
-[Demonstration Programs](#demonstration-programs) | [Getting Started](#getting-started) | [Architecture](#architecture) | [Instruction Set](#instruction-set) | [AI Accelerator](#ai-accelerator) | [Bus Protocol](#bus-protocol) | [Chip Implementation](#chip-implementation) | [Software](#software) | [Verification](#verification) | [Building from Source](#building-from-source) | [Hardware Setup](#hardware-setup) | [Repository Layout](#repository-layout) | [Acknowledgments](#acknowledgments) | [License](#license)
+[Software Development Kit](#software-development-kit) | [Demonstration Programs](#demonstration-programs) | [Getting Started](#getting-started) | [Architecture](#architecture) | [Instruction Set](#instruction-set) | [AI Accelerator](#ai-accelerator) | [Bus Protocol](#bus-protocol) | [Chip Implementation](#chip-implementation) | [Software](#software) | [Verification](#verification) | [Building from Source](#building-from-source) | [Hardware Setup](#hardware-setup) | [Repository Layout](#repository-layout) | [Acknowledgments](#acknowledgments) | [License](#license)
 
 ## Overview
 
@@ -77,7 +77,13 @@ The disk also has `burkut`, the game that `pilot` plays, for a person at the but
 
 ## Getting Started
 
-The whole computer runs in the emulator. Make, a C compiler, and ncurses are enough (see [Building from Source](#building-from-source)):
+### Software Development Kit
+
+The ASC2 software development kit (SDK) puts the assembler, three C compilers, the emulators, the debuggers, and bootable copies of Rach2, xv6, and Linux in one directory. The Linux packages for x86-64 and 64-bit Arm have passed their checks. There is no SDK download yet. The first Linux prerelease will include the tools for the Tang Nano 20K and its bridge.
+
+### Run From Source
+
+To boot Rach2 from a source checkout, install the tools listed under [Building from Source](#building-from-source), then run these commands.
 
 ```bash
 git clone https://github.com/toksaitov/asc2-project
@@ -295,7 +301,7 @@ The same programs run on five machines: the emulator, QEMU, the chip in simulati
 
 **The debuggers**, GDB 18.1 of [asc2-gdb/](asc2-gdb) and LLDB 23.1.6 of [asc2-llvm/](asc2-llvm), connect to the debug server of the emulator, to QEMU, to Rach2 through its own debug server on the console and to Linux through kgdb, and GDB also to Rach2 and to Linux on the Tang Nano 20K board. They stop at breakpoints, step through C and assembly, and show the registers of the CPU, of the system and of the AI accelerator, and GDB follows a backtrace from a handler of Rach2 or Linux into the code that the trap interrupted.
 
-**QEMU**, [asc2-qemu/](asc2-qemu), is QEMU 11.1.4 with a target for Alm. `qemu-system-alm -M asc2` is the whole computer, which boots Rach2, xv6 and Linux, and `qemu-alm` runs one program of Linux on the host, BusyBox among them. QEMU translates Alm into the instructions of the host and runs xv6's `usertests` 9 times and a neural network 27 times as fast as the emulator, and in its lockstep mode a run is the emulator's to the instruction.
+**QEMU**, [asc2-qemu/](asc2-qemu), is QEMU 11.1.4 with a target for Alm. `qemu-system-alm -M asc2` is the whole computer, which boots Rach2, xv6 and Linux, and on a Linux host `qemu-alm` runs one program of Linux, BusyBox among them. QEMU translates Alm into the instructions of the host and runs xv6's `usertests` 9 times and a neural network 27 times as fast as the emulator, and in its lockstep mode a run is the emulator's to the instruction.
 
 **The kernel Rach2**, [asc2-rach2/](asc2-rach2), runs programs as processes, each with its own memory behind page tables, and the timer shares the CPU between them. It has `fork` and `execve`, a file system on the disk, system calls with the numbers of Linux, the shell `ish` with redirection, and eight utilities: `echo`, `cat`, `ls`, `cp`, `mv`, `rm`, `touch`, and the line editor `ed`.
 
@@ -362,7 +368,7 @@ make -C asc2-tests linux-mmu-suite # Linux with the MMU and BusyBox, after make 
 make -C asc2-gcc                   # GCC for Alm: asc2-gcc/build/install/bin/alm-elf-gcc, after make -C asc2-llvm
 make -C asc2-gdb                   # GDB for Alm: asc2-gdb/build/bin/alm-elf-gdb
 make -C asc2-llvm lldb             # LLDB for Alm: asc2-llvm/build-lldb/bin/lldb
-make -C asc2-qemu                  # QEMU for Alm: asc2-qemu/build/obj/qemu-system-alm and qemu-alm
+make -C asc2-qemu                  # QEMU for Alm: asc2-qemu/build/obj/qemu-system-alm, and qemu-alm on Linux
 ```
 
 A first program in assembly, [asc2-firmware/hello.s](asc2-firmware/hello.s), prints a greeting and then prints back what is typed:
@@ -412,6 +418,7 @@ This repository is the platform of the computer, everything that runs on the chi
 * [asc2-bridge/](asc2-bridge): the firmware of the bridge for the RP2350B of the demo board and for the RP2040 or the RP2350 of the bench, the script that loads a program and is its terminal, and the memory test of the bus
 * [asc2-targets/](asc2-targets): the chip on the DE10-Lite and on the Tang Nano 20K, and the checks of the chip for Tiny Tapeout with the layout run and the tests on the gates
 * [asc2-tests/](asc2-tests): the tests on the emulator, on the simulated chip, and on the board
+* [asc2-sdk/](asc2-sdk): the recipes and checks for the SDK packages
 * [asc2-tools/](asc2-tools): the emulator without a screen, and the tools for firmware and disk images
 * [asc2-firmware/](asc2-firmware): an example program for the bare machine
 * [asc2-kb/](asc2-kb): the notes of the design, and in [asc2-kb/pictures/](asc2-kb/pictures) the pictures of this page with the scripts that make them
