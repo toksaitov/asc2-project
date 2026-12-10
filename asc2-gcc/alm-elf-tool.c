@@ -21,14 +21,20 @@
     and LLVM may be moved together.
 */
 
-#define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
+#define _DARWIN_C_SOURCE
 
 #include <limits.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "../asc2-emulated/program_dir.h"
+#ifdef _WIN32
+#include "../asc2-emulated/win_process.h"
+#endif
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
@@ -57,28 +63,11 @@ static const char *plain_tools[][2] = {
 */
 static bool tool_path(const char *argv0, const char *tool, char *path, size_t size)
 {
-    char file[PATH_MAX];
-    const char *own = argv0;
-#ifdef __APPLE__
-    char given[PATH_MAX];
-    uint32_t given_size = sizeof(given);
-    if (_NSGetExecutablePath(given, &given_size) == 0 && realpath(given, file) != NULL) {
-        own = file;
-    }
-#else
-    // Linux keeps the name as the target of this link
-    ssize_t length = readlink("/proc/self/exe", file, sizeof(file) - 1);
-    if (length > 0) {
-        file[length] = '\0';
-        own = file;
-    }
-#endif
-
-    const char *slash = strrchr(own, '/');
-    int dir_length = slash != NULL ? (int) (slash - own) : 1;
-    const char *dir = slash != NULL ? own : ".";
-
-    return snprintf(path, size, "%.*s/%s/%s", dir_length, dir, LLVM_BIN, tool) < (int) size;
+    char *dir = program_dir(argv0);
+    if (dir == NULL) return false;
+    int length = snprintf(path, size, "%s/%s/%s", dir, LLVM_BIN, tool);
+    free(dir);
+    return length >= 0 && (size_t) length < size;
 }
 
 /*
@@ -96,8 +85,12 @@ static int run(const char *argv0, const char *tool, const char **args)
     }
 
     args[0] = path;
+#ifdef _WIN32
+    return win_run(path, args);
+#else
     execv(path, (char *const *) args);
     perror(path);
+#endif
 
     return EXIT_FAILURE;
 }
@@ -194,6 +187,12 @@ int main(int argc, char *argv[])
 
     // The tool is the name of the program after the last `/`, without the prefix of the target
     const char *name = strrchr(argv[0], '/');
+#ifdef _WIN32
+    char *back = strrchr(argv[0], '\\');
+    if (back != NULL && (name == NULL || back > name)) name = back;
+    char *suffix = strrchr(argv[0], '.');
+    if (suffix != NULL && strcasecmp(suffix, ".exe") == 0) *suffix = '\0';
+#endif
     name = name != NULL ? name + 1 : argv[0];
     if (strncmp(name, TARGET_PREFIX, strlen(TARGET_PREFIX)) == 0) {
         name += strlen(TARGET_PREFIX);

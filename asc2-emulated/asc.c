@@ -1,18 +1,21 @@
+/* Run the ASC2 terminal emulator. */
+
+#define _DEFAULT_SOURCE
+#define _DARWIN_C_SOURCE
+#define _XOPEN_SOURCE 700
 #include <errno.h>
-#include <fcntl.h>
-#include <ncurses.h>
+#include <curses.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/file.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
+#define ASC_RUNTIME_RAM
 #include "asc.h"
+#include "host_disk.h"
+#include "program_dir.h"
 
 #ifndef PROGRAM_NAME
 #define PROGRAM_NAME "asc"
@@ -42,18 +45,29 @@ static volatile sig_atomic_t should_exit = false;
 static volatile sig_atomic_t paused = false;
 static volatile sig_atomic_t should_step = true;
 
+#include "console.h"
+
 static void signal_handler(int sig)
 {
-    if (sig == SIGINT || sig == SIGQUIT) {
+    if (sig == SIGINT
+#ifndef _WIN32
+        || sig == SIGQUIT
+#endif
+       ) {
         should_exit = true;
-    } else if (sig == SIGTSTP) {
+    }
+#ifndef _WIN32
+    else if (sig == SIGTSTP) {
         paused = !paused;
         should_step = true;
     }
+#endif
 
     signal(SIGINT,  signal_handler);
+#ifndef _WIN32
     signal(SIGQUIT, signal_handler);
     signal(SIGTSTP, signal_handler);
+#endif
 }
 
 int main(int argc, char *argv[])
@@ -70,9 +84,14 @@ int main(int argc, char *argv[])
         .text_sec = NULL,
         .data_sec = NULL
     };
-    int disk_fd = -1;
-    uint8_t *disk = NULL;
-    size_t disk_size = 0;
+    host_disk_t disk = {0};
+#ifndef _WIN32
+    disk.fd = -1;
+#endif
+    const char *boot = NULL;
+    bool snapshot = false;
+    bool console = false;
+    char kernel_path[4096], master_path[4096];
 
     WINDOW *dev_pad  = NULL;
     WINDOW *con_pad  = NULL;
@@ -80,7 +99,15 @@ int main(int argc, char *argv[])
     WINDOW *foot_pad = NULL;
 
     for (int i = 1; i < argc; ++i) {
-        if (strcmp(argv[i], "-p") == 0) {
+        if (strcmp(argv[i], "--ram") == 0) {
+            if (++i >= argc || !select_ram(argv[i])) {
+                is_usage_valid = false;
+            }
+        } else if (strcmp(argv[i], "--console") == 0) {
+            console = true;
+        } else if (strcmp(argv[i], "--boot") == 0 && i + 1 < argc) {
+            boot = argv[++i];
+        } else if (strcmp(argv[i], "-p") == 0) {
             paused = true;
             should_step = false;
         } else if (strcmp(argv[i], "-k") == 0) {
@@ -93,11 +120,44 @@ int main(int argc, char *argv[])
             is_usage_valid = false;
         }
     }
+    if (boot != NULL && is_usage_valid) {
+        const char *kernel = NULL, *master = NULL;
+        if (strcmp(boot, "rach2") == 0) {
+            kernel = "rach2.bin";
+            master = "system.img";
+        } else if (strcmp(boot, "xv6") == 0) {
+            kernel = "xv6.bin";
+            master = "fs.img";
+        } else if (strcmp(boot, "linux") == 0) {
+            kernel = "loader.bin";
+            master = "disk.img";
+        }
+        if (kernel == NULL || in_file_path != NULL) {
+            fputs("Use --boot rach2, xv6 or linux in place of a program.\n", stderr);
+            goto end;
+        }
+        char *dir = program_dir(argv[0]);
+        if (dir == NULL) goto end;
+        int k = snprintf(kernel_path, sizeof(kernel_path), "%s/../../images/%s/%s", dir, boot, kernel);
+        int d = snprintf(master_path, sizeof(master_path), "%s/../../images/%s/%s", dir, boot, master);
+        free(dir);
+        if (k < 0 || (size_t) k >= sizeof(kernel_path) || d < 0 || (size_t) d >= sizeof(master_path)) {
+            fputs("SDK image path is too long\n", stderr);
+            goto end;
+        }
+        in_file_path = kernel_path;
+        if (disk_file_path == NULL) {
+            disk_file_path = master_path;
+            snapshot = true;
+        }
+        if (strcmp(boot, "rach2") != 0) ram_size = RAM_CAPACITY;
+    }
     if (!is_usage_valid || in_file_path == NULL) {
         fprintf(
             stderr,
             "Usage:\n"
-                "\t%s [-p] [-k] [-d disk_file] <path to the compiled binary>\n"
+                "\t%s [--console] [--ram size] [-p] [-k] [-d disk_file] program.elf|image.bin\n"
+                "\tasc --boot rach2|xv6|linux [-d disk_file]\n"
             "\n"
             "\t-p  start paused\n"
             "\t-k  send the keys to the keyboard controller instead of the console\n"
@@ -111,40 +171,23 @@ int main(int argc, char *argv[])
         goto end;
     }
 
-    if (disk_file_path != NULL) {
-        struct stat info;
-        disk_fd = open(disk_file_path, O_RDWR);
-        if (disk_fd < 0 || fstat(disk_fd, &info) != 0) {
-            perror(disk_file_path);
-            goto end;
-        }
-        if (flock(disk_fd, LOCK_EX | LOCK_NB) != 0) {
-            if (errno == EWOULDBLOCK) {
-                fprintf(stderr, "Disk image is in use: %s\n", disk_file_path);
-            } else {
-                perror(disk_file_path);
-            }
-            goto end;
-        }
-        if (!S_ISREG(info.st_mode) || info.st_size < 0 || (uintmax_t) info.st_size > SIZE_MAX) {
-            fprintf(stderr, "Invalid disk image: %s\n", disk_file_path);
-            goto end;
-        }
-        disk_size = (size_t) info.st_size;
-        if (disk_size != 0) {
-            // The guest writes directly into its disk. An idle machine changes no bytes.
-            disk = mmap(NULL, disk_size, PROT_READ | PROT_WRITE, MAP_SHARED, disk_fd, 0);
-            if (disk == MAP_FAILED) {
-                disk = NULL;
-                perror(disk_file_path);
-                goto end;
-            }
-        }
+    if (disk_file_path != NULL && !disk_open(&disk, disk_file_path, snapshot)) {
+        goto end;
     }
 
     signal(SIGINT,  signal_handler);
+#ifndef _WIN32
     signal(SIGQUIT, signal_handler);
     signal(SIGTSTP, signal_handler);
+#endif
+
+    static device_t dev;
+    dev_init(&dev, &frm);
+    rp_attach_disk(&dev, disk.bytes, disk.size);
+    if (console || boot != NULL) {
+        status = run_console(&dev);
+        goto end;
+    }
 
     static char tostr_buff[TOSTR_BUFF_SIZE];
 
@@ -182,9 +225,6 @@ int main(int argc, char *argv[])
         goto end;
     }
 
-    static device_t dev;
-    dev_init(&dev, &frm);
-    rp_attach_disk(&dev, disk, disk_size);
 
     bool has_scancode = false;
     uint8_t scancode = 0;
@@ -279,6 +319,14 @@ int main(int argc, char *argv[])
             continue;
         }
 
+#ifdef _WIN32
+        if (key == 3) break;
+        if (key == 26) {
+            paused = !paused;
+            should_step = true;
+            continue;
+        }
+#endif
         if (!paused) {
             // A running machine gets the key: its console by default, its keyboard controller with `-k`
             if (key == KEY_BACKSPACE) {
@@ -348,15 +396,9 @@ end:
         endwin();
     }
 
-    if (disk != NULL) {
-        if (msync(disk, disk_size, MS_SYNC) != 0) {
-            perror(disk_file_path);
-            status = EXIT_FAILURE;
-        }
-        munmap(disk, disk_size);
-    }
-    if (disk_fd >= 0) {
-        close(disk_fd);
+    if (!disk_close(&disk, snapshot)) {
+        fprintf(stderr, "Failed to flush disk %s\n", disk_file_path);
+        status = EXIT_FAILURE;
     }
 
     firmware_free(&frm);

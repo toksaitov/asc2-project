@@ -7,7 +7,7 @@
 # that names a file of `arch/alm` changes the port's own files and is applied
 # after the copy.
 
-FOLDER_VARIABLES=BOOT BUILD DIST DRIVERS DRIVERS_OUT ENTRY INIT INIT_OUT \
+FOLDER_VARIABLES=BUSYBOX_OUT BUSYBOX_IMAGE BUSYBOX_DISK ROOTFS BOOT BUILD DIST DRIVERS DRIVERS_OUT ENTRY INIT INIT_OUT \
   KERNELS MMU MMU_BOOT MMU_INIT MMU_OUT MMU_PORT OUT SRC \
   STANDIN
 include ../folders.mk
@@ -566,7 +566,7 @@ ROOTFS=$(abspath rootfs/build)
 
 .PHONY: rootfs
 rootfs: $(SRC)/.copied
-	$(MAKE) -C rootfs all
+	$(MAKE) -C rootfs BUILD=$(ROOTFS) all
 
 $(BUSYBOX_OUT)/.config: $(SRC)/.copied $(ROOTFS)/initramfs.list
 	$(KMAKE) O=$(BUSYBOX_OUT) alm_defconfig
@@ -581,9 +581,11 @@ busybox-image: rootfs
 .PHONY: busybox-disk
 busybox-disk: busybox-image
 	$(MAKE) -C boot all
-	sh boot/mkdisk.sh $(BUSYBOX_IMAGE) $(BOOT_ADDR) $(BOOT_ADDR) "quiet" $(BUSYBOX_DISK).new
-	sh rootfs/mkpart.sh $(BUSYBOX_DISK).new $(ROOTFS)/rootfs.ext2
-	mv $(BUSYBOX_DISK).new $(BUSYBOX_DISK)
+	@set -e; tmp=$$(mktemp -d "$(dir $(BUSYBOX_DISK)).disk.XXXXXX"); \
+	trap 'rm -rf "$$tmp"' EXIT; trap 'exit 1' HUP INT TERM; \
+	sh boot/mkdisk.sh $(BUSYBOX_IMAGE) $(BOOT_ADDR) $(BOOT_ADDR) quiet "$$tmp/disk"; \
+	sh rootfs/mkpart.sh "$$tmp/disk" $(ROOTFS)/rootfs.ext2; \
+	perl -e 'rename($$ARGV[0], $$ARGV[1]) or die "$$!\n"' -- "$$tmp/disk" "$(BUSYBOX_DISK)"
 
 .PHONY: clean
 clean:

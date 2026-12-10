@@ -54,10 +54,15 @@
 
 #include "Vchip.h"
 
+#define ASC_RUNTIME_RAM
 #include "trace_common.h"
 
 #ifndef PROGRAM_NAME
+#ifdef ASC_SIM
+#define PROGRAM_NAME "asc_sim"
+#else
 #define PROGRAM_NAME "asc_trace"
+#endif
 #endif
 
 #define DEFAULT_MAX_CLOCKS 4000000000 // clocks after which a run is given up unless the command line says otherwise
@@ -225,7 +230,11 @@ static int parse_args(int argc, char *argv[], trace_args_t *args)
 {
     args->max_retired = TRACE_DEFAULT_MAX_RETIRED;
     args->max_clocks = DEFAULT_MAX_CLOCKS;
+#ifdef ASC_SIM
+    args->is_quiet = true;
+#else
     args->is_quiet = false;
+#endif
     args->is_ram_dirty = false;
     args->has_own_time = false;
     args->is_safe = false;
@@ -248,7 +257,11 @@ static int parse_args(int argc, char *argv[], trace_args_t *args)
     args->in_file_path = NULL;
 
     for (int i = 1; i < argc; ++i) {
-        if (strcmp(argv[i], "-q") == 0) {
+        if (strcmp(argv[i], "--ram") == 0) {
+            if (++i >= argc || !select_ram(argv[i])) {
+                return -1;
+            }
+        } else if (strcmp(argv[i], "-q") == 0) {
             args->is_quiet = true;
         } else if (strcmp(argv[i], "-r") == 0) {
             args->is_ram_dirty = true;
@@ -1436,7 +1449,11 @@ int main(int argc, char *argv[])
     world.con_in_size = 0;
     world.con_in_pos = 0;
     world.con_in_end = 0;
+#ifdef ASC_SIM
+    world.con_out_file = stdout;
+#else
     world.con_out_file = NULL;
+#endif
     world.con_out_count = 0;
     world.until_text = NULL;
     world.until_tail = NULL;
@@ -1453,7 +1470,7 @@ int main(int argc, char *argv[])
         fprintf(
             stderr,
             "Usage:\n"
-                "\t%s [-n max_retired] [-c max_clocks] [-I irq_from] [-q] [-r] [-t] [-S] [-k] [-j start,return] [-w answer_delay] [-f fault_period] [-g debug_period] [-e event_file] [-i console_input_file] [-o console_output_file] [-d disk_file] [-s disk_output_file] [-b bus_log_file] [-u until_text] [-p prompt_text] <path to the compiled binary>\n",
+                "\t%s [--ram size] [-n max_retired] [-c max_clocks] [-I irq_from] [-q] [-r] [-t] [-S] [-k] [-j start,return] [-w answer_delay] [-f fault_period] [-g debug_period] [-e event_file] [-i console_input_file] [-o console_output_file] [-d disk_file] [-s disk_output_file] [-b bus_log_file] [-u until_text] [-p prompt_text] program.elf|image.bin\n",
             PROGRAM_NAME
         );
         goto end;
@@ -1539,7 +1556,7 @@ end:
         free(world.con_in);
     }
 
-    if (world.con_out_file != NULL) {
+    if (world.con_out_file != NULL && world.con_out_file != stdout) {
         fclose(world.con_out_file);
     }
 

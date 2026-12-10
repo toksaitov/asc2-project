@@ -4,10 +4,16 @@
     Runs a firmware image until the CPU is parked and prints a row of CPU
     state for every instruction that has retired. On request it writes the
     addresses of the last of them into a file, with the symbols of the
-    program. The Makefile builds the tool a second time as `asc_reftrace_8m`,
-    a machine with 8 MB of RAM, with its own `RAM_SIZE` and `PROGRAM_NAME`.
+    program. The RAM size and the Tang disk window can be selected at run time.
 */
 
+#include <stdbool.h>
+
+static bool tang_disk_window;
+#ifndef RP_DMA_SIZE
+#define RP_DMA_SIZE (tang_disk_window ? 0x30000u : RAM_SIZE)
+#endif
+#define ASC_RUNTIME_RAM
 #include "trace_common.h"
 
 #ifndef PROGRAM_NAME
@@ -84,17 +90,30 @@ static int parse_args(int argc, char *argv[], trace_args_t *args)
     args->map_file_path = NULL;
     args->in_file_path = NULL;
 
+    bool selected_ram = false;
     for (int i = 1; i < argc; ++i) {
-        if (strcmp(argv[i], "-n") == 0) {
+        if (strcmp(argv[i], "--board") == 0) {
+            if (selected_ram || ++i >= argc || strcmp(argv[i], "tang-20k-8m") != 0) {
+                return -1;
+            }
+            select_ram("8M");
+            tang_disk_window = true;
+            selected_ram = true;
+        } else if (strcmp(argv[i], "--ram") == 0) {
+            if (selected_ram || ++i >= argc || !select_ram(argv[i])) {
+                return -1;
+            }
+            selected_ram = true;
+        } else if (strcmp(argv[i], "-n") == 0) {
             char *endptr = NULL;
-            unsigned long parsed = 0;
+            unsigned long long parsed = 0;
 
             if (++i >= argc) {
                 return -1;
             }
 
             errno = 0;
-            parsed = strtoul(argv[i], &endptr, 10);
+            parsed = strtoull(argv[i], &endptr, 10);
             if (errno != 0 || endptr == argv[i] || *endptr != '\0' || parsed == 0) {
                 return -1;
             }
@@ -441,7 +460,7 @@ int main(int argc, char *argv[])
         fprintf(
             stderr,
             "Usage:\n"
-                "\t%s [-n max_retired] [-q] [-r] [-S] [-c] [-j start,return] [-u until_text] [-e event_file] [-i console_input_file] [-p prompt_text] [-o console_output_file] [-d disk_file] [-s disk_output_file] [-b bus_log_file] [-f screen_file] [-m film_file] [-l last_file] [-y map_file] <path to the compiled binary>\n",
+                "\t%s [--ram size | --board tang-20k-8m] [-n max_retired] [-q] [-r] [-S] [-c] [-j start,return] [-u until_text] [-e event_file] [-i console_input_file] [-p prompt_text] [-o console_output_file] [-d disk_file] [-s disk_output_file] [-b bus_log_file] [-f screen_file] [-m film_file] [-l last_file] [-y map_file] program.elf|image.bin\n",
             PROGRAM_NAME
         );
         goto end;

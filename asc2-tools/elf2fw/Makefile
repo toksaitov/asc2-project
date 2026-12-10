@@ -16,10 +16,10 @@ LDFLAGS=-nostdlib -Wl,-Ttext=0x80800000 -Wl,-Tdata=0x80001000
 .PHONY: all
 all: asc_elf2fw asc_elf2fw_8m
 
-asc_elf2fw: asc_elf2fw.c ../../asc2-emulated/asc.h
+asc_elf2fw: asc_elf2fw.c ../../asc2-emulated/asc.h ../../asc2-emulated/firmware_elf.h
 	$(CC) $(CFLAGS) -o $@ $<
 
-asc_elf2fw_8m: asc_elf2fw.c ../../asc2-emulated/asc.h
+asc_elf2fw_8m: asc_elf2fw.c ../../asc2-emulated/asc.h ../../asc2-emulated/firmware_elf.h
 	$(CC) $(CFLAGS) -DRAM_SIZE=$(RAM_SIZE_8M) -DPROGRAM_NAME='"asc_elf2fw_8m"' -o $@ $<
 
 .PHONY: tcc

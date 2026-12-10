@@ -22,20 +22,16 @@ The build needs Make, a C compiler, `tar` with bzip2, `patch`, and `shasum` or `
 * `build/libtcc1.a`: the runtime library
 * `build/include/`: `stdarg.h`, `stdbool.h`, and `stddef.h` of TinyCC
 
-`tcc` takes its headers and its library from the folder of its own file, so `build/` may be copied or moved, and the compiler may be started through a link. It defines the macros of Alm and none of the computer that runs it. `make check` shows both.
+`tcc` takes its headers and its library from the folder of its own file, so `build/` may be copied or moved, and the compiler may be started through a link. On a Unix host without a way to find the executable, a source build falls back to its configured library path. It defines the macros of Alm and none of the computer that runs it. `make check` shows both.
 
 ## Compiling a Program
 
 ```bash
-build/tcc -c -o main.o main.c
-../asc2-assembler/asa -c start.s start.o
-build/tcc -nostdlib -Wl,-Ttext=0x80800000 -Wl,-Tdata=0x80001000 -o program.elf start.o main.o build/libtcc1.a
-../asc2-tools/elf2fw/asc_elf2fw program.elf program
+build/tcc -o hello.elf ../asc2-sdk/examples/bare/hello.c
+../asc2-emulated/asc hello.elf
 ```
 
-* `tcc -c` compiles one C file into an object file. Assembly files go through `asa -c`: the assembler of TinyCC is not built.
-* The second `tcc` command links. `-nostdlib` is needed because there is no C library and no start-up code of TinyCC's own. `-Wl,-Ttext=` gives the address of the code and `-Wl,-Tdata=` the address of the variables; here they are the boot ROM and the RAM of a firmware image. The object file with the first instructions of the program goes first, and `libtcc1.a` goes last.
-* The linker writes an ELF file. `asc_elf2fw` turns it into a firmware image for the emulator.
+The default link puts the startup code first in ROM and the program's variables in RAM. It supplies `put_char` and the integer runtime. Use `-c` for separate compilation and `-nostdlib` to supply your own startup code, addresses and libraries.
 
 The linker defines the symbols `_etext`, `_edata`, and `_end` at the ends of the code, of the variables with a starting value, and of all variables. The start-up code uses the last two to set the variables without a starting value to zero. [../asc2-tests/c/start.s](../asc2-tests/c/start.s) is such start-up code, and the C suite in [../asc2-tests/Makefile](../asc2-tests/Makefile) is a complete example of the commands.
 

@@ -1,65 +1,27 @@
-ASC2 SDK for Linux
-==================
+Programming With the ASC2 SDK
+============================
 
-The SDK builds, runs, and debugs programs for ASC2, a 32-bit teaching computer with the Alm instruction set. It includes the tools and disks needed to boot Rach2, xv6, and Linux in an emulator.
+## Open a Terminal
 
-## Install
+Download the archive for your computer from the [SDK releases](https://github.com/toksaitov/asc2-project/releases/latest). Extract the whole `asc2-sdk` folder wherever you keep your tools. You can move it later.
 
-Run `uname -m` on the computer where you will use the SDK. Choose `linux-x86_64` for `x86_64`, or `linux-arm64` for `aarch64`. Both packages require glibc 2.28 or later.
+Open a terminal in that folder. Run the command for your shell. It adds the tools to this terminal's search path.
 
-Put the one matching `.tar.xz` archive in a directory you can write to. From that directory, run:
+| Shell | Command |
+| --- | --- |
+| Linux or macOS, including Bash and Zsh | `. ./env.sh` |
+| Windows Command Prompt | `env.cmd` |
+| Windows PowerShell | `.\env.ps1` |
 
-```sh
-tar -xf ./asc2-sdk-*-linux-*.tar.xz
-cd ./asc2-sdk
-sdk=$(pwd -P)
-. ./env.sh
-```
+For every terminal to find the tools, add the full path of the SDK's `bin` folder to your user `PATH` and open a new terminal.
 
-The last command puts the tools on the `PATH` of this terminal. You can also set `PATH` yourself:
+## Compile and Run a Program
 
-```sh
-export PATH="$sdk/bin:$PATH"
-```
-
-In a new terminal, change to the unpacked directory and run `. ./env.sh` again. For a permanent setup, put the `export` line in your shell's startup file with the full path to the directory in place of `$sdk`. If you move the SDK, update that path.
-
-## Check the Installation
+Copy `examples/bare/hello.c` into a folder for your work. Open that folder in the same terminal. The program writes to the console of an Almurut II and divides two 64-bit integers. Build it with Clang and run it in the emulator.
 
 ```sh
-asc2-sdk-check
-```
-
-The check builds the examples in a temporary directory, runs them, boots all three systems, and starts GDB and LLDB. Its last line on success is `passed`.
-
-## Run a First Program
-
-From the unpacked SDK directory, make a working copy. Keep this terminal open for the examples below. Each example starts with a `cd` that works from anywhere in this terminal.
-
-```sh
-sdk=$(pwd -P)
-work=$(mktemp -d "$HOME/asc2-work.XXXXXX")
-cp -R "$sdk/examples" "$sdk/alm" "$sdk/images" "$work/"
-chmod -R u+rwX "$work"
-```
-
-Assemble `hello.s` and open it in the terminal emulator:
-
-```sh
-cd "$work/examples/bare"
-asa hello.s hello-s.bin
-asc hello-s.bin
-```
-
-The console prints `Hello from Almurut II!` and echoes what you type. Press `Ctrl+C` to leave.
-
-Build `hello.c` with TinyCC and run it without a screen:
-
-```sh
-cd "$work/examples/bare"
-make hello-tcc.bin
-asc_reftrace -q -o hello-tcc.txt hello-tcc.bin
-cat hello-tcc.txt
+alm-clang -g -o hello.elf hello.c
+asc --console hello.elf
 ```
 
 ```text
@@ -67,109 +29,86 @@ Hello from C!
 1000000000000 / 7 = 142857142857
 ```
 
-`make run` in this directory also builds and runs the assembly program and the Clang and GCC versions. Its `Makefile` gives the compiler and linker commands.
+The ELF file contains the program and its debug symbols. To run it through the chip's logic in the simulator, type `asc_sim hello.elf`. To see the emulator's screen and registers, type `asc hello.elf`. Press Ctrl+C to leave the screen.
+
+GCC and TinyCC can build the same source. Choose either command to replace the Clang command above.
+
+```sh
+alm-elf-gcc -g -o hello.elf hello.c
+alm-tcc -o hello.elf hello.c
+```
+
+For assembly, copy `examples/bare/hello.s` into your work folder. Type `asa hello.s hello.bin` and then `asc hello.bin`. The machine starts with 192 KB of RAM. For a program that needs 8 MB, type `asc --ram 8M hello.bin`.
 
 ## Boot an Operating System
 
-**Rach2.** Build two programs, add them to a copy of the Rach2 disk, and boot it:
+Each command opens a guest console. Use Ctrl+C to leave. Each boot starts with its own copy of the supplied disk.
 
-```sh
-cd "$work/examples/rach2"
-make
-asc -d disk.img ../../images/rach2/rach2.bin
-```
-
-At the `$` prompt, type `hello ASC2`, then `cat hello.txt`. Each prints `Hello, ASC2!`. `hello-s` runs the assembly program. Press `Ctrl+C` to leave. Keep a separate copy of `disk.img` if you want to keep your files across a rebuild or `make clean`.
-
-**xv6.** Boot the 8 MB emulator with your working copy of the xv6 disk:
-
-```sh
-cd "$work"
-asc_8m -d images/xv6/fs.img images/xv6/xv6.bin
-```
-
-After `init: starting sh`, type `ls` at the `$` prompt. Press `Ctrl+C` to leave.
-
-**Linux.** Build a C program linked with musl and boot the BusyBox disk in QEMU:
-
-```sh
-cd "$work/examples/linux"
-make
-qemu-system-alm -M asc2,max-retired=0 -m 8M -nographic -drive file=disk.img,format=raw -bios ../../images/linux/loader.bin
-```
-
-At the guest's `#` prompt, enter these commands:
-
-```text
-# take hello
-# ./hello one two
-Hello from Linux on Alm!
-argument 1: one
-argument 2: two
-```
-
-`take` copies the program appended to the disk into the guest's current directory. Type `halt` to shut Linux down. To leave QEMU from its terminal, press `Ctrl+A`, then `x`. Back in the same example directory, `qemu-alm hello-s` runs the assembly example directly on the Linux host and prints `Hello from assembly!`.
-
-## Debug a Program
-
-Build the Clang example with its debugging information. GDB reads symbols from the ELF file and starts the emulator with the firmware image:
-
-```sh
-cd "$work/examples/bare"
-make hello-clang.bin
-alm-elf-gdb -q -ex 'target remote | asc_gdb hello-clang.bin' hello-clang.elf
-```
-
-```text
-(gdb) break main
-(gdb) continue
-(gdb) print divisor
-$1 = 7
-(gdb) info registers cr0
-(gdb) kill
-(gdb) quit
-```
-
-For LLDB, start the server first. Wait for `Waiting for a debugger on port 1234` before starting LLDB:
-
-```sh
-cd "$work/examples/bare"
-asc_gdb -g 1234 hello-clang.bin &
-alm-lldb -o 'target create hello-clang.elf' -o 'gdb-remote 127.0.0.1:1234'
-```
-
-```text
-(lldb) breakpoint set -n main
-(lldb) continue
-(lldb) target variable divisor
-(lldb) register read cr0
-(lldb) process kill
-(lldb) quit
-```
-
-Both sessions stop at `main`. The value of `divisor` is 7.
-
-## Tools
-
-| Tools | Use | Command to try |
+| System | Command | Try at the guest prompt |
 | --- | --- | --- |
-| `asa`, `alm-tcc`, `alm-clang`, `alm-elf-gcc` | Assemble or compile for Alm | `make -C "$work/examples/bare" run` |
-| `alm-ld.lld`, `alm-llc`, `alm-llvm-*`, `alm-elf-as`, `alm-elf-ld`, `alm-elf-ar`, `alm-elf-ranlib`, `alm-elf-nm`, `alm-elf-objdump` | Link programs and inspect code, objects, and libraries | `alm-llvm-objdump -d "$work/examples/bare/hello-clang.elf"` |
-| `asc`, `asc_8m` | Run the terminal emulator with 192 KB or 8 MB of RAM | `asc "$work/examples/bare/hello-s.bin"` |
-| `asc_reftrace`, `asc_reftrace_8m`, `asc_reftrace_tang` | Run without a screen and record the execution | `asc_reftrace -q -c "$work/examples/bare/hello-tcc.bin"` |
-| `qemu-system-alm`, `qemu-alm` | Run a whole machine or one Linux program | `qemu-alm "$work/examples/linux/hello" one two` |
-| `asc_gdb`, `asc_gdb_8m`, `alm-elf-gdb`, `alm-lldb` | Start a debug server or a debugger | `alm-elf-gdb --version` |
-| `asc_elf2fw`, `asc_elf2fw_8m` | Convert a linked ELF program to firmware | `asc_elf2fw "$work/examples/bare/hello-clang.elf" "$work/test.bin"` |
-| `asc_krffs`, `xv6-mkfs` | Inspect or make system disks | `asc_krffs list "$work/images/rach2/system.img"` |
-| `alm-elf2flt` | Convert an ELF prepared for Linux without the MMU | `alm-elf2flt` prints the arguments |
-| `make`, `asc2-sdk-check` | Build the examples or check the installation | `make --version` |
+| Rach2 | `asc --boot rach2` | `ls` |
+| xv6 | `asc --boot xv6` | `ls` |
+| Linux with BusyBox | `asc --boot linux` | `uname -a` |
 
-## Troubleshooting
+To keep changes between boots, copy the corresponding disk file from `images` to your work folder. For example, `asc --boot rach2 -d system.img` uses your copy of the Rach2 disk. The Rach2 and Linux programs in `examples` each have a Makefile. Copy either example directory to your work folder and type `make run` in it to build the programs and see their shell session.
 
-* `command not found` or `env.sh: change to the folder of the SDK first` means the terminal has not found the installed tools. Change to the unpacked directory, run `. ./env.sh`, and run `command -v asa`.
-* An error naming a missing `GLIBC_` version comes from the host's C library. Check its version with `getconf GNU_LIBC_VERSION`. These packages are for glibc Linux. Alpine uses musl.
-* If the emulator's panels are clipped, enlarge the terminal or reduce its font size. Use `asc_reftrace` for a run without a terminal screen.
-* If the check reports a path it cannot use, choose an absolute temporary directory and an SDK path without a double quote, dollar sign, backslash, or backquote. Spaces are supported.
-* For a failed check, include the diagnostic, the command output, and the SDK's `VERSION` file in an [issue](https://github.com/toksaitov/asc2-project/issues).
+## Debug With GDB or LLDB
 
-The platform Readme links to the instruction set, the operating systems, and the manuals for the individual tools. [ASC2 platform](https://github.com/toksaitov/asc2-project#readme)
+Build `hello.elf` with Clang and `-g` as above. In one terminal, start the machine and wait for the debugger.
+
+```sh
+asc_gdb -g 1234 hello.elf
+```
+
+In a second terminal with the SDK on its path, open the same ELF file with `alm-elf-gdb hello.elf`. At the GDB prompt enter these commands.
+
+```text
+target remote localhost:1234
+break main
+continue
+print divisor
+```
+
+GDB stops on the source line in `main` and prints `$1 = 7`. For LLDB, start a fresh server, open `alm-lldb hello.elf` and enter `gdb-remote localhost:1234`, `breakpoint set -n main`, `continue` and `target variable divisor`.
+
+## Run on a Tang Nano 20K
+
+Use the Tang Nano 20K and a Raspberry Pi Pico bridge. With both USB cables unplugged, connect the boards according to the [Tang pin table](https://github.com/toksaitov/asc2-project/blob/main/asc2-targets/tang-nano-20k/Readme.md#wires). On Linux your account needs access to the Tang programmer and the Pico serial port. On Windows the Tang programmer's USB interface needs WinUSB. If your account lacks USB access, an administrator can set it up once.
+
+1. Connect only the Tang's USB cable. From the SDK folder, type `openFPGALoader -b tangnano20k boards/tang-20k/hardware.fs`. The design stays in the FPGA until the Tang loses power.
+2. Hold BOOTSEL while connecting the Pico's USB cable. Copy `boards/bridge/pico.uf2` to the drive that appears. The Pico restarts as a serial device.
+3. Type `bridge cmd wires`. Check for the following reply before running a program.
+
+```text
+ok wires D0 D1 D2 D3 D4 D5 D6 D7 ACK REQ UIO_OE
+```
+
+Return to the folder with `hello.elf` and run the program. The board prints the same two lines as the emulator. Press Ctrl+] to leave the console.
+
+```sh
+bridge run hello.elf
+```
+
+### Rebuild the FPGA Design
+
+Apio is included on Linux x86-64, Apple silicon and Windows. From a writable SDK folder, fetch its FPGA tools once and build the supplied project. With the Pico unpowered and the Tang connected, upload the result.
+
+```sh
+apio packages install
+apio build -p boards/tang-20k
+apio upload -p boards/tang-20k
+```
+
+On Intel macOS and Arm Linux, use the supplied bitstream with `openFPGALoader`. For the 8 MB Tang design use `boards/tang-20k-8m` and the matching `boards/bridge/pico-8m.uf2`. The board Linux disk and loader are in `boards/linux` and use the RP2350-Tiny with `tiny-linux.uf2`. To trace the unpaired Tang design with its 192 KB disk window, use `asc_reftrace --board tang-20k-8m` with your program.
+
+## Tool Reference
+
+| Work | Commands |
+| --- | --- |
+| Compile C for Alm | `alm-clang`, `alm-elf-gcc`, `alm-tcc` |
+| Assemble and link | `asa`, `alm-elf-as`, `alm-ld.lld`, `alm-elf-ld` |
+| Inspect objects and libraries | `alm-elf-objdump`, `alm-elf-nm`, `alm-elf-ar`, `alm-llvm-readelf` |
+| Run, simulate and trace | `asc`, `asc_sim`, `asc_reftrace`, `qemu-system-alm`, and on Linux `qemu-alm` |
+| Debug | `asc_gdb`, `alm-elf-gdb`, `alm-lldb` |
+| Build and script | `make` (GNU Make), `asc2-python` (Python 3) |
+| Work with boards | `bridge`, `picotool`, `openFPGALoader`, `apio` on the hosts above |

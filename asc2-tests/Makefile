@@ -41,7 +41,8 @@ SHOWCASE_DISK=$(RACH2_BUILD_DIR)/system.img
 # TinyCC's does: `tests/execs.c` reads `args` whole into 4096 bytes.
 LLVM_DIR=$(abspath ../asc2-llvm)
 CLANG=$(LLVM_DIR)/build/bin/clang --target=alm -O2 -ffreestanding
-CLANG_RT=$(LLVM_DIR)/build/lib/clang/23/lib/alm/libclang_rt.builtins.a
+LLVM_MAJOR=$(shell sed -n 's/^VERSION=\([0-9]*\).*/\1/p' $(LLVM_DIR)/Makefile)
+CLANG_RT=$(LLVM_DIR)/build/lib/clang/$(LLVM_MAJOR)/lib/alm/libclang_rt.builtins.a
 CLANG_LDFLAGS=-nostdlib -Wl,-T,$(LLVM_DIR)/test/link/firmware.ld
 CLANG_PROGRAM_LDFLAGS=-nostdlib -Wl,-T,$(LLVM_DIR)/test/link/program.ld -Wl,--strip-all
 # The files that the output of clang and `ld.lld` depends on: rach2 builds its images again when one changes
@@ -72,6 +73,12 @@ GCC_BUILD_DIR=build/gcc
 # apart from the tree's build, and its make is given the package's tools.
 SDK=
 ifneq ($(SDK),)
+EMU_BUILD_DIR=build/sdk/emu
+LONG_BUILD_DIR=build/sdk/long
+C_BUILD_DIR=build/sdk/c
+KERNEL_BUILD_DIR=build/sdk/kernel
+CLANG_BUILD_DIR=build/sdk/clang
+GCC_BUILD_DIR=build/sdk/gcc
 SDK_DIR=$(abspath $(SDK))
 ASA=$(SDK_DIR)/bin/asa
 REFTRACE=$(SDK_DIR)/bin/asc_reftrace
@@ -82,12 +89,12 @@ KRFFS=$(SDK_DIR)/bin/asc_krffs
 RACH2_BUILD_DIR=$(abspath build/sdk/rach2)
 RACH2_TOOLS=ASA=$(ASA) ELF2FW=$(ELF2FW) KRFFS=$(KRFFS)
 CLANG=$(SDK_DIR)/bin/alm-clang -O2 -ffreestanding
-CLANG_RT=$(SDK_DIR)/lib/llvm/lib/clang/23/lib/alm/libclang_rt.builtins.a
+CLANG_RT=$(shell $(SDK_DIR)/bin/alm-clang -print-resource-dir)/lib/alm/libclang_rt.builtins.a
 CLANG_LDFLAGS=-nostdlib -Wl,-T,$(SDK_DIR)/alm/bare/firmware.ld
 CLANG_PROGRAM_LDFLAGS=-nostdlib -Wl,-T,$(SDK_DIR)/alm/rach2/program.ld -Wl,--strip-all
-CLANG_TOOLCHAIN=$(SDK_DIR)/bin/alm-clang $(CLANG_RT)
+CLANG_TOOLCHAIN=$(SDK_DIR)/bin/alm-clang $(SDK_DIR)/bin/alm-ld.lld $(CLANG_RT) $(SDK_DIR)/alm/bare/firmware.ld $(SDK_DIR)/alm/rach2/program.ld $(SDK_DIR)/VERSION
 GCC_DRIVER=$(SDK_DIR)/bin/alm-elf-gcc
-GCC_TOOLCHAIN=$(GCC_DRIVER)
+GCC_TOOLCHAIN=$(GCC_DRIVER) $(LIBGCC) $(CLANG_TOOLCHAIN) $(shell $(GCC_DRIVER) -print-prog-name=cc1)
 endif
 
 # The script that runs a program on the board through the Pico

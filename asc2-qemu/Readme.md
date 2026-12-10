@@ -38,7 +38,7 @@ When `pkg-config` finds no glib or pixman new enough, [deps.mk](deps.mk) builds 
 
 * The archives `glib-2.88.0.tar.xz` from download.gnome.org and `pixman-0.46.4.tar.xz` from cairographics.org come into `build/dist/`, each checked against its SHA-256.
 * Meson is installed from the wheel in QEMU's archive into a virtual environment of Python in `build/deps/venv/`, so the computer needs no Meson of its own.
-* Each library is unpacked into `build/deps/src/`, compiled in `build/deps/obj/` and installed into `build/deps/`. QEMU's `configure` takes them from there, and the two programs find them by their rpath.
+* Each library is unpacked into `build/deps/src/`, compiled in `build/deps/obj/` and installed into `build/deps/`. QEMU's `configure` takes them from there, and the programs find them by their build-directory rpath. Keep that directory for a source build with local shared libraries. The SDK links these libraries statically on Linux and collects the required DLLs on Windows.
 * glib takes pcre2, libffi and zlib from the computer. Meson runs with `--wrap-mode=nodownload`, so a missing one stops the build with its name instead of a download from outside the projects' own releases.
 
 `make clean` removes everything in `build/` but the archives. Run it before a build with another `BUILD_DEPS`, which does not configure QEMU again by itself.

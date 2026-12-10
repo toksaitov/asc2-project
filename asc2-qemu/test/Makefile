@@ -7,7 +7,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-CHECKS=image dirty-ram ram-size bad-image debug bound until end-file hlt-irq hlt-key last-step freeze-props max-event kbd-pause smoke linux-mmu gdb-xml asm-list asm-user asm-system asm-accelerator asm-devices mmu dot user trace-check
+CHECKS=image dirty-ram ram-size bad-image debug bound until end-file hlt-irq hlt-key last-step freeze-props max-event kbd-pause smoke linux-mmu gdb-xml asm-list asm-user asm-system asm-accelerator asm-devices mmu dot $(if $(filter Linux,$(shell uname -s)),user) trace-check
 
 .PHONY: all asa reftrace trace os $(CHECKS)
 all: $(CHECKS)

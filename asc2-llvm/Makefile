@@ -28,17 +28,21 @@ JOBS=4
 # environment, takes it from a directory that holds it already.
 DIST?=$(BUILD)/dist
 
-# On Windows the build runs in a shell of MSYS2, whose `ln -s` copies its
-# target unless `MSYS` asks for a symbolic link of Windows; `build-lldb/`
-# reaches the tree through such a link. Windows makes a link only to a file
-# that is there, and some links of the archive point at files that are absent
-# or come later in it. They are in the Linux trees that the driver tests of
-# clang and flang read, `Inputs/*_linux_tree`, and beside the Python scripts
-# of `llvm/utils/mlgo-utils/`. The build reads none of those files, so the
-# archive is unpacked without them.
+# Native Windows links cannot refer to an absent file. These ten upstream
+# test and utility links precede their targets or have no target in the release.
 ifeq ($(OS),Windows_NT)
-export MSYS=winsymlinks:nativestrict
-UNPACK_FLAGS=--exclude='*/Inputs/*_linux_tree' --exclude='*/mlgo-utils/*.py'
+WINDOWS_LINKS=clang/test/Driver/Inputs/basic_cross_linux_tree/usr/bin/i386-unknown-linux-gnu-ld \
+              clang/test/Driver/Inputs/basic_cross_linux_tree/usr/bin/x86_64-unknown-linux-gnu-ld \
+              clang/test/Driver/Inputs/basic_cross_linux_tree/usr/i386-unknown-linux-gnu/bin/ld \
+              clang/test/Driver/Inputs/basic_cross_linux_tree/usr/x86_64-unknown-linux-gnu/bin/ld \
+              clang/test/Driver/Inputs/multilib_32bit_linux_tree/usr/bin/as \
+              clang/test/Driver/Inputs/multilib_64bit_linux_tree/usr/bin/as \
+              clang/test/Driver/Inputs/multilib_64bit_linux_tree/usr/bin/ld \
+              llvm/utils/mlgo-utils/combine_training_corpus.py \
+              llvm/utils/mlgo-utils/extract_ir.py \
+              llvm/utils/mlgo-utils/make_corpus.py
+UNPACK_ENV=MSYS="$(strip $(filter-out winsymlinks:%,$(MSYS)) winsymlinks:nativestrict)"
+UNPACK_FLAGS=$(addprefix --exclude=llvm-project-$(VERSION).src/,$(WINDOWS_LINKS))
 endif
 
 # ccache keeps the object files of LLVM, so a second build of the same
@@ -189,7 +193,7 @@ $(SRC)/.patched: $(DIST)/$(TARBALL) alm-llvm.patch
 	rm -rf "$(SRC)"
 	mkdir -p $(BUILD)
 	(shasum -a 256 $(DIST)/$(TARBALL) 2> /dev/null || sha256sum $(DIST)/$(TARBALL)) | grep -q '^$(SHA256) '
-	tar -xJmf $(DIST)/$(TARBALL) -C $(BUILD) $(UNPACK_FLAGS)
+	$(UNPACK_ENV) tar -xJmf $(DIST)/$(TARBALL) -C $(BUILD) $(UNPACK_FLAGS)
 	patch -s -d $(SRC) -p1 < alm-llvm.patch
 	touch $@
 
@@ -210,7 +214,7 @@ $(BUILD)/build.ninja: Makefile | copy
 $(LLDB_BUILD)/build.ninja: PROJECTS=clang;lld;lldb
 $(LLDB_BUILD)/build.ninja: Makefile | copy
 	mkdir -p $(LLDB_BUILD)
-	ln -sfn ../$(SRC) $(LLDB_BUILD)/$(notdir $(SRC))
+	$(UNPACK_ENV) ln -sfn ../$(SRC) $(LLDB_BUILD)/$(notdir $(SRC))
 	cmake -S $(LLDB_BUILD)/$(notdir $(SRC))/llvm -B $(LLDB_BUILD) $(CMAKE_FLAGS)
 
 .PHONY: clean

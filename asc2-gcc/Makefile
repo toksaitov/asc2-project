@@ -50,10 +50,12 @@ LIB_FILES=$(addprefix $(LIB)/,division.c llong.c memcpy.c memmove.c memset.c mem
 
 # The tools: one program under the six names, in the folder of the prefix
 # where GCC looks for `as` and `ld` when it compiles and links. LLVM_BIN is
-# the path from that folder to the programs of LLVM; a build with another
-# PREFIX gives it too.
+# the path from that folder to the programs of LLVM. The SDK sets it for
+# the layout of the finished package.
 TOOLS=$(PREFIX)/alm-elf/bin
-LLVM_BIN=../../../../../asc2-llvm/build/bin
+LLVM_BIN=$(shell python3 -c 'import os; print(os.path.relpath("../asc2-llvm/build/bin", "$(TOOLS)"))')
+TOOL_EXT=$(if $(filter Windows_NT,$(OS)),.exe)
+TOOL_ALIASES=$(addprefix $(TOOLS)/,$(addsuffix $(TOOL_EXT),ld ar ranlib nm objdump))
 
 # The assembler behind `as`. libgcc's objects hold the call frame
 # information it writes, so a new one makes them again.
@@ -115,15 +117,24 @@ $(OBJ)/.built: $(OBJ)/Makefile $(shell find gcc libgcc -type f) $(LIB_FILES) $(C
 	touch $@
 
 # One program under each name of a tool: the other names are links to `as`.
-$(TOOLS)/as: alm-elf-tool.c Makefile
+$(TOOLS)/as$(TOOL_EXT): alm-elf-tool.c ../asc2-emulated/program_dir.h ../asc2-emulated/win_process.h Makefile
 	mkdir -p $(TOOLS)
 	$(HOST_CC) -O2 -std=c11 -Wall -Wextra -Werror -DLLVM_BIN='"$(LLVM_BIN)"' -o $@ alm-elf-tool.c
-	for name in ld ar ranlib nm objdump; do ln -sf as $(TOOLS)/$$name || exit 1; done
+
+$(TOOL_ALIASES): $(TOOLS)/as$(TOOL_EXT)
+ifeq ($(OS),Windows_NT)
+	cp $< $@
+else
+	ln -sf as $@
+endif
+
+.PHONY: helpers
+helpers: $(TOOLS)/as$(TOOL_EXT) $(TOOL_ALIASES)
 
 # A new tree, a change of this file, which holds the options of configure,
 # or of the tools, which configure tries, configures GCC again in an empty
 # build/obj, so that no cache of configure outlives what it read.
-$(OBJ)/Makefile: $(SRC)/.patched Makefile $(TOOLS)/as
+$(OBJ)/Makefile: $(SRC)/.patched Makefile $(TOOLS)/as$(TOOL_EXT) $(TOOL_ALIASES)
 	$(MAKE) copy
 	rm -rf "$(OBJ)"
 	mkdir -p $(OBJ)

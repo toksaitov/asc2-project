@@ -29,9 +29,11 @@ The build needs Make, a C and C++ compiler, `curl`, `tar` with xz, `patch`, and 
 * Make then builds libgcc with the new compiler, all of it each time, since its objects do not depend on the compiler that made them.
 * `make install` puts the compiler and libgcc into `build/install/`; `make` does both.
 
+To build the six helpers alone, use `make helpers`. A different `PREFIX` changes their directory and the relative path to LLVM. The installed SDK supplies their public names, including `alm-elf-as` and `alm-elf-ld`, in its `bin` directory.
+
 The compiler is `build/install/bin/alm-elf-gcc`, and its compiler proper is `cc1` under `build/install/libexec/gcc/alm-elf/16.2.0/`. libgcc is `libgcc.a` under `build/install/lib/gcc/alm-elf/16.2.0/`, which `alm-elf-gcc -print-libgcc-file-name` names.
 
-`alm-elf-gcc` links through `ld.lld` and adds libgcc after the objects of the program. It adds no start file: a program names its own on the command line, with its linker script, as the C suite does with its `start.o` and [firmware.ld](../asc2-llvm/test/link/firmware.ld). A link with `-nostdlib` names the archive itself, as `make gcc-suite` in [../asc2-tests/](../asc2-tests/) does.
+In a source build, `alm-elf-gcc` links through `ld.lld` and adds libgcc after the objects of the program. It adds no start file: a program names its own on the command line, with its linker script, as the C suite does with its `start.o` and [firmware.ld](../asc2-llvm/test/link/firmware.ld). A link with `-nostdlib` names the archive itself, as `make gcc-suite` in [../asc2-tests/](../asc2-tests/) does.
 
 libgcc has division, the 64-bit helpers, `float` and `double` through soft-fp, the functions that count bits, and `memcpy`, `memmove`, `memset` and `memcmp`, which GCC calls for the copy of a structure. Division, the 64-bit helpers and the four functions of memory are the files of the runtime library of clang, from [../asc2-llvm/lib/](../asc2-llvm/lib/), so that the two compilers give the same results where C leaves them open; [libgcc/config/alm/t-alm](libgcc/config/alm/t-alm) tells which. libgcc is compiled with `-mlong-calls`, so that its members call each other wherever a link places them, and without exceptions, so that the call frame information of each member is in `.debug_frame`. The compiler has no exceptions, so libgcc has no unwinder and the build makes no `crtbegin.o` and `crtend.o`. libgcc has no atomics either: a program that needs them links its own, or Clang's runtime.
 

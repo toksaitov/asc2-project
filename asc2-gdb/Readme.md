@@ -25,7 +25,7 @@ GDB is 25 MB of compressed sources, so the directory holds only what is ours, an
 make
 ```
 
-The build needs Make, a C and a C++17 compiler, GMP, MPFR, ncurses, `curl`, `tar` with xz, `patch`, `shasum` or `sha256sum`, and `makeinfo` of texinfo. It uses ccache when the computer has it. `makeinfo` makes the manual of BFD again, since the patch changes `bfd/archures.c` and `bfd/targets.c`, which parts of that manual are made from. On a computer without it, such as a Mac, the build stops at `doc/bfd.info` with `Error 127`; `make MAKEINFO=true` builds the debugger without making the manuals.
+The build needs Make, a C and a C++17 compiler, GMP, MPFR, ncurses, `curl`, `tar` with xz, `patch`, `shasum` or `sha256sum`, and `makeinfo` of texinfo. `CC` and `CXX` select the host compilers. `HOST_CC` and `HOST_CXX` override the complete commands for a package build. It uses ccache when the computer has it. `makeinfo` makes the manual of BFD again, since the patch changes `bfd/archures.c` and `bfd/targets.c`, which parts of that manual are made from. On a computer without it, such as a Mac, the build stops at `doc/bfd.info` with `Error 127`; `make MAKEINFO=true` builds the debugger without making the manuals.
 
 * The archive `gdb-18.1.tar.xz` comes from ftp.gnu.org, 25 MB, into `build/dist/`. The build checks it against its SHA-256.
 * The sources are unpacked into `build/gdb-18.1/`, and [alm-gdb.patch](alm-gdb.patch) is applied to them. The patch changes each `configure` and `bfd-in2.h` with the file it is made from, since GDB's tree remakes them only in maintainer mode.

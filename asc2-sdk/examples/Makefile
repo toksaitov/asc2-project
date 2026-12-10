@@ -3,6 +3,6 @@
 
 .PHONY: all run clean
 all run clean:
-	$(MAKE) -C bare $@
-	$(MAKE) -C rach2 $@
-	$(MAKE) -C linux $@
+	"$(MAKE)" -C bare $@
+	"$(MAKE)" -C rach2 $@
+	"$(MAKE)" -C linux $@

@@ -1,0 +1,11 @@
+*startfile:
+%{!r:start.o%s}
+
+*lib:
+%{!r:console.o%s}
+
+*link_gcc_c_sequence:
+%L %G
+
+*link:
+%{static:-Bstatic} %{!nostdlib:%{!nostartfiles:%{!r:%{!T*:-T firmware.ld%s}}}}

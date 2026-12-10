@@ -1,10 +1,10 @@
 ASC2 Tools
 ==========
 
-This directory contains three tools that the tests and the builds of ASC2 run on the computer that builds the software: an emulator without a screen, a converter from a linked program to a firmware image, and a tool for the disk images of the kernel. The overview of the whole platform is in [../Readme.md](../Readme.md).
+This directory contains tools that the tests and the builds of ASC2 run on the computer that builds the software: an emulator without a screen, a converter from a linked program to a firmware image, and a tool for the disk images of the kernel. The overview of the whole platform is in [../Readme.md](../Readme.md).
 
-* [reftrace/](reftrace/): `asc_reftrace`, the emulator without a screen. It runs a firmware image until the CPU is parked, prints one line of CPU state for every instruction that has run, and reports the result that the program has left in `r0`. `asc_reftrace_8m` is the same tool for a machine with 8 MB of RAM. [trace_common.h](reftrace/trace_common.h) holds the format of the lines, the exit statuses, and the code that the runner shares with `asc_trace` in [asc2-tests/chip/](../asc2-tests/chip/), which runs an image on the hardware description of the chip.
-* [elf2fw/](elf2fw/): `asc_elf2fw`, which turns a program linked by TinyCC or by `ld.lld` of LLVM into a firmware image, and `asc_elf2fw_8m`, which does so for a machine with 8 MB of RAM.
+* [reftrace/](reftrace/): `asc_reftrace`, the emulator without a screen. It runs an ELF file or a firmware image until the CPU is parked, prints one line of CPU state for every instruction that has run, and reports the result that the program has left in `r0`. Use `--ram 8M` for 8 MB of RAM or `--board tang-20k-8m` for the Tang with 8 MB and a disk that reaches the first 192 KB. [trace_common.h](reftrace/trace_common.h) holds the format of the lines, the exit statuses, and the code that the runner shares with `asc_trace` in [asc2-tests/chip/](../asc2-tests/chip/), which runs an image on the hardware description of the chip.
+* [elf2fw/](elf2fw/): `asc_elf2fw`, which turns a program linked by TinyCC or by `ld.lld` of LLVM into a firmware image. Use `--ram 8M` for an 8 MB machine.
 * [krffs/](krffs/): `asc_krffs`, which makes a disk image with the file system of the kernel from files of this computer, adds files to such an image, and lists, reads, and checks it.
 * [gdbstub/](gdbstub/): the target description of Alm for GDB's remote protocol, [target.xml](gdbstub/target.xml) and its three features, and `copy-xml.sh`, which copies them into GDB's, QEMU's and Linux's trees and checks the copies. [debug-interface.md](gdbstub/debug-interface.md) is the contract of every debug server of Alm.
 
@@ -12,7 +12,7 @@ This directory contains three tools that the tests and the builds of ASC2 run on
 
 ```bash
 make -C reftrace
-reftrace/asc_reftrace [-n max_retired] [-q] [-r] [-c] [-j start,return] [-u until_text] [-e event_file] [-i console_input_file] [-p prompt_text] [-o console_output_file] [-d disk_file] [-s disk_output_file] [-b bus_log_file] [-f screen_file] [-m film_file] [-l last_file] [-y map_file] path_to_binary
+reftrace/asc_reftrace [--ram size | --board tang-20k-8m] [-n max_retired] [-q] [-r] [-c] [-j start,return] [-u until_text] [-e event_file] [-i console_input_file] [-p prompt_text] [-o console_output_file] [-d disk_file] [-s disk_output_file] [-b bus_log_file] [-f screen_file] [-m film_file] [-l last_file] [-y map_file] path_to_binary
 ```
 
 * `-n` sets the number of instructions after which the tool gives up (100000 without it).

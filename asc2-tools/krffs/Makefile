@@ -12,3 +12,7 @@ asc_krffs: asc_krffs.c $(FORMAT)
 .PHONY: clean
 clean:
 	rm -rf asc_krffs asc_krffs.dSYM
+
+.PHONY: check
+check: asc_krffs
+	python3 check.py ./asc_krffs

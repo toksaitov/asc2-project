@@ -36,15 +36,22 @@ export CFLAGS CPPFLAGS LDFLAGS PKG_CONFIG_PATH
 
 # unpack NAME URL SHA256: an empty folder of NAME with the files of URL's
 # archive, which is downloaded when DIST lacks it and checked in any case
+check_sum()
+{
+    [ -f "$1" ] && (shasum -a 256 "$1" 2> /dev/null || sha256sum "$1") | grep -q "^$2 "
+}
+
 unpack()
 {
     archive=$dist/${2##*/}
-    if [ ! -f "$archive" ]; then
-        curl -fsSL -o "$archive.part" "$2"
-        mv "$archive.part" "$archive"
+    if ! check_sum "$archive" "$3"; then
+        part=$(mktemp "$archive.XXXXXX")
+        trap 'rm -f "$part"' EXIT
+        curl -fsSL --retry 3 -o "$part" "$2"
+        check_sum "$part" "$3" || { echo "Invalid SHA-256 of $archive" >&2; exit 1; }
+        mv "$part" "$archive"
+        trap - EXIT
     fi
-    (shasum -a 256 "$archive" 2> /dev/null || sha256sum "$archive") | grep -q "^$3 " ||
-        { echo "Invalid SHA-256 of $archive" >&2; exit 1; }
     rm -rf "$work/$1"
     mkdir -p "$work/$1"
     tar -xf "$archive" -C "$work/$1" --strip-components=1
@@ -92,6 +99,28 @@ run zlib ./configure --prefix="$prefix" --static
 run zlib make -j "$jobs"
 run zlib make install
 
+# The Python interpreter and its modules for TLS, compressed files and SQLite.
+unpack openssl https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz \
+    809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+run openssl ./Configure --prefix="$prefix" --libdir=lib --openssldir=/etc/ssl no-shared no-module no-tests
+run openssl make -j "$jobs"
+run openssl make install_sw
+
+unpack bzip2 https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz \
+    ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269
+run bzip2 make -j "$jobs" CC="${CC:-cc}" CFLAGS="$CFLAGS" libbz2.a
+cp "$work/bzip2/libbz2.a" "$prefix/lib/"
+cp "$work/bzip2/bzlib.h" "$prefix/include/"
+
+configured xz https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.gz \
+    0014c7886930454fe8bd4228665b51af55eeae560ea135c9c4cd33f55b2591d9 \
+    --disable-shared --disable-nls
+unpack sqlite https://www.sqlite.org/2026/sqlite-autoconf-3530100.tar.gz \
+    83e6b2020a034e9a7ad4a72feea59e1ad52f162e09cbd26735a3ffb98359fc4f
+run sqlite "${CC:-cc}" -O2 -fPIC -DSQLITE_ENABLE_COLUMN_METADATA -c sqlite3.c
+run sqlite ar crs "$prefix/lib/libsqlite3.a" sqlite3.o
+cp "$work/sqlite/sqlite3.h" "$work/sqlite/sqlite3ext.h" "$prefix/include/"
+
 # LLDB reads the description of a machine's registers with libxml2
 configured libxml2 https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz \
     98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821 \
@@ -135,14 +164,27 @@ configured pcre2 https://github.com/PCRE2Project/pcre2/releases/download/pcre2-1
     --disable-shared
 unpack meson https://github.com/mesonbuild/meson/releases/download/1.12.1/meson-1.12.1.tar.gz \
     ab0a6ca09f8ef70c564c8241fb5a23957886a0b53fb58412b5e07eaf07dba743
-with_meson glib https://download.gnome.org/sources/glib/2.88/glib-2.88.0.tar.xz \
-    3546251ccbb3744d4bc4eb48354540e1f6200846572bab68e3a2b7b2b64dfd07 \
+with_meson glib "$GLIB_URL" "$GLIB_SHA256" \
     -Dtests=false -Ddocumentation=false -Dman=false -Dintrospection=disabled \
     -Dnls=disabled -Dsysprof=disabled -Dlibelf=disabled -Dlibmount=disabled \
     -Dselinux=disabled -Dxattr=false
-with_meson pixman https://cairographics.org/releases/pixman-0.46.4.tar.xz \
-    a098c33924754ad43f981b740f6d576c70f9ed1006e12221b1845431ebce1239 \
+with_meson pixman "$PIXMAN_URL" "$PIXMAN_SHA256" \
     -Dtests=disabled -Ddemos=disabled -Dgtk=disabled -Dlibpng=disabled -Dopenmp=disabled
+
+# USB and FTDI for the Tang cable. Only the static FTDI archive is installed.
+configured libusb https://github.com/libusb/libusb/releases/download/v1.0.29/libusb-1.0.29.tar.bz2 \
+    5977fc950f8d1395ccea9bd48c06b3f808fd3c2c961b44b0c2e6e29fc3a70a85 \
+    --disable-shared --disable-udev
+unpack libftdi https://www.intra2net.com/en/developer/libftdi/download/libftdi1-1.5.tar.bz2 \
+    7c7091e9c86196148bd41177b4590dccb1510bfe6cea5bf7407ff194482eb049
+run libftdi cmake -S . -B build -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_PREFIX_PATH="$prefix" \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DFTDI_EEPROM=OFF -DFTDIPP=OFF -DPYTHON_BINDINGS=OFF \
+    -DBUILD_TESTS=OFF -DDOCUMENTATION=OFF -DEXAMPLES=OFF -DSTATICLIBS=ON
+run libftdi cmake --build build --target ftdi1-static --parallel "$jobs"
+mkdir -p "$prefix/include/libftdi1"
+cp "$work/libftdi/src/ftdi.h" "$prefix/include/libftdi1/"
+cp "$work/libftdi/build/src/libftdi1.a" "$prefix/lib/"
+cp "$work/libftdi/build/libftdi1.pc" "$prefix/lib/pkgconfig/"
 
 # GNU Make, the `make` of the package, with no messages in other languages
 # and without Guile

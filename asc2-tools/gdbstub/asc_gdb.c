@@ -14,16 +14,15 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <limits.h>
-#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
 
+#define ASC_RUNTIME_RAM
 #include "../reftrace/trace_common.h"
 #include "rsp.h"
 
@@ -117,10 +116,10 @@ typedef struct server
     uint8_t con_out[GDB_CON_OUT_MAX];  // console's output not yet written
     size_t con_out_len;
     FILE *con_out_file;                // file of `-o`, stdout, or stderr when the debugger has stdout
-    int con_listen;                    // socket that waits for a console, or -1
-    int con_fd;                        // console's connection, or -1
+    endpoint_t con_listen;                    // socket that waits for a console, or -1
+    endpoint_t con_fd;                        // console's connection, or -1
 
-    int gdb_listen; // socket that waits for a debugger, or -1
+    endpoint_t gdb_listen; // socket that waits for a debugger, or -1
     rsp_conn_t gdb; // debugger's connection
 
     break_t breaks[GDB_BREAKS_MAX]; // breakpoints of the debugger's connection
@@ -161,7 +160,11 @@ static int parse_args(int argc, char *argv[], gdb_args_t *args)
     args->is_ram_dirty = false;
 
     for (int i = 1; i < argc; ++i) {
-        if (strcmp(argv[i], "-n") == 0) {
+        if (strcmp(argv[i], "--ram") == 0) {
+            if (++i >= argc || !select_ram(argv[i])) {
+                return -1;
+            }
+        } else if (strcmp(argv[i], "-n") == 0) {
             if (++i >= argc) {
                 return -1;
             }
@@ -236,7 +239,7 @@ static void flush_con_out(server_t *srv)
 
     if (srv->con_fd >= 0) {
         if (!write_all(srv->con_fd, srv->con_out, srv->con_out_len)) {
-            close(srv->con_fd); // the client has gone; the next one is accepted by `poll_io`
+            endpoint_close(srv->con_fd); // the client has gone; the next one is accepted by `poll_io`
             srv->con_fd = -1;
         }
     } else if (srv->con_listen < 0) {
@@ -282,12 +285,12 @@ static void read_con_socket(server_t *srv)
         return; // `poll_io` waits on a full queue; this keeps the read in bounds
     }
 
-    ssize_t n = read(srv->con_fd, srv->con_queue + srv->con_queue_len, GDB_CON_IN_MAX - srv->con_queue_len);
+    ssize_t n = endpoint_read(srv->con_fd, srv->con_queue + srv->con_queue_len, GDB_CON_IN_MAX - srv->con_queue_len);
     if (n < 0 && errno == EINTR) {
         return;
     }
     if (n <= 0) {
-        close(srv->con_fd);
+        endpoint_close(srv->con_fd);
         srv->con_fd = -1;
         return;
     }
@@ -295,7 +298,7 @@ static void read_con_socket(server_t *srv)
 }
 
 // The console's descriptor that `poll` watches: its client while the queue has room, or the listener
-static int con_poll_fd(server_t *srv)
+static endpoint_t con_poll_fd(server_t *srv)
 {
     if (srv->con_fd < 0) {
         return srv->con_listen;
@@ -333,7 +336,7 @@ static stop_t poll_io(server_t *srv, int timeout)
     int gdb_in_at = -1;
     int gdb_listen_at = -1;
     int con_at = -1;
-    nfds_t count = 0;
+    unsigned count = 0;
 
     // Bytes that a send has read past its acknowledgement come first
     while (srv->gdb.in >= 0 && srv->gdb.rx_pos < srv->gdb.rx_len) {
@@ -354,7 +357,7 @@ static stop_t poll_io(server_t *srv, int timeout)
         fds[count++] = (struct pollfd) { .fd = con_poll_fd(srv), .events = POLLIN };
     }
 
-    if (count == 0 || poll(fds, count, timeout) <= 0) {
+    if (count == 0 || endpoint_poll(fds, count, timeout) <= 0) {
         return STOP_NONE;
     }
 
@@ -365,7 +368,7 @@ static stop_t poll_io(server_t *srv, int timeout)
     }
 
     if (gdb_listen_at >= 0 && fds[gdb_listen_at].revents != 0) {
-        int fd = accept_on(srv->gdb_listen);
+        endpoint_t fd = accept_on(srv->gdb_listen);
         if (fd >= 0) {
             srv->gdb.in = fd;
             srv->gdb.out = fd;
@@ -375,7 +378,7 @@ static stop_t poll_io(server_t *srv, int timeout)
         }
     }
     if (gdb_in_at >= 0 && fds[gdb_in_at].revents != 0) {
-        ssize_t n = read(srv->gdb.in, srv->gdb.rx, sizeof(srv->gdb.rx));
+        ssize_t n = endpoint_read(srv->gdb.in, srv->gdb.rx, sizeof(srv->gdb.rx));
         if (n == 0 || (n < 0 && errno != EINTR)) {
             stop = STOP_GONE;
         }
@@ -409,7 +412,7 @@ static bool fill_gdb(void *arg)
             { .fd = gdb->in, .events = POLLIN },
             { .fd = con_poll_fd(srv), .events = POLLIN } // a negative descriptor is not watched
         };
-        if (poll(fds, 2, -1) < 0) {
+        if (endpoint_poll(fds, 2, -1) < 0) {
             if (errno == EINTR) {
                 continue;
             }
@@ -1171,7 +1174,7 @@ static session_t serve(server_t *srv)
 static void close_gdb(server_t *srv)
 {
     if (srv->gdb.in >= 0 && srv->gdb_listen >= 0) {
-        close(srv->gdb.in); // the standard input and output stay open for the console's output
+        endpoint_close(srv->gdb.in); // the standard input and output stay open for the console's output
     }
     srv->gdb.in = -1;
     srv->gdb.out = -1;
@@ -1180,47 +1183,7 @@ static void close_gdb(server_t *srv)
     srv->breaks_count = 0; // breakpoints belong to the connection that set them
 }
 
-/*
-    Returns the directory of the program's own file, in memory that the
-    caller frees, or NULL when there is no memory. The system names the file
-    with its links resolved, so the files beside it are found when the
-    program is started by its bare name from the `PATH` or through a link.
-    Where the system has no name for it, the directory is that of `argv[0]`.
-*/
-static char *program_dir(const char *argv0)
-{
-    char file[PATH_MAX];
-    const char *path = argv0;
-#ifdef __APPLE__
-    char given[PATH_MAX];
-    uint32_t size = sizeof(given);
-    if (_NSGetExecutablePath(given, &size) == 0 && realpath(given, file) != NULL) {
-        path = file;
-    }
-#else
-    // Linux keeps the name as the target of this link
-    ssize_t length = readlink("/proc/self/exe", file, sizeof(file) - 1);
-    if (length > 0) {
-        file[length] = '\0';
-        path = file;
-    }
-#endif
-
-    char *dir = malloc(strlen(path) + 2);
-    if (dir == NULL) {
-        return NULL;
-    }
-    strcpy(dir, path);
-
-    char *slash = strrchr(dir, '/');
-    if (slash != NULL) {
-        *slash = '\0';
-    } else {
-        strcpy(dir, ".");
-    }
-
-    return dir;
-}
+#include "../../asc2-emulated/program_dir.h"
 
 int main(int argc, char *argv[])
 {
@@ -1248,7 +1211,7 @@ int main(int argc, char *argv[])
         fprintf(
             stderr,
             "Usage:\n"
-                "\t%s [-g port] [-c port] [-r] [-n max_retired] [-S] [-D] [-e event_file] [-i console_input_file] [-o console_output_file] [-d disk_file] [-x xml_dir] <path to the compiled binary>\n",
+                "\t%s [--ram size] [-g port] [-c port] [-r] [-n max_retired] [-S] [-D] [-e event_file] [-i console_input_file] [-o console_output_file] [-d disk_file] [-x xml_dir] program.elf|image.bin\n",
             PROGRAM_NAME
         );
         goto end;
@@ -1263,7 +1226,14 @@ int main(int argc, char *argv[])
         srv.args.xml_dir = xml_dir;
     }
 
-    signal(SIGPIPE, SIG_IGN); // a client that has gone is seen as a failed write
+#ifdef _WIN32
+    WSADATA ws;
+    if (WSAStartup(MAKEWORD(2, 2), &ws) != 0) goto end;
+    _setmode(STDIN_FILENO, _O_BINARY);
+    _setmode(STDOUT_FILENO, _O_BINARY);
+#else
+    signal(SIGPIPE, SIG_IGN);
+#endif // a client that has gone is seen as a failed write
 
     if (!firmware_load(srv.args.in_file_path, &frm)) {
         goto end;
@@ -1351,15 +1321,15 @@ end:
     }
 
     if (srv.gdb_listen >= 0) {
-        close(srv.gdb_listen);
+        endpoint_close(srv.gdb_listen);
     }
 
     if (srv.con_fd >= 0) {
-        close(srv.con_fd);
+        endpoint_close(srv.con_fd);
     }
 
     if (srv.con_listen >= 0) {
-        close(srv.con_listen);
+        endpoint_close(srv.con_listen);
     }
 
     if (srv.con_out_file != NULL && srv.args.con_out_file_path != NULL) {

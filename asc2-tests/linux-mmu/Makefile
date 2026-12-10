@@ -151,16 +151,9 @@ user:
 	$(MAKE) -C $(LINUX_DIR) tree
 	$(MAKE) -C $(LINUX_DIR)/rootfs all
 
-$(OUT)/.config: $(SRC)/.copied $(LIST)
-	$(KMAKE) O=$(OUT) alm_defconfig
-	$(SRC)/scripts/config --file $@ --set-str INITRAMFS_SOURCE $(LIST) --enable EXT2_FS
-	$(KMAKE) O=$(OUT) olddefconfig
-
-# The kernel's own Makefile knows what is out of date, the initramfs too.
 .PHONY: kernel
-kernel: user
-	$(MAKE) $(OUT)/.config
-	$(KMAKE) O=$(OUT) Image
+kernel:
+	$(MAKE) -C $(LINUX_DIR) busybox-image BUSYBOX_OUT=$(OUT) ROOTFS=$(abspath $(ROOTFS))
 
 # The programs of musl in the session, built and linked as BusyBox is,
 # after the root, which builds musl and the kernel's headers. The headers of

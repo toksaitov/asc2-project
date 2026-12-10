@@ -10,19 +10,30 @@
             Writes a new image of SIZE_KB kilobytes with the given files of
             the Mac. A file keeps its name without its directories.
         asc_krffs add IMAGE FILE...
-            Puts more files of the Mac into an image. The image stays as it
+            Puts more files of the host into an image. The image stays as it
             was unless every file has found its room.
         asc_krffs list IMAGE
             Prints the size and the name of every file, as `ls` of the
             machine does.
         asc_krffs get IMAGE NAME FILE
-            Copies a file of the image into a file of the Mac.
+            Copies a file of the image into a file of the host.
         asc_krffs check IMAGE
             Prints the nodes of the image and checks that they are sound.
 
     An image is small, so the tool keeps all of it in memory.
 */
 
+#define _DEFAULT_SOURCE
+#define _DARWIN_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#include <fcntl.h>
+#ifdef _WIN32
+#include <io.h>
+#include <windows.h>
+#else
+#include <sys/file.h>
+#include <unistd.h>
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -165,11 +176,10 @@ static int find_file(const char *name, node_t *node)
     return 0;
 }
 
-/* The Files of the Mac */
+/* The Files of the host */
 
-static bool read_image(const char *path)
+static bool read_stream(FILE *file)
 {
-    FILE *file = fopen(path, "rb");
     if (file == NULL) {
         perror(PROGRAM_NAME ": failed to open the image");
         return false;
@@ -191,9 +201,15 @@ static bool read_image(const char *path)
         is_read = true;
     }
 
-    fclose(file);
-
     return is_read;
+}
+
+static bool read_image(const char *path)
+{
+    FILE *file = fopen(path, "rb");
+    bool ok = read_stream(file);
+    if (file != NULL) fclose(file);
+    return ok;
 }
 
 static bool write_file(const char *path, const uint8_t *bytes, size_t size)
@@ -218,13 +234,17 @@ static bool write_file(const char *path, const uint8_t *bytes, size_t size)
 /* The Commands */
 
 /*
-    Puts a file of the Mac into the image: into the first free node that is
+    Puts a file of the host into the image: into the first free node that is
     large enough. The part of the node that the file does not need stays
     free, if it can hold a header.
 */
 static bool add_file(const char *path)
 {
     const char *name = strrchr(path, '/');
+#ifdef _WIN32
+    const char *back = strrchr(path, '\\');
+    if (back != NULL && (name == NULL || back > name)) name = back;
+#endif
     name = name != NULL ? name + 1 : path;
     if (name[0] == '\0' || strlen(name) >= KRFFS_NAME_SIZE) {
         fprintf(stderr, PROGRAM_NAME ": %s has no name that a file of the image can have\n", path);
@@ -300,6 +320,12 @@ static bool add_file(const char *path)
         goto end;
     }
 
+#ifdef _WIN32
+    // Windows mode bits carry no execute permission for a guest ELF.
+    if (data_size >= 4 && memcmp(&image[pos + KRFFS_HEADER_SIZE], "\177ELF", 4) == 0) {
+        put_number(pos + KRFFS_MODE_OFF, 2, KRFFS_MODE_FILE | 0755);
+    }
+#endif
     is_added = true;
 
 end:
@@ -343,19 +369,97 @@ static int make_image(const char *image_path, const char *size_arg, int file_cou
     return write_file(image_path, image, image_size) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
-static int add_files(const char *image_path, int file_count, char *file_paths[])
+static int check_image(void);
+
+/* Keep the old inode locked through replacement. A process that opened
+   it before the rename must verify its identity after taking the lock. */
+static int add_files(const char *path, int count, char *files[])
 {
-    if (!read_image(image_path)) {
-        return EXIT_FAILURE;
+    int status = EXIT_FAILURE;
+    FILE *original = NULL, *out = NULL;
+    char *temp = NULL;
+    bool created = false;
+#ifdef _WIN32
+    HANDLE handle = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_DELETE,
+                                NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (handle == INVALID_HANDLE_VALUE) {
+        fprintf(stderr, "Failed to lock disk %s (Windows error %lu)\n", path, GetLastError());
+        goto end;
     }
-
-    for (int i = 0; i < file_count; ++i) {
-        if (!add_file(file_paths[i])) {
-            return EXIT_FAILURE;
-        }
+    int fd = _open_osfhandle((intptr_t) handle, _O_BINARY | _O_RDWR);
+    if (fd < 0) {
+        CloseHandle(handle);
+        goto end;
     }
+    original = _fdopen(fd, "r+b");
+    if (original == NULL) {
+        _close(fd);
+        goto end;
+    }
+#else
+    original = fopen(path, "r+b");
+    if (original == NULL || flock(fileno(original), LOCK_EX | LOCK_NB) != 0) {
+        perror(path);
+        goto end;
+    }
+    struct stat held, named;
+    if (fstat(fileno(original), &held) != 0 || lstat(path, &named) != 0 ||
+        !S_ISREG(named.st_mode) || held.st_nlink != 1 ||
+        held.st_dev != named.st_dev || held.st_ino != named.st_ino) {
+        fprintf(stderr, "Invalid or replaced disk image: %s\n", path);
+        goto end;
+    }
+#endif
+    if (!read_stream(original) || check_image() != EXIT_SUCCESS) goto end;
+    for (int i = 0; i < count; ++i) {
+        if (!add_file(files[i])) goto end;
+    }
+    temp = malloc(strlen(path) + 32);
+    if (temp == NULL) goto end;
+#ifdef _WIN32
+    sprintf(temp, "%s.%lu.tmp", path, GetCurrentProcessId());
+    out = fopen(temp, "wbx");
+    created = out != NULL;
+#else
+    sprintf(temp, "%s.XXXXXX", path);
+    int fd = mkstemp(temp);
+    if (fd >= 0) {
+        created = true;
+        out = fdopen(fd, "wb");
+        if (out == NULL) close(fd);
+        if (out != NULL && fchmod(fd, held.st_mode & 0777) != 0) goto end;
+    }
+#endif
+    if (out == NULL || fwrite(image, 1, image_size, out) != image_size || fflush(out) != 0) {
+        perror(path);
+        goto end;
+    }
+    if (fclose(out) != 0) {
+        out = NULL;
+        perror(path);
+        goto end;
+    }
+    out = NULL;
+#ifdef _WIN32
+    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        fprintf(stderr, "Failed to replace %s (Windows error %lu)\n", path, GetLastError());
+        goto end;
+    }
+#else
+    if (rename(temp, path) != 0) {
+        perror(path);
+        goto end;
+    }
+#endif
+    created = false;
+    status = EXIT_SUCCESS;
 
-    return write_file(image_path, image, image_size) ? EXIT_SUCCESS : EXIT_FAILURE;
+end:
+    if (out != NULL) fclose(out);
+    if (created) remove(temp);
+    free(temp);
+    if (original != NULL) fclose(original);
+    return status;
 }
 
 static int list_image(void)

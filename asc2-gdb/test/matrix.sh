@@ -92,7 +92,8 @@ UNSUPPORTED=
 # The parts of a session on Rach2
 RACH2_PARTS="connect exec user break bt print step finish x/4i write shell end"
 
-for tool in "$GDB" "$LLDB" "$LLVM/bin/clang" "$GCC" "$QEMU" "$QEMU_ALM"; do
+[ "$(uname -s)" = Linux ] || QEMU_ALM=
+for tool in "$GDB" "$LLDB" "$LLVM/bin/clang" "$GCC" "$QEMU" ${QEMU_ALM:+"$QEMU_ALM"}; do
     if [ ! -x "$tool" ]; then
         echo "FAILED: $tool is not built; run make in its directory first"
         exit 1
@@ -570,7 +571,7 @@ for debugger in gdb lldb; do
     for program in linux-clang linux-gcc; do
         cell $debugger kgdb $program
     done
-    cell $debugger qemu-alm musl-clang
+    if [ -n "$QEMU_ALM" ]; then cell $debugger qemu-alm musl-clang; fi
 done
 
 # 4. Rach2's debug server, with the parts of its session

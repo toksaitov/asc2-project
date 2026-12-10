@@ -34,7 +34,11 @@ TCC_WARNINGS=-Wall -Wno-pointer-sign -Wno-sign-compare -Wno-unused-result -Wno-u
 HEADERS=$(BUILD)/include/stdarg.h $(BUILD)/include/stdbool.h $(BUILD)/include/stddef.h
 
 .PHONY: all
-all: $(TCC) $(BUILD)/libtcc1.a $(HEADERS)
+all: $(TCC) $(BUILD)/libtcc1.a $(HEADERS) $(BUILD)/start.o $(BUILD)/console.o
+
+$(BUILD)/%.o: ../asc2-tests/c/%.s $(ASA)
+	mkdir -p $(BUILD)
+	$(ASA) -c $< $@
 
 # The marker file is newer than the archive and the patch when the tree is
 # unpacked and patched.

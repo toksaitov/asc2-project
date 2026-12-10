@@ -6,22 +6,16 @@
 //
 //===----------------------------------------------------------------------===//
 //
-// The driver for Alm. A program for the bare machine has no C library and
-// no start-up code of the compiler's: it brings its own first instructions
-// and names the addresses of its code and of its variables.
-//
-//     clang -c -o main.o main.c
-//     clang -c -o start.o start.s
-//     clang -Wl,-Ttext=0x80800000 -Wl,-Tdata=0x80001000 -o program.elf
-//         start.o main.o
-//
-// The last command runs `ld.lld` with the object files in their order and
-// the runtime library after them.
+// The Alm SDK links a bare program with its startup and firmware layout.
+// A source build with no startup installed takes them from the caller.
+// -nostdlib leaves the startup and runtime to the operating system build.
 
 #include "Alm.h"
 #include "clang/Driver/CommonArgs.h"
 #include "clang/Driver/Compilation.h"
 #include "clang/Options/Options.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Path.h"
 
 using namespace clang::driver;
 using namespace clang::driver::toolchains;
@@ -85,7 +79,33 @@ void alm::Linker::ConstructJob(Compilation &C, const JobAction &JA,
                             options::OPT_e, options::OPT_u_Group});
   TC.AddFilePathLibArgs(Args, CmdArgs);
 
+  // The SDK installs the startup objects beside the compiler runtime.
+  llvm::SmallString<256> Dir(TC.getCompilerRTArgString(Args, "builtins"));
+  llvm::sys::path::remove_filename(Dir);
+  auto RuntimeFile = [&](llvm::StringRef Name) {
+    llvm::SmallString<256> File(Dir);
+    llvm::sys::path::append(File, Name);
+    return Args.MakeArgString(File);
+  };
+  const char *Start = RuntimeFile("start.o");
+  bool Firmware = llvm::sys::fs::exists(Start) &&
+                  !Args.hasArg(options::OPT_nostdlib, options::OPT_nostartfiles,
+                               options::OPT_r, options::OPT_shared);
+  if (Firmware) {
+    bool HasScript = Args.hasArg(options::OPT_T_Group);
+    for (const Arg *A : Args.filtered(options::OPT_Wl_COMMA, options::OPT_Xlinker))
+      for (llvm::StringRef Value : A->getValues())
+        HasScript |= Value.starts_with("-T") || Value == "--script" ||
+                     Value.starts_with("--script=");
+    if (!HasScript) {
+      CmdArgs.push_back("-T");
+      CmdArgs.push_back(RuntimeFile("firmware.ld"));
+    }
+    CmdArgs.push_back(Start);
+  }
   AddLinkerInputs(TC, Inputs, Args, CmdArgs, JA);
+  if (Firmware && !Args.hasArg(options::OPT_nodefaultlibs))
+    CmdArgs.push_back(RuntimeFile("console.o"));
 
   if (!Args.hasArg(options::OPT_nostdlib, options::OPT_nodefaultlibs,
                    options::OPT_r))

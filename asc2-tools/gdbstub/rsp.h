@@ -7,24 +7,22 @@
 #ifndef RSP_H
 #define RSP_H
 
-#include <arpa/inet.h>
 #include <errno.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <unistd.h>
+
+#include "transport.h"
 
 #define RSP_PACKET_MAX 0x1000 // longest packet that is taken or sent, without its frame
 
 // A debugger's connection: a socket, or the standard input and output
 typedef struct rsp_conn
 {
-    int in;                     // descriptor that the debugger's bytes come from, or -1 when none is attached
-    int out;
+    endpoint_t in;                     // descriptor that the debugger's bytes come from, or -1 when none is attached
+    endpoint_t out;
     uint8_t rx[RSP_PACKET_MAX]; // bytes from the debugger not yet taken
     size_t rx_pos;
     size_t rx_len;
@@ -38,16 +36,16 @@ typedef struct rsp_conn
     Opens a socket that waits on a port of the loopback address and says the
     port on stderr. Port 0 takes a free one, which a test reads from the line.
 */
-static int listen_on(int port, const char *what)
+static endpoint_t listen_on(int port, const char *what)
 {
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    endpoint_t fd = (endpoint_t) socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
         perror("Failed to create a socket");
         return -1;
     }
 
     int on = 1;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char *) &on, sizeof(on));
 
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
@@ -59,7 +57,7 @@ static int listen_on(int port, const char *what)
     if (bind(fd, (struct sockaddr *) &addr, sizeof(addr)) != 0 || listen(fd, 1) != 0 ||
         getsockname(fd, (struct sockaddr *) &addr, &addr_len) != 0) {
         perror("Failed to listen on the port");
-        close(fd);
+        endpoint_close(fd);
         return -1;
     }
 
@@ -72,21 +70,21 @@ static int listen_on(int port, const char *what)
     out at once: a reply follows its `+`, and would otherwise wait for the
     client's delayed acknowledgement of that byte, some 40 ms a packet.
 */
-static int accept_on(int listen_fd)
+static endpoint_t accept_on(endpoint_t listen_fd)
 {
-    int fd = accept(listen_fd, NULL, NULL);
+    endpoint_t fd = (endpoint_t) accept(listen_fd, NULL, NULL);
     if (fd >= 0) {
         int on = 1;
-        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (const char *) &on, sizeof(on));
     }
     return fd;
 }
 
-static bool write_all(int fd, const void *data, size_t len)
+static bool write_all(endpoint_t fd, const void *data, size_t len)
 {
     const uint8_t *bytes = data;
     while (len > 0) {
-        ssize_t n = write(fd, bytes, len);
+        ssize_t n = endpoint_write(fd, bytes, len);
         if (n < 0 && errno == EINTR) {
             continue;
         }
@@ -185,7 +183,7 @@ static bool parse_reg(const char *text, uint32_t *val)
 static bool rsp_read(rsp_conn_t *conn)
 {
     for (;;) {
-        ssize_t n = read(conn->in, conn->rx, sizeof(conn->rx));
+        ssize_t n = endpoint_read(conn->in, conn->rx, sizeof(conn->rx));
         if (n < 0 && errno == EINTR) {
             continue;
         }

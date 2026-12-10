@@ -51,7 +51,10 @@ alm-tcc -nostdlib -Wl,-Ttext=0x80800000 -Wl,-Tdata=0x80001000 -o place.elf place
 echo "passed: the headers and the library of a moved compiler"
 
 cat > host.c <<'END'
-#if defined __linux__ || defined __linux || defined __APPLE__ || defined _WIN32
+#ifndef __alm__
+#error missing Alm target macro
+#endif
+#if defined unix || defined __unix || defined __unix__ || defined __FreeBSD__ || defined __linux__ || defined __linux || defined __APPLE__ || defined _WIN32
 #error a macro of the host
 #endif
 END

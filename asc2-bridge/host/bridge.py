@@ -33,7 +33,6 @@ import argparse
 import csv
 import difflib
 import errno
-import fcntl
 import glob
 import os
 import re
@@ -42,10 +41,18 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import termios
 import time
-import tty
 import zlib
+
+if os.name == "nt":
+    import ctypes
+    import msvcrt
+    import serial
+    from serial.tools import list_ports
+else:
+    import fcntl
+    import termios
+    import tty
 
 MONITOR_KEY = b"\x01"
 PROMPT = b"\r\nbridge> " # what the monitor prints when it has got its key
@@ -60,33 +67,50 @@ class BridgeError(Exception):
     pass
 
 
+def pico_ports():
+    if os.name == "nt":
+        return sorted(p.device for p in list_ports.comports() if p.vid == 0x2e8a)
+    if sys.platform.startswith("linux"):
+        return sorted(glob.glob("/dev/serial/by-id/usb-Raspberry_Pi_Pico*"))
+    return sorted(glob.glob(PORTS))
+
+
 class Bridge:
     def __init__(self, port=None):
         if port is None:
-            ports = sorted(glob.glob(PORTS))
+            ports = pico_ports()
             if len(ports) != 1:
                 raise BridgeError(f"Expected one serial port of a Pico, found {ports}")
             port = ports[0]
-        self.fd = os.open(port, os.O_RDWR | os.O_NOCTTY)
-        # TCSANOW: the default, TCSAFLUSH, drops what the bridge sent as the port
-        # opened, such as its line on a failed test of the wires
-        # A port that goes as it is set up, as after a restart of the Pico, is a BridgeError, which a wait
-        # for the board goes on through; termios.error is no OSError
-        try:
-            tty.setraw(self.fd, termios.TCSANOW)
-            attrs = termios.tcgetattr(self.fd)
-            attrs[4] = attrs[5] = termios.B115200
-            termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
-        except termios.error as error:
-            os.close(self.fd)
-            raise BridgeError(f"The serial port {port} could not be set up: {error}") from None
+        if os.name == "nt":
+            self.serial = serial.Serial(port, 115200, timeout=0, write_timeout=30)
+        else:
+            self.fd = os.open(port, os.O_RDWR | os.O_NOCTTY)
+            # TCSANOW: the default, TCSAFLUSH, drops what the bridge sent as the port
+            # opened, such as its line on a failed test of the wires
+            # A port that goes as it is set up, as after a restart of the Pico, is a BridgeError, which a wait
+            # for the board goes on through; termios.error is no OSError
+            try:
+                tty.setraw(self.fd, termios.TCSANOW)
+                attrs = termios.tcgetattr(self.fd)
+                attrs[4] = attrs[5] = termios.B115200
+                termios.tcsetattr(self.fd, termios.TCSANOW, attrs)
+            except termios.error as error:
+                os.close(self.fd)
+                raise BridgeError(f"The serial port {port} could not be set up: {error}") from None
         self.buf = b""     # bytes that have come and are not looked at yet
         self.printed = b"" # bytes that the program printed before a command of the monitor
 
     def close(self):
-        os.close(self.fd)
+        if os.name == "nt":
+            self.serial.close()
+        else:
+            os.close(self.fd)
 
     def receive(self, timeout):
+        if os.name == "nt":
+            self.serial.timeout = timeout
+            return self.serial.read(max(1, self.serial.in_waiting))
         if select.select([self.fd], [], [], timeout)[0]:
             return os.read(self.fd, 65536)
         return b""
@@ -105,6 +129,9 @@ class Bridge:
         self.printed = b""
 
     def write(self, data):
+        if os.name == "nt":
+            self.serial.write(data)
+            return
         while data:
             data = data[os.write(self.fd, data):]
 
@@ -152,6 +179,18 @@ class Bridge:
     def load(self, path):
         with open(path, "rb") as image_file:
             image = image_file.read()
+        if image.startswith(b"\x7fELF"):
+            with tempfile.TemporaryDirectory() as folder:
+                binary = os.path.join(folder, "program.bin")
+                _, stat = self.must("stat")
+                size = re.search(r"\bram_size=(\d+)\b", stat)
+                # Older bridge firmware reports no capacity and uses the plain image layout.
+                ram = ["--ram", size[1]] if size else []
+                convert = subprocess.run(["asc_elf2fw", *ram, path, binary])
+                if convert.returncode:
+                    raise BridgeError(f"Cannot load {path} as firmware")
+                with open(binary, "rb") as converted:
+                    image = converted.read()
 
         self.buf = b""
         self.write(MONITOR_KEY + f"load {len(image)}\n".encode())
@@ -175,6 +214,14 @@ def show(data):
 
 def terminal(bridge):
     """Joins the keyboard and the screen with the console of the chip until Ctrl-]."""
+    if os.name == "nt":
+        while True:
+            show(bridge.read(0.02))
+            if msvcrt.kbhit():
+                key = msvcrt.getwch()
+                if ord(key) == LEAVE_KEY:
+                    return
+                bridge.write(key.encode())
     stdin = sys.stdin.fileno()
     saved = termios.tcgetattr(stdin)
     try:
@@ -196,6 +243,28 @@ def terminal(bridge):
 
 def relay(bridge):
     """Joins stdin and stdout with the console of the chip, byte for byte, until stdin closes."""
+    if os.name == "nt":
+        import threading
+        from queue import Empty, Queue
+        keys = Queue()
+
+        def read_pipe():
+            while True:
+                data = os.read(sys.stdin.fileno(), 4096)
+                keys.put(data)
+                if not data:
+                    return
+
+        threading.Thread(target=read_pipe, daemon=True).start()
+        while True:
+            show(bridge.read(0.02))
+            try:
+                data = keys.get_nowait()
+            except Empty:
+                continue
+            if not data:
+                return
+            bridge.write(data)
     stdin = sys.stdin.fileno()
     show(bridge.read(0))
     while True:
@@ -599,7 +668,11 @@ def move_disk(port, direction, image, expected=None, where=None):
                     sync_to_disk(done.fileno())
                 if os.path.exists(image):
                     shutil.copymode(image, saved)
-                os.replace(saved, image)
+                if os.name == "nt":
+                    if not ctypes.windll.kernel32.MoveFileExW(saved, image, 0x9):
+                        raise ctypes.WinError()
+                else:
+                    os.replace(saved, image)
             except BaseException as error:
                 # a stop by the user here keeps the read too; a rename that has happened left no read behind
                 if not os.path.exists(saved):
@@ -611,6 +684,8 @@ def move_disk(port, direction, image, expected=None, where=None):
                     raise
                 raise BridgeError(f"{image} could not be replaced: {error}\nThe disk was read whole and is kept in {kept}") from None
             saved = None
+            if os.name == "nt":
+                return
             try:
                 folder = os.open(image_folder(image), os.O_RDONLY)
                 try:
@@ -641,7 +716,7 @@ def sync_to_disk(fd):
     drive's own cache, with F_FULLFSYNC, which asks the drive to write its cache too. Where the file system
     does not offer F_FULLFSYNC, fsync does what it can; any other error of F_FULLFSYNC, as of the device,
     is raised."""
-    if hasattr(fcntl, "F_FULLFSYNC"):
+    if os.name != "nt" and hasattr(fcntl, "F_FULLFSYNC"):
         try:
             fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
             return
@@ -686,7 +761,7 @@ def wait_for_board(port, board):
     end = time.time() + RESTART_SECONDS
     while time.time() < end:
         time.sleep(0.5)
-        if port is None and len(glob.glob(PORTS)) != 1:
+        if port is None and len(pico_ports()) != 1:
             continue
         # The port may come and go meanwhile: Bridge then fails with either error, and the wait goes on
         try:

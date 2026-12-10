@@ -1943,7 +1943,7 @@ static void monitor_stat(void)
            (unsigned long) own_us[OWN_KIND_READ], (unsigned long) own_us[OWN_KIND_WRITE], (unsigned long) own_us[OWN_KIND_STAGE],
            (unsigned long) forward_us);
 #endif
-    printf("\n");
+    printf(" ram_size=%lu\n", (unsigned long) bridge.ram_size);
 }
 
 static void monitor_trace(void)

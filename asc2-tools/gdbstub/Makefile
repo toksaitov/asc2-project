@@ -8,16 +8,20 @@ REFTRACE = ../reftrace/asc_reftrace
 BUILD_DIR = build
 RAM_SIZE_8M = 0x800000
 
+ifeq ($(OS),Windows_NT)
+LDLIBS=-lws2_32
+endif
+
 .PHONY: all check clean
 
 all: asc_gdb asc_gdb_8m
 
-asc_gdb: asc_gdb.c rsp.h ../reftrace/trace_common.h ../../asc2-emulated/asc.h
-	$(CC) $(CFLAGS) -o $@ $<
+asc_gdb: asc_gdb.c rsp.h transport.h ../../asc2-emulated/program_dir.h ../reftrace/trace_common.h ../../asc2-emulated/asc.h ../../asc2-emulated/firmware_elf.h
+	$(CC) $(CFLAGS) -o $@ $< $(LDLIBS)
 
-asc_gdb_8m: asc_gdb.c rsp.h ../reftrace/trace_common.h ../../asc2-emulated/asc.h
+asc_gdb_8m: asc_gdb.c rsp.h transport.h ../../asc2-emulated/program_dir.h ../reftrace/trace_common.h ../../asc2-emulated/asc.h ../../asc2-emulated/firmware_elf.h
 	$(CC) $(CFLAGS) -O2 -DRAM_SIZE=$(RAM_SIZE_8M) \
-	    -DPROGRAM_NAME='"asc_gdb_8m"' -o $@ $<
+	    -DPROGRAM_NAME='"asc_gdb_8m"' -o $@ $< $(LDLIBS)
 
 $(ASA):
 	$(MAKE) -C ../../asc2-assembler all

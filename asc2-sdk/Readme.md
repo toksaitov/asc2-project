@@ -1,19 +1,18 @@
-ASC2 SDK Packages
-=================
+Building the ASC2 SDK
+=====================
 
-This directory builds the SDK packages for ASC2. For downloads and the current release status, see [Getting Started](../Readme.md#software-development-kit). If you have unpacked a package, follow its `Readme.md`. The source of that guide is [Guide.md](Guide.md).
+The [user guide](Guide.md) becomes `Readme.md` at the top of each archive. The [release notes](Release.md) supply the body of the GitHub release. The release job fills in the six download links.
 
-## Building the Linux Packages
+## Build
 
-The [SDK workflow](../.github/workflows/sdk.yaml) builds the host programs on x86-64 and 64-bit Arm in the environment defined by [linux/Containerfile](linux/Containerfile). The x86-64 build also makes the Alm libraries, kernels, and disks used by both packages.
+The [workflow](../.github/workflows/sdk.yaml) builds native host programs on Linux, macOS and Windows. Linux builds use the AlmaLinux 8 image in `linux/Containerfile`. The x86-64 Linux builder also produces the Alm libraries, kernels and disk images. The board builder compiles the frozen chip sources for the Tang Nano 20K and the bridge firmware with the Pico SDK.
 
-In a fresh checkout inside the x86-64 build container, run these commands from the root of the repository:
+From a Git checkout on the Linux x86-64 builder, `make` copies the tracked source files into a fresh build tree. Existing compiler configurations and objects in the checkout do not enter this build. The finished kit, archive, parts and sources go in `build`.
 
-```sh
-make -C asc2-sdk llvm gcc gdb qemu tools alm
-make -C asc2-sdk collect audit archive
-```
+The Makefile installs each component under `build/parts`. The host targets are `llvm`, `gcc`, `gdb`, `qemu`, `tools` and `runtime`. The shared targets are `alm` and `boards`. Run `make collect audit archive` with all parts present. The archive contains one directory named `asc2-sdk`.
 
-The [Makefile](Makefile) stages each part in `build/parts/` under this directory. `collect` assembles `build/asc2-sdk/`, `audit` checks its Linux binaries, and `archive` writes the `.tar.xz` file in `build/`. The workflow shows how the Arm package takes the Alm files from the x86-64 build.
+The kit builds CPython from its source archive on Linux and macOS and uses the embeddable distribution on Windows. Both and their SHA-256 checksums come from the [Python release](https://www.python.org/downloads/release/python-31411/).
 
-[libs.sh](libs.sh) builds the host libraries and GNU Make. [examples/](examples/) holds the sample programs. The collection step adds the first assembly program from [asc2-firmware/hello.s](../asc2-firmware/hello.s). [check.c](check.c) builds and runs the examples from the unpacked package.
+## Check
+
+On a clean machine unpack the archive in a path containing a space, set up the terminal as the user guide describes and run `asc2-sdk-check`. It builds the examples in a temporary directory and checks compiler output, guest sessions and both debuggers. A nonzero exit means a check failed. The release workflow also runs the platform suites against the Linux SDK.

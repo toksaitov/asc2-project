@@ -1,0 +1,25 @@
+name: Prepare SDK builder
+description: Select the native toolchain or the Linux baseline container.
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: docker build -t asc2-sdk-linux -f asc2-sdk/linux/Containerfile asc2-sdk/linux
+    - if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        brew install autoconf automake bison flex gnu-tar ninja pkgconf python@3.13 texinfo verilator xz
+        echo "$(brew --prefix python@3.13)/libexec/bin" >> "$GITHUB_PATH"
+        for name in bison flex gnu-tar texinfo; do echo "$(brew --prefix "$name")/bin" >> "$GITHUB_PATH"; done
+        echo MACOSX_DEPLOYMENT_TARGET=14.0 >> "$GITHUB_ENV"
+    - if: runner.os == 'Windows'
+      uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c
+      with:
+        msystem: ${{ runner.arch == 'ARM64' && 'CLANGARM64' || 'CLANG64' }}
+        update: true
+        install: base-devel autoconf automake bison diffutils flex git make patch texinfo xz
+        pacboy: >-
+          clang:p cmake:p expat:p gettext:p glib2:p gmp:p libffi:p libftdi:p libusb:p libxml2:p
+          lld:p llvm:p make:p mpc:p mpfr:p ninja:p pcre2:p pdcurses:p pixman:p pkgconf:p
+          python:p python-pip:p verilator:p zlib:p

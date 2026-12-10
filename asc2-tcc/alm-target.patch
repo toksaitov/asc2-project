@@ -70,17 +70,38 @@
  #endif
  
  #ifdef TCC_TARGET_PE
-@@ -817,7 +859,8 @@
+@@ -813,7 +855,7 @@
+ # ifdef TCC_TARGET_X86_64
+     tcc_define_symbol(s, "_WIN64", NULL);
+ # endif
+-#else
++#elif !defined TCC_TARGET_ALM
      tcc_define_symbol(s, "__unix__", NULL);
      tcc_define_symbol(s, "__unix", NULL);
      tcc_define_symbol(s, "unix", NULL);
--# if defined(__linux__)
-+    /* a compiler for Alm defines the same macros on every host */
-+# if defined(__linux__) && !defined TCC_TARGET_ALM
-     tcc_define_symbol(s, "__linux__", NULL);
-     tcc_define_symbol(s, "__linux", NULL);
- # endif
-@@ -1341,6 +1384,9 @@
+@@ -974,9 +1016,21 @@
+     /* add libc crt1/crti objects */
+     if ((output_type == TCC_OUTPUT_EXE || output_type == TCC_OUTPUT_DLL) &&
+         !s->nostdlib) {
++#ifdef TCC_TARGET_ALM
++        tcc_add_crt(s, "start.o");
++        if (!s->has_text_addr) {
++            s->has_text_addr = 1;
++            s->text_addr = 0x80800000;
++        }
++        if (!s->has_data_addr) {
++            s->has_data_addr = 1;
++            s->data_addr = 0x80001000;
++        }
++#else
+         if (output_type != TCC_OUTPUT_DLL)
+             tcc_add_crt(s, "crt1.o");
+         tcc_add_crt(s, "crti.o");
++#endif
+     }
+ #endif
+     return 0;
+@@ -1341,6 +1395,9 @@
                  || link_option(option, "Ttext=", &p)) {
              s->text_addr = strtoull(p, &end, 16);
              s->has_text_addr = 1;
@@ -117,37 +138,37 @@
  # if defined __x86_64__ || defined _AMD64_
  #  define TCC_TARGET_X86_64
  # elif defined __arm__
-@@ -334,6 +335,10 @@
- # include "coff.h"
+@@ -335,6 +336,10 @@
  # include "c67-gen.c"
  # include "c67-link.c"
-+#endif
+ #endif
 +#ifdef TCC_TARGET_ALM
 +# include "alm-gen.c"
 +# include "alm-link.c"
- #endif
++#endif
  #undef TARGET_DEFS_ONLY
  
+ /* -------------------------------------------- */
 @@ -343,13 +348,19 @@
  # define ELFCLASSW ELFCLASS64
  # define ElfW(type) Elf##64##_##type
  # define ELFW(type) ELF##64##_##type
--# define ElfW_Rel ElfW(Rela)
--# define SHT_RELX SHT_RELA
--# define REL_SECTION_FMT ".rela%s"
- #else
- # define ELFCLASSW ELFCLASS32
- # define ElfW(type) Elf##32##_##type
- # define ELFW(type) ELF##32##_##type
++#else
++# define ELFCLASSW ELFCLASS32
++# define ElfW(type) Elf##32##_##type
++# define ELFW(type) ELF##32##_##type
 +#endif
 +/* A relocation record of Alm carries its addend, as on the 64-bit
 +   targets: the 16-bit immediate field of an instruction has no room for
 +   the addend of a 32-bit address. */
 +#if PTR_SIZE == 8 || defined TCC_TARGET_ALM
-+# define ElfW_Rel ElfW(Rela)
-+# define SHT_RELX SHT_RELA
-+# define REL_SECTION_FMT ".rela%s"
-+#else
+ # define ElfW_Rel ElfW(Rela)
+ # define SHT_RELX SHT_RELA
+ # define REL_SECTION_FMT ".rela%s"
+ #else
+-# define ELFCLASSW ELFCLASS32
+-# define ElfW(type) Elf##32##_##type
+-# define ELFW(type) ELF##32##_##type
  # define ElfW_Rel ElfW(Rel)
  # define SHT_RELX SHT_REL
  # define REL_SECTION_FMT ".rel%s"
@@ -162,7 +183,25 @@
  
 --- a/tccelf.c
 +++ b/tccelf.c
-@@ -1708,7 +1708,13 @@
+@@ -1191,6 +1191,10 @@
+     tcc_add_pragma_libs(s1);
+     /* add libc */
+     if (!s1->nostdlib) {
++#ifdef TCC_TARGET_ALM
++        tcc_add_crt(s1, "console.o");
++        tcc_add_support(s1, TCC_LIBTCC1);
++#else
+         tcc_add_library_err(s1, "c");
+ #ifdef TCC_LIBGCC
+         if (!s1->static_link) {
+@@ -1204,5 +1208,6 @@
+         /* add crt end if not memory output */
+         if (s1->output_type != TCC_OUTPUT_MEMORY)
+             tcc_add_crt(s1, "crtn.o");
++#endif
+     }
+ }
+@@ -1708,7 +1713,13 @@
              ph->p_memsz = addr - ph->p_vaddr;
              ph++;
              if (j == 0) {

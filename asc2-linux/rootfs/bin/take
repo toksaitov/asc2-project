@@ -24,12 +24,26 @@ if [ ! -r $disk/almda1/start ]; then
     exit 1
 fi
 
-first=$((($(cat $disk/almda1/start) + $(cat $disk/almda1/size)) / 8))
-count=$(($(cat $disk/size) / 8 - first))
-if [ $count -le 0 ]; then
+start=$(cat "$disk/almda1/start")
+length=$(cat "$disk/almda1/size")
+total=$(cat "$disk/size")
+if [ $(((start + length) % 8)) -ne 0 ] || [ $((total % 8)) -ne 0 ]; then
+    echo "take: incomplete disk sector" >&2
+    exit 1
+fi
+first=$(((start + length) / 8))
+count=$((total / 8 - first))
+if [ "$count" -le 0 ]; then
     echo "take: the disk holds nothing after its file system" >&2
     exit 1
 fi
 
-dd if=/dev/almda of="$1" bs=4096 skip=$first count=$count 2> /dev/null
-chmod 755 "$1"
+case $1 in ''|.|..|*/*) echo "take: give a file name" >&2; exit 2 ;; esac
+[ ! -d "./$1" ] || exit 1
+temp=$(mktemp "./.take.XXXXXX")
+trap 'rm -f "$temp"' EXIT
+trap 'exit 1' HUP INT TERM
+dd if=/dev/almda of="$temp" bs=4096 skip="$first" count="$count"
+[ "$(wc -c < "$temp")" -eq $((count * 4096)) ] || { echo "take: short read" >&2; exit 1; }
+chmod 755 "$temp"
+mv -f "$temp" "./$1"

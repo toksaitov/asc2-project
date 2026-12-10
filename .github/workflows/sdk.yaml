@@ -1,144 +1,268 @@
 name: sdk
 on:
   push:
-    branches: [sdk]
-    paths:
-      - .github/workflows/sdk.yaml
-      - folders.mk
-      - asc2-assembler/**
-      - asc2-emulated/**
-      - asc2-firmware/**
-      - asc2-gcc/**
-      - asc2-gdb/**
-      - asc2-linux/**
-      - asc2-llvm/**
-      - asc2-musl/**
-      - asc2-qemu/**
-      - asc2-rach2/**
-      - asc2-sdk/**
-      - asc2-tcc/**
-      - asc2-tests/c/**
-      - asc2-tools/**
-      - asc2-xv6/**
-      # A change of documents alone builds nothing
-      - '!**.md'
+    branches: [sdk, main]
+    tags: ['sdk-pre-*']
+    paths: ['asc2-*/**', 'folders.mk', 'chip.mk', '.github/workflows/sdk.yaml', '.github/actions/sdk-host/**']
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to a branch stops the run of the older one
-concurrency:
-  group: sdk-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  # The programs of each Linux host, built in the container of AlmaLinux 8
-  # by `asc2-sdk/Makefile`, and on x86-64 the Alm side, which every package
-  # shares. Each job hands on its parts as one archive.
-  build-linux:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.number.outputs.version }}
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - id: number
+        run: echo "version=$(git log -1 --format=%cd --date=format:%Y.%m.%d).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.host }}
+    needs: version
     strategy:
       fail-fast: false
-      matrix:
+      matrix: &hosts
         include:
-          - host: linux-x86_64
-            runner: ubuntu-24.04
-            parts: llvm gcc gdb qemu tools alm
-          - host: linux-arm64
-            runner: ubuntu-24.04-arm
-            parts: llvm gcc gdb qemu tools
+          - {host: linux-x86_64, runner: ubuntu-24.04, shell: bash}
+          - {host: linux-arm64, runner: ubuntu-24.04-arm, shell: bash}
+          - {host: macos-x86_64, runner: macos-15-intel, shell: bash}
+          - {host: macos-arm64, runner: macos-15, shell: bash}
+          - {host: windows-x86_64, runner: windows-2025, shell: 'msys2 {0}'}
+          - {host: windows-arm64, runner: windows-11-arm, shell: 'msys2 {0}'}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 330
+    timeout-minutes: 355
     steps:
-      # The builds take more room than a runner has free: the tools of
-      # other languages go
-      - name: Make room on the disk
+      - name: Preserve source line endings
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - *checkout
+      - &chip
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: toksaitov/ttsky26e-almurut2
+          ref: 43848755c75f1fed277888fd7772afdc19518294
+          path: _chip
+          persist-credentials: false
+      - if: runner.os == 'Linux'
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
-
-      - name: Checkout the platform
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      # The archives of the sources, as the Makefiles download them, are
-      # kept between runs; the key changes when a version does
-      - name: Keep the downloaded archives
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - &setup
+        uses: ./.github/actions/sdk-host
+      - name: Record the build tools
+        id: toolchain
+        shell: ${{ matrix.shell }}
+        run: |
+          case "$RUNNER_OS" in
+          Linux) docker image inspect asc2-sdk-linux --format '{{.Id}}' > image-id
+                 docker image inspect almalinux:8 --format '{{join .RepoDigests " "}}' > toolchain.txt
+                 docker run --rm asc2-sdk-linux rpm -qa | sort >> toolchain.txt ;;
+          macOS) sw_vers > toolchain.txt; xcodebuild -version >> toolchain.txt; brew list --versions >> toolchain.txt ;;
+          Windows) pacman -Q > toolchain.txt ;;
+          esac
+          echo "key=$(git hash-object toolchain.txt)" >> "$GITHUB_OUTPUT"
+      - name: Fingerprint the native tools
+        id: native
+        shell: bash
+        env:
+          INPUTS: ${{ hashFiles('asc2-llvm/**', 'asc2-gcc/**', 'asc2-gdb/**', 'asc2-qemu/**', 'asc2-sdk/Makefile', 'asc2-sdk/libs.sh', 'asc2-sdk/linux/**', 'asc2-sdk/build-host.sh', 'asc2-emulated/program_dir.h', 'asc2-emulated/win_process.h', 'folders.mk', '.github/actions/sdk-host/**') }}
+        run: echo "key=native-4-${{ matrix.host }}-${{ steps.toolchain.outputs.key }}-$INPUTS" >> "$GITHUB_OUTPUT"
+      - name: Keep native libraries and GNU Make
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: asc2-sdk/build/libs
+          key: libs-1-${{ matrix.host }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('asc2-sdk/libs.sh', 'asc2-sdk/Makefile', 'asc2-qemu/libraries.mk', 'asc2-sdk/linux/**', '.github/actions/sdk-host/**') }}
+      - name: Keep installed compilers, debuggers and QEMU
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
+            asc2-sdk/build/parts/llvm
+            asc2-sdk/build/parts/gcc
+            asc2-sdk/build/parts/gdb
+            asc2-sdk/build/parts/qemu
             asc2-sdk/build/dist
             asc2-llvm/build/dist
             asc2-gcc/build/dist
             asc2-gdb/build/dist
             asc2-qemu/build/dist
+          key: ${{ steps.native.outputs.key }}
+      - name: Keep the in-tree compilers that build guest libraries and kernels
+        if: matrix.host == 'linux-x86_64'
+        id: guest_compilers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            asc2-llvm/build/bin
+            asc2-llvm/build/lib/*.so*
+            asc2-llvm/build/lib/clang
+            asc2-gcc/build/install
+          key: guests-${{ steps.native.outputs.key }}
+      - name: Keep the guest libraries, kernels and disks
+        if: matrix.host == 'linux-x86_64'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            asc2-sdk/build/parts/alm
             asc2-musl/build/dist
             asc2-linux/build/dist
             asc2-linux/rootfs/build/dist
-          key: dist-${{ hashFiles('asc2-sdk/libs.sh', 'asc2-*/Makefile', 'asc2-linux/rootfs/Makefile') }}
-          restore-keys: dist-
-
-      - name: Build the container
-        run: docker build -t asc2-sdk-linux -f asc2-sdk/linux/Containerfile asc2-sdk/linux
-
-      - name: Build the parts
+          key: alm-${{ steps.native.outputs.key }}-${{ hashFiles('asc2-assembler/**', 'asc2-rach2/**', 'asc2-demos/**', 'asc2-musl/**', 'asc2-linux/**', 'asc2-xv6/**', 'asc2-tcc/**', 'asc2-tests/linux-mmu/**', 'asc2-tests/c/**', 'asc2-emulated/*.h', 'asc2-tools/elf2fw/**', 'asc2-tools/krffs/**') }}
+      - name: Compile the host tools
+        shell: ${{ matrix.shell }}
+        env:
+          HOST: ${{ matrix.host }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          docker run --rm -v "$PWD:/w" -w /w asc2-sdk-linux \
-              make -C asc2-sdk ${{ matrix.parts }} JOBS=$(nproc)
+          if test "$RUNNER_OS" = Linux; then
+            docker run --rm -v "$PWD:/w" -w /w -e SDK_JOBS="$(nproc)" asc2-sdk-linux \
+                sh asc2-sdk/build-host.sh build "$HOST" "$VERSION" "$GITHUB_SHA"
+            sudo chown -R "$(id -u):$(id -g)" asc2-sdk/build
+          else
+            sh asc2-sdk/build-host.sh build "$HOST" "$VERSION" "$GITHUB_SHA"
+          fi
+          cp toolchain.txt asc2-sdk/build/parts/runtime/licenses/
+          if test -f image-id; then cp image-id asc2-sdk/build/parts/runtime/licenses/; fi
+          python3 asc2-sdk/transfer.py pack asc2-sdk/build/parts host.tar llvm gcc gdb qemu tools runtime
+      - name: Keep the Windows x86-64 GCC for Arm fallback
+        if: matrix.host == 'windows-x86_64'
+        shell: msys2 {0}
+        run: python3 asc2-sdk/transfer.py pack asc2-sdk/build/fallback gcc.tar gcc
+      - if: matrix.host == 'windows-x86_64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: gcc-x86_64, path: 'gcc.*', retention-days: 3}
+      - name: Run the component checks
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if test "$RUNNER_OS" = Linux; then
+            docker run --rm -v "$PWD:/w" -w /w asc2-sdk-linux sh -ec \
+              'make -C asc2-tcc check; make -C asc2-tools/krffs check; make -C asc2-tools/gdbstub check'
+          else
+            make -C asc2-tcc check
+            make -C asc2-tools/krffs check
+            make -C asc2-tools/gdbstub check
+          fi
+      - name: Pack the target libraries, kernels and disks
+        if: matrix.host == 'linux-x86_64'
+        run: python3 asc2-sdk/transfer.py pack asc2-sdk/build/parts alm.tar alm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: matrix.host == 'linux-x86_64'
+        with: {name: target-alm, path: 'alm.*', retention-days: 3}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: 'parts-${{ matrix.host }}', path: 'host.*', retention-days: 3}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: 'sources-${{ matrix.host }}', path: asc2-sdk/build/sources, compression-level: 0, retention-days: 7}
 
-      - name: Pack the parts
-        run: tar -C asc2-sdk/build/parts -cf parts-${{ matrix.host }}.tar .
-
-      - name: Hand on the parts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+  boards:
+    name: Build Tang designs and bridge firmware
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *chip
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          name: parts-${{ matrix.host }}
-          path: parts-${{ matrix.host }}.tar
-          retention-days: 3
+          repository: raspberrypi/pico-sdk
+          ref: '2.3.1'
+          path: _pico
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: {name: target-alm}
+      - name: Prepare the board toolchain
+        id: board_tools
+        run: |
+          python3 asc2-sdk/transfer.py unpack asc2-sdk/build/parts alm.tar
+          sudo apt-get update -q
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib ninja-build libusb-1.0-0-dev
+          python3 -m venv "$RUNNER_TEMP/apio"
+          . "$RUNNER_TEMP/apio/bin/activate"
+          pip install 'apio==1.6.0'
+          { arm-none-eabi-gcc --version; cmake --version; pip freeze; } > board.versions
+          echo "key=$(git hash-object board.versions)" >> "$GITHUB_OUTPUT"
+          echo "APIO_HOME=$RUNNER_TEMP/board-apio" >> "$GITHUB_ENV"
+      - name: Keep Apio's FPGA tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/board-apio
+          key: apio-linux-1.6.0-${{ steps.board_tools.outputs.key }}
+      - name: Keep the compiled board files
+        id: boards_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: asc2-sdk/build/parts/boards
+          key: boards-2-${{ steps.board_tools.outputs.key }}-${{ hashFiles('asc2-bridge/firmware/**', 'asc2-targets/**', 'chip.mk', 'asc2-sdk/boards.py', '.github/workflows/sdk.yaml', 'alm.sha256') }}
+      - name: Build the common board files
+        if: steps.boards_cache.outputs.cache-hit != 'true'
+        run: |
+          . "$RUNNER_TEMP/apio/bin/activate"
+          apio packages install
+          PICO_SDK_PATH="$PWD/_pico" make -C asc2-sdk boards CHIP_DIR="$PWD/_chip"
+      - name: Pack the board files and corresponding sources
+        run: |
+          mkdir sources
+          git archive --prefix=asc2-project/ --format=tar.gz -o "sources/platform-$GITHUB_SHA.tar.gz" HEAD
+          git -C _chip archive --prefix=ttsky26e-almurut2/ --format=tar.gz -o "$PWD/sources/frozen-chip.tar.gz" HEAD
+          tar --exclude=.git -czf sources/pico-sdk-2.3.1-with-dependencies.tar.gz _pico
+          licenses="$PWD/asc2-sdk/build/parts/boards/licenses"
+          cp board.versions "$licenses/"
+          (cd sources && sha256sum *.tar.gz) > "$licenses/board-sources.sha256"
+          python3 asc2-sdk/transfer.py pack asc2-sdk/build/parts boards.tar boards
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: target-boards, path: 'boards.*', retention-days: 3}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: sources-targets, path: sources, compression-level: 0, retention-days: 7}
 
-  # The folder of each Linux package from its parts and the Alm side: its
-  # audit, and its archive
-  package-linux:
-    needs: build-linux
+  package:
+    name: Package ${{ matrix.host }}
+    needs: [version, boards]
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - host: linux-x86_64
-            runner: ubuntu-24.04
-          - host: linux-arm64
-            runner: ubuntu-24.04-arm
+      matrix: *hosts
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
-      - name: Checkout the platform
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Take the parts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          pattern: parts-*
-
-      # The version is the date of the commit and the number of the run
-      - name: Collect, audit and pack the package
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - *checkout
+      - *setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: {name: 'parts-${{ matrix.host }}'}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: {pattern: 'target-*', merge-multiple: true}
+      - if: matrix.host == 'windows-arm64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: {name: gcc-x86_64}
+      - name: Collect, audit and archive
+        shell: ${{ matrix.shell }}
+        env:
+          HOST: ${{ matrix.host }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          mkdir -p asc2-sdk/build/parts
-          tar -C asc2-sdk/build/parts -xf parts-${{ matrix.host }}/parts-${{ matrix.host }}.tar
-          tar -C asc2-sdk/build/parts -xf parts-linux-x86_64/parts-linux-x86_64.tar ./alm
-          version=$(git log -1 --format=%cd --date=format:%Y.%m.%d).${{ github.run_number }}
-          make -C asc2-sdk collect audit archive VERSION=$version COMMIT=${{ github.sha }}
+          for part in host alm boards; do python3 asc2-sdk/transfer.py unpack asc2-sdk/build/parts "$part.tar"; done
+          if test -f asc2-sdk/build/parts/gcc/use-x64-gcc; then
+            rm -rf "$PWD/asc2-sdk/build/parts/gcc"
+            python3 asc2-sdk/transfer.py unpack asc2-sdk/build/parts gcc.tar
+            echo windows-x86_64 > asc2-sdk/build/parts/gcc/licenses/gcc-host
+          fi
+          if test "$RUNNER_OS" = Linux; then
+            docker run --rm -v "$PWD:/w" -w /w asc2-sdk-linux sh asc2-sdk/build-host.sh package "$HOST" "$VERSION" "$GITHUB_SHA"
+          else
+            sh asc2-sdk/build-host.sh package "$HOST" "$VERSION" "$GITHUB_SHA"
+          fi
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: 'sources-dll-${{ matrix.host }}', path: asc2-sdk/build/sources, compression-level: 0, retention-days: 7}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: 'sdk-${{ matrix.host }}', path: 'asc2-sdk/build/asc2-sdk-*.*', compression-level: 0, retention-days: 7}
 
-      - name: Hand on the package
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: sdk-${{ matrix.host }}
-          path: asc2-sdk/build/asc2-sdk-*.tar.xz
-          compression-level: 0
-          retention-days: 7
-
-  # The check of each package on the systems it serves, each in a container
-  # of its own, as a user without rights, with a PATH of the system's
-  # folders and the package's `bin` alone. The package is unpacked into a
-  # folder with a space in its name.
   check-linux:
-    needs: package-linux
+    name: Check ${{ matrix.system }} (${{ matrix.host }})
+    needs: package
     strategy:
       fail-fast: false
       matrix:
@@ -174,12 +298,13 @@ jobs:
           docker run --rm --user 1000:1000 --env HOME=/tmp --workdir /tmp \
               --mount "type=bind,src=$RUNNER_TEMP/the sdk,dst=/opt/the sdk,readonly" \
               ${{ matrix.system }} \
-              /bin/sh -c 'PATH="/opt/the sdk/asc2-sdk/bin:/usr/bin:/bin"; export PATH; asc2-sdk-check'
+              /bin/sh -c 'cd "/opt/the sdk/asc2-sdk" && PATH=/usr/bin:/bin && . ./env.sh && cd /tmp && asc2-sdk-check'
 
   # The tree's emulator, C and kernel suites with the tools of the x86-64
   # package, its three compilers and its make among them
   suites:
-    needs: package-linux
+    name: Linux SDK platform suites
+    needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -195,4 +320,128 @@ jobs:
         run: |
           tar -C "$RUNNER_TEMP" -xf asc2-sdk-*.tar.xz
           "$RUNNER_TEMP/asc2-sdk/bin/make" -C asc2-tests SDK="$RUNNER_TEMP/asc2-sdk" \
-              emu-suite c-suite kernel-suite clang-suite gcc-suite
+              emu-suite long-suite c-suite kernel-suite clang-suite gcc-suite
+          "$RUNNER_TEMP/asc2-sdk/bin/asc2-python" -I asc2-bridge/host/steps_test.py "$RUNNER_TEMP/asc2-sdk/lib/asc2/bridge.py" "$RUNNER_TEMP"
+          "$RUNNER_TEMP/asc2-sdk/bin/asc2-python" -I asc2-bridge/host/term_test.py "$RUNNER_TEMP/asc2-sdk/lib/asc2/bridge.py"
+          GCC="$RUNNER_TEMP/asc2-sdk/bin/alm-elf-gcc" LLVM="$RUNNER_TEMP/asc2-sdk/lib/llvm/bin" sh asc2-gcc/test/as.sh
+          (cd asc2-linux/rootfs && python3 take-test.py)
+          cd asc2-tests
+          python3 emulator_disk.py "$RUNNER_TEMP/asc2-sdk/bin/asc" "$RUNNER_TEMP/asc2-sdk/bin/asa"
+
+  check-native:
+    name: Check ${{ matrix.runner }}
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {host: macos-x86_64, runner: macos-15-intel}
+          - {host: macos-arm64, runner: macos-15}
+          - {host: macos-arm64, runner: macos-26}
+          - {host: windows-x86_64, runner: windows-2022}
+          - {host: windows-x86_64, runner: windows-2025}
+          - {host: windows-arm64, runner: windows-11-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: {name: 'sdk-${{ matrix.host }}'}
+      - name: Use the relocated package in sh, Bash and Zsh
+        if: runner.os == 'macOS'
+        run: |
+          tar -xf asc2-sdk-*.tar.xz
+          mv asc2-sdk "$RUNNER_TEMP/student kit"
+          for shell in sh bash zsh; do
+            /usr/bin/env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$shell" -c \
+              'cd "$1" && . ./env.sh && cd / && alm-clang --version' check "$RUNNER_TEMP/student kit"
+          done
+          cd "$RUNNER_TEMP/student kit"
+          PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          . ./env.sh
+          cd "$RUNNER_TEMP"
+          asc2-sdk-check
+          cd "$GITHUB_WORKSPACE"
+          GCC="$RUNNER_TEMP/student kit/bin/alm-elf-gcc" LLVM="$RUNNER_TEMP/student kit/lib/llvm/bin" sh asc2-gcc/test/as.sh
+          cd asc2-tests
+          asc2-python emulator_disk.py "$RUNNER_TEMP/student kit/bin/asc" "$RUNNER_TEMP/student kit/bin/asa"
+      - name: Extract the Windows zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Expand-Archive (Get-Item asc2-sdk-*.zip) -DestinationPath .
+          Move-Item asc2-sdk "$env:RUNNER_TEMP\student kit"
+      - name: Use Command Prompt
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          set "PATH=%SystemRoot%\System32;%SystemRoot%"
+          cd /d "%RUNNER_TEMP%\student kit"
+          call env.cmd || exit /b 1
+          cd /d "%RUNNER_TEMP%"
+          asc2-sdk-check
+      - name: Use PowerShell
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          Set-Location -LiteralPath "$env:RUNNER_TEMP\student kit"
+          .\env.ps1
+          Set-Location -LiteralPath $env:RUNNER_TEMP
+          asc2-sdk-check
+          exit $LASTEXITCODE
+
+  check-apio:
+    name: Rebuild Tang designs (${{ matrix.host }})
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {host: linux-x86_64, runner: ubuntu-24.04}
+          - {host: macos-arm64, runner: macos-15}
+          - {host: windows-x86_64, runner: windows-2025}
+          - {host: windows-arm64, runner: windows-11-arm}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: {name: 'sdk-${{ matrix.host }}'}
+      - shell: bash
+        run: |
+          if test "$RUNNER_OS" = Windows; then
+            powershell -NoProfile -Command 'Expand-Archive (Get-Item asc2-sdk-*.zip) .'
+          else
+            tar -xf asc2-sdk-*.tar.xz
+          fi
+          mv asc2-sdk "student kit"
+          cd "student kit"
+          export PATH="$PWD/bin:$PATH"
+          apio packages install
+          test -d lib/apio/packages
+          for design in boards/tang-20k boards/tang-20k-8m; do
+            apio build -p "$design"
+            test -s "$design/_build/default/hardware.fs"
+          done
+
+  release:
+    name: Verify and publish the SDK
+    needs: [version, suites, check-linux, check-native, check-apio]
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/sdk-pre-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    concurrency:
+      group: sdk-publication
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: {pattern: 'sdk-*', path: release}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: {pattern: 'sources-*', path: release}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: python3 asc2-sdk/release.py release "$VERSION" "$GITHUB_SHA" "$GITHUB_REF"

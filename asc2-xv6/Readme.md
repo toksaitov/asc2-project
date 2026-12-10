@@ -31,11 +31,11 @@ The kernel takes all the RAM that the bridge reports. A machine with 8 MB, the m
 
 [fs.mk](fs.mk) makes the disk `build/fs.img` from the files that the Makefile names in `FS_FILES`: the `README` of xv6 and the programs of [user/](user/), which [user/Readme.md](user/Readme.md) describes. The first process execs the file `init` of the disk, and the kernel panics with `init exiting` when the disk has none. [mkfs.c](mkfs.c) refuses a file larger than the largest file of the disk, a name empty or longer than 14 characters, the names `.` and `..`, which the root holds already, two files of one name and files that do not fit; the name is the last part of the path without a leading `_`. It writes the disk to a file `mkfs.XXXXXX` that `mkstemp` makes in the directory of the output, and renames that file to the output when the disk is complete. A run that fails removes the file and leaves the old disk as it was.
 
-The emulator with a screen runs the same image once it is built with 8 MB:
+The emulator with a screen runs the same image with 8 MB of RAM:
 
 ```bash
-make -C ../asc2-emulated -B RAM_SIZE=0x800000
-../asc2-emulated/asc -d build/fs.img build/xv6.bin
+make -C ../asc2-emulated asc
+../asc2-emulated/asc --ram 8M -d build/fs.img build/xv6.bin
 ```
 
 ## Machine Under the Kernel

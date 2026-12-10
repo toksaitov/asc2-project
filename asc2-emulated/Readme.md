@@ -10,14 +10,16 @@ This directory contains the emulator of ASC2 in C: the whole computer, the Almur
 
 ```bash
 make
-./asc [-p] [-k] [-d disk_file] path_to_binary
+./asc [--console] [--ram size] [-p] [-k] [-d disk_file] program.elf|image.bin
 ```
 
+* `--console` runs the serial console in the terminal. The default screen also shows the registers.
+* `--ram` sets the amount of RAM, for example `--ram 8M`. The default is 192 KB. In the SDK, `asc --boot rach2`, `asc --boot xv6` and `asc --boot linux` select the memory, loader and disk together.
 * `-p` starts the machine paused.
 * `-k` sends the keys to the keyboard controller. Without it the keys go to the console.
 * `-d` gives the machine a disk. The emulator opens the file for writing and holds an exclusive lock until exit. Guest writes change the mapped file, which the emulator flushes at exit. Use a separate copy to run another machine.
 
-The binary is a firmware image made by the assembler in [../asc2-assembler/](../asc2-assembler/):
+The emulator also accepts a firmware image made by the assembler in [../asc2-assembler/](../asc2-assembler/):
 
 ```bash
 ../asc2-assembler/asa ../asc2-firmware/hello.s ../asc2-firmware/hello
@@ -26,11 +28,7 @@ The binary is a firmware image made by the assembler in [../asc2-assembler/](../
 
 The screen has three panels: the CPU and the devices on the left, the console in the middle, and physical memory on the right. `ctrl+c` exits, and `ctrl+z` pauses or continues. While the machine is paused, `s` runs one instruction, `j` and `k` scroll the memory panel, and `g` and `G` jump to the start of RAM and of the boot ROM.
 
-The machine has 192 KB of RAM. `make` also builds `asc_8m`, the same machine with 8 MB, the most that fit below the boot ROM, which Linux needs. Another amount is set when the emulator is built, in bytes: a multiple of the 4 KB page, up to the 8 MB (`0x800000`). `-B` builds `asc` again though its sources have not changed.
-
-```bash
-make -B RAM_SIZE=0x400000 asc
-```
+The emulator loads a linked firmware ELF or an assembler image. It starts with 192 KB of RAM. Use `--ram 8M` for xv6 or Linux. Sizes are whole 4 KB pages between 8 KB and 8 MB.
 
 `asc` is an `ncurses` program and needs a terminal. Tests and scripts use `../asc2-tools/reftrace/asc_reftrace`, which runs the same [asc.h](asc.h) with no screen.
 

@@ -13,9 +13,9 @@
 # mode), copies
 # the files of Alm into the tree, and compiles it into `build/obj`. The
 # programs are left in `build/obj`; `make install PREFIX=directory` puts
-# them, with the files they read when they run, into a directory that may
-# be moved. glib and pixman are the host's, or are built by deps.mk when
-# the host lacks them.
+# them, with the files they read, in the prefix. The SDK links its host
+# libraries statically. With BUILD_DEPS=yes, the tree build loads glib and
+# pixman from the absolute path of its build/deps directory.
 
 FOLDER_VARIABLES=BUILD DEPS DIST OBJ PREFIX SRC
 include ../folders.mk
@@ -65,7 +65,7 @@ TARGETS=alm-softmmu,alm-linux-user
 PROGRAMS=qemu-system-alm qemu-alm
 else
 TARGETS=alm-softmmu
-PROGRAMS=qemu-system-alm
+PROGRAMS=qemu-system-alm$(if $(filter Windows_NT,$(OS)),.exe)
 endif
 
 # HOST_FLAGS are the options that a package of the SDK adds for its host.
@@ -158,7 +158,7 @@ check: $(OBJ)/.built
 # download them again.
 .PHONY: clean
 clean:
-	rm -rf "$(SRC)" "$(SRC).new" "$(OBJ)" "$(DEPS)" "$(BUILD)/tmp" "$(BUILD)/dot"
+	rm -rf "$(SRC)" "$(SRC).new" "$(OBJ)" "$(DEPS)" "$(BUILD)/tmp" "$(BUILD)/dot" "$(BUILD)/install"
 
 # A removal above puts SRC, OBJ before a "/": an empty one would make it a path from
 # the root, and a space would split it, so each must be one word with no space around it

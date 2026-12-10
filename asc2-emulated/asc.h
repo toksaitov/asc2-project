@@ -55,6 +55,40 @@
 #error "RAM_SIZE must be a multiple of the page size, from two pages to the 8 MB below the boot ROM"
 #endif
 
+/* Host tools reserve the address space once. Only the selected pages are
+   cleared, reported by the bridge, or reachable through the bus. */
+#ifdef ASC_RUNTIME_RAM
+static uint32_t ram_size = RAM_SIZE;
+#undef RAM_SIZE
+#define RAM_SIZE ram_size
+#define RAM_CAPACITY (ROM_BASE - RAM_BASE)
+
+static bool select_ram(const char *size)
+{
+    char *end;
+    unsigned long value = strtoul(size, &end, 10);
+    unsigned long scale = 1;
+    if (*size < '0' || *size > '9') {
+        return false;
+    }
+    if (strcmp(end, "K") == 0 || strcmp(end, "k") == 0) {
+        scale = 1024;
+    } else if (strcmp(end, "M") == 0 || strcmp(end, "m") == 0) {
+        scale = 1024 * 1024;
+    } else if (*end != '\0') {
+        return false;
+    }
+    if (value > RAM_CAPACITY / scale || value * scale < 2 * PAGE_SIZE ||
+        value * scale % PAGE_SIZE != 0) {
+        return false;
+    }
+    ram_size = (uint32_t) (value * scale);
+    return true;
+}
+#else
+#define RAM_CAPACITY RAM_SIZE
+#endif
+
 #define PIC_CMD_IO_PORT  0x20       // interrupt controller's command IO port to configure it
 #define PIC_DATA_IO_PORT 0x21       // interrupt controller's data IO port to query its state or configure it
 #define PIC_LEVEL_LINES  0b00000100 // interrupt lines that are levels: such a line is pending for as long as its device holds it
@@ -564,7 +598,7 @@ typedef struct cpu
 
 typedef struct mem
 {
-    uint8_t ram[RAM_SIZE];   // RAM bytes with indices representing physical addresses from `RAM_BASE`.
+    uint8_t ram[RAM_CAPACITY];   // RAM bytes with indices representing physical addresses from `RAM_BASE`.
     uint8_t rom[ROM_SIZE];   // boot ROM bytes with indices representing physical addresses from `ROM_BASE`.
     uint8_t high[HIGH_SIZE]; // bytes of the RAM in the high page with indices representing physical addresses from `HIGH_BASE`.
 } mem_t;
@@ -3746,6 +3780,8 @@ static void firmware_free(firmware_t *firmware)
     firmware->text_sec_size = 0;
 }
 
+#include "firmware_elf.h"
+
 static bool firmware_load(const char *path, firmware_t *firmware)
 {
     assert(path != NULL);
@@ -3767,6 +3803,10 @@ static bool firmware_load(const char *path, firmware_t *firmware)
         goto end;
     }
 
+    if (memcmp(&bin_fmt_header.magic, "\177ELF", 4) == 0) {
+        status = firmware_load_elf(in_file, firmware);
+        goto end;
+    }
     if (bin_fmt_header.magic != BIN_FMT_MAGIC) {
         fputs("The compiled binary file has an incorrect magic number\n", stderr);
         goto end;

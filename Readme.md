@@ -79,13 +79,18 @@ The disk also has `burkut`, the game that `pilot` plays, for a person at the but
 
 ### Software Development Kit
 
-The ASC2 software development kit (SDK) puts everything needed to write, build, run, and debug programs for ASC2 in one directory: the assembler `asa`, the TinyCC, Clang, and GCC compilers, GNU Make, Python, the emulators and QEMU, GDB and LLDB, the tools and files for the Tang Nano 20K and its bridge, examples, and ready-to-boot Rach2, xv6, and Linux. There are packages for Linux, macOS, and Windows, on x86-64 and Arm. Nothing needs to be built or installed, and no administrator rights are needed.
+Download the [ASC2 SDK for Linux, macOS or Windows](https://github.com/toksaitov/asc2-project/releases/latest). Each package includes three C compilers for Alm, an assembler, the emulator and chip simulator, GDB and LLDB, and the tools to run your program on a Tang Nano 20K.
 
-1. Download the package for your computer from the [latest SDK release](https://github.com/toksaitov/asc2-project/releases/latest).
-2. Unpack it anywhere.
-3. Add its `bin` directory to your `PATH`, or set up the current terminal with the script in the package: `. ./env.sh` on Linux and macOS, `env.cmd` or `.\env.ps1` on Windows.
+Extract the folder anywhere. Open a terminal there and run `. ./env.sh` on Linux or macOS, `env.cmd` in Command Prompt, or `.\env.ps1` in PowerShell. You can also add the folder's `bin` directory to your user `PATH`.
 
-The [SDK guide](asc2-sdk/Guide.md) shows how to run a first program, boot an operating system, debug it, and connect a board.
+Copy `examples/bare/hello.c` into your work folder. From there, compile and run it:
+
+```sh
+alm-clang -g -o hello.elf hello.c
+asc --console hello.elf
+```
+
+The [SDK guide](asc2-sdk/Guide.md) takes the same program through the simulator, the debugger and the board. For a guest shell, type `asc --boot rach2`, `asc --boot xv6` or `asc --boot linux`.
 
 ### Run From Source
 

@@ -15,19 +15,19 @@ LAST_MAX=4096
 .PHONY: all
 all: asc_reftrace asc_reftrace_8m
 
-asc_reftrace: asc_reftrace.c trace_common.h ../../asc2-emulated/asc.h
+asc_reftrace: asc_reftrace.c trace_common.h ../../asc2-emulated/asc.h ../../asc2-emulated/firmware_elf.h
 	$(CC) $(CFLAGS) -o $@ $<
 
 # Optimized: a kernel that needs this much RAM runs hundreds of millions of instructions
-asc_reftrace_8m: asc_reftrace.c trace_common.h ../../asc2-emulated/asc.h
+asc_reftrace_8m: asc_reftrace.c trace_common.h ../../asc2-emulated/asc.h ../../asc2-emulated/firmware_elf.h
 	$(CC) $(CFLAGS) -O2 -DRAM_SIZE=$(RAM_SIZE_8M) -DPROGRAM_NAME='"asc_reftrace_8m"' -o $@ $<
 
 # The machine of the 8 MB build of the Tang Nano 20K: 8 MB of RAM, of
 # which the disk of the RP2040 reaches the 192 KB of its own at the bottom
-asc_reftrace_tang: asc_reftrace.c trace_common.h ../../asc2-emulated/asc.h
+asc_reftrace_tang: asc_reftrace.c trace_common.h ../../asc2-emulated/asc.h ../../asc2-emulated/firmware_elf.h
 	$(CC) $(CFLAGS) -O2 -DRAM_SIZE=$(RAM_SIZE_8M) -DRP_DMA_SIZE=0x30000 -DPROGRAM_NAME='"asc_reftrace_tang"' -o $@ $<
 
-$(ASA): ../../asc2-assembler/asa.c ../../asc2-emulated/asc.h
+$(ASA): ../../asc2-assembler/asa.c ../../asc2-emulated/asc.h ../../asc2-emulated/firmware_elf.h
 	$(MAKE) -C ../../asc2-assembler all
 
 # Runs `ram.s` on both runners. Each must print its own amount of RAM and
@@ -75,6 +75,11 @@ check: all $(ASA)
 		fi; \
 		echo "passed: ram on $$runner (ram $${run##*:}, $$(cat $$tmp/$$runner.count))"; \
 	done; \
+	./asc_reftrace --ram 8M -q -c -o $$tmp/ram-option.out $$tmp/ram.bin > $$tmp/ram-option.count || exit 1; \
+	cmp $$tmp/ram-option.out $$tmp/asc_reftrace_8m.out || exit 1; \
+	cmp $$tmp/ram-option.count $$tmp/asc_reftrace_8m.count || exit 1; \
+	if ./asc_reftrace --ram 7 $$tmp/ram.bin > /dev/null 2>&1; then exit 1; fi; \
+	echo "passed: --ram 8M runs the 8 MB machine and a partial page is refused"; \
 	./asc_reftrace_8m -r -c $$tmp/ram.bin > $$tmp/ram.trace; \
 	rows=$$(grep -c '^[0-9]' $$tmp/ram.trace); \
 	if [ "$$(tail -n 1 $$tmp/ram.trace)" != "retired $$rows" ]; then \

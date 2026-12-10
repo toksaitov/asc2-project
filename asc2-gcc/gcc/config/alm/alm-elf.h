@@ -4,7 +4,7 @@
 
    The program supplies its start file, its library and its layout, as
    the tests in asc2-tests do with start.o and firmware.ld.  The driver
-   links with ld.lld, through bin/alm-elf-ld, and puts libgcc after the
+   links with ld.lld, through the target helper alm-elf/bin/ld, and puts libgcc after the
    objects: LIB_SPEC is empty, so the default sequence %G %L %G names
    -lgcc twice and nothing between.  -nostdlib or -nodefaultlibs leaves
    it out.  */

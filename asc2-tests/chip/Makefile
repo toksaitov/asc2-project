@@ -138,14 +138,21 @@ $(TRACE): asc_trace.cpp asc_trace_top.sv $(CHIP_SRCS) $(CHIP_INFO) $(REFTRACE_DI
 	$(CHIP_CHECK)
 	@mkdir -p $(BUILD_DIR)
 	$(VERILATOR) --cc --exe --build -j 4 -O3 -Wall +define+ASC_TEST_TICK --top-module asc_trace_top --prefix Vchip --Mdir $(BUILD_DIR)/obj \
-	  -CFLAGS "-std=c++14 -O3 -I$(abspath $(REFTRACE_DIR))" asc_trace_top.sv $(CHIP_SRCS) asc_trace.cpp -o asc_trace \
+	  -CFLAGS "-std=c++17 -O3 -I$(abspath $(REFTRACE_DIR))" asc_trace_top.sv $(CHIP_SRCS) asc_trace.cpp -o asc_trace \
 	  > $(BUILD_DIR)/build.log 2>&1 || { tail -20 $(BUILD_DIR)/build.log; exit 1; }
+
+# The SDK simulator prints the guest console by default.
+$(BUILD_DIR)/sim/asc_sim: asc_trace.cpp asc_trace_top.sv $(CHIP_SRCS) $(CHIP_INFO) $(REFTRACE_DIR)/trace_common.h ../../asc2-emulated/asc.h ../../asc2-emulated/firmware_elf.h
+	$(CHIP_CHECK)
+	@mkdir -p $(BUILD_DIR)/sim
+	$(VERILATOR) --cc --exe --build -j 4 -O3 -Wall +define+ASC_TEST_TICK --top-module asc_trace_top --prefix Vchip --Mdir $(BUILD_DIR)/sim \
+	  -CFLAGS "-std=c++17 -O3 -DASC_SIM -I$(abspath $(REFTRACE_DIR))" $(if $(SIM_LDFLAGS),-LDFLAGS "$(SIM_LDFLAGS)") asc_trace_top.sv $(CHIP_SRCS) asc_trace.cpp -o asc_sim
 
 $(TRACE_8M): asc_trace.cpp asc_trace_top.sv $(CHIP_SRCS) $(CHIP_INFO) $(REFTRACE_DIR)/trace_common.h ../../asc2-emulated/asc.h
 	$(CHIP_CHECK)
 	@mkdir -p $(BUILD_DIR)
 	$(VERILATOR) --cc --exe --build -j 4 -O3 -Wall +define+ASC_TEST_TICK --top-module asc_trace_top --prefix Vchip --Mdir $(BUILD_DIR)/obj-8m \
-	  -CFLAGS "-std=c++14 -O3 -I$(abspath $(REFTRACE_DIR)) -DRAM_SIZE=$(RAM_SIZE_8M) -DPROGRAM_NAME='\"asc_trace_8m\"'" \
+	  -CFLAGS "-std=c++17 -O3 -I$(abspath $(REFTRACE_DIR)) -DRAM_SIZE=$(RAM_SIZE_8M) -DPROGRAM_NAME='\"asc_trace_8m\"'" \
 	  asc_trace_top.sv $(CHIP_SRCS) asc_trace.cpp -o asc_trace_8m \
 	  > $(BUILD_DIR)/build-8m.log 2>&1 || { tail -20 $(BUILD_DIR)/build-8m.log; exit 1; }
 
@@ -310,7 +317,7 @@ safe-fault: safe
 	grep -q "hit   = same && (addr\[1:0\] == 2'b00);" $(BUILD_DIR)/stuck2/asc_icache.sv
 	@for n in 1 2; do \
 		$(VERILATOR) --cc --exe --build -j 4 -Wall -Wno-fatal +define+ASC_TEST_TICK --top-module asc_trace_top --prefix Vchip --Mdir $(BUILD_DIR)/stuck$$n/obj \
-		  -CFLAGS "-std=c++14 -O2 -I$(abspath $(REFTRACE_DIR))" asc_trace_top.sv $(STUCK_SRCS) $(BUILD_DIR)/stuck$$n/asc_icache.sv asc_trace.cpp -o asc_trace \
+		  -CFLAGS "-std=c++17 -O2 -I$(abspath $(REFTRACE_DIR))" asc_trace_top.sv $(STUCK_SRCS) $(BUILD_DIR)/stuck$$n/asc_icache.sv asc_trace.cpp -o asc_trace \
 		  > $(BUILD_DIR)/stuck$$n/build.log 2>&1 || { tail -20 $(BUILD_DIR)/stuck$$n/build.log; exit 1; }; \
 		for test in $(SAFE_TESTS); do \
 			args=""; \

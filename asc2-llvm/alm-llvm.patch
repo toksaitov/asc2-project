@@ -868,3 +868,20 @@
  };
  // clang-format on
  constexpr auto ElfMachineType = BUILD_ENUM_STRINGS(ElfMachineTypeDefs);
+--- a/lldb/source/Initialization/SystemInitializerCommon.cpp
++++ b/lldb/source/Initialization/SystemInitializerCommon.cpp
+@@ -53,11 +53,13 @@
+     ::SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS |
+                    SEM_NOGPFAULTERRORBOX);
+-
++    // MinGW links the release UCRT, which has no debug report interface.
++#if defined(_MSC_VER) && defined(_DEBUG)
+     _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+     _CrtSetReportMode(_CRT_WARN, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+     _CrtSetReportMode(_CRT_ERROR, _CRTDBG_MODE_FILE | _CRTDBG_MODE_DEBUG);
+     _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+     _CrtSetReportFile(_CRT_WARN, _CRTDBG_FILE_STDERR);
+     _CrtSetReportFile(_CRT_ERROR, _CRTDBG_FILE_STDERR);
++#endif
+   }
+ #endif

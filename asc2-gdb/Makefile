@@ -42,8 +42,8 @@ $(foreach path,CURDIR BUILD DIST SRC OBJ,$(eval $(call ONE_PATH_GUARD,$(path))))
 # links. Its cache is where CCACHE_DIR in the environment says, or ccache's
 # own directory. Without ccache every file is compiled.
 CCACHE=$(shell command -v ccache 2> /dev/null)
-HOST_CC=$(if $(CCACHE),ccache )gcc
-HOST_CXX=$(if $(CCACHE),ccache )g++
+HOST_CC=$(if $(CCACHE),ccache )$(CC)
+HOST_CXX=$(if $(CCACHE),ccache )$(CXX)
 
 # Alm is the only target, and the debugger the only program: the simulator,
 # the server, the assembler, the linker and the binary tools of the tree are
