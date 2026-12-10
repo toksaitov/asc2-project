@@ -79,7 +79,14 @@ The disk also has `burkut`, the game that `pilot` plays, for a person at the but
 
 ### Software Development Kit
 
-The ASC2 software development kit (SDK) puts the assembler, three C compilers, the emulators, the debuggers, and bootable copies of Rach2, xv6, and Linux in one directory. The Linux packages for x86-64 and 64-bit Arm have passed their checks. There is no SDK download yet. The first Linux prerelease will include the tools for the Tang Nano 20K and its bridge.
+The SDK has everything needed to write, build, run, and debug programs for ASC2 in one directory: the assembler `asa`, the TinyCC, Clang, and GCC compilers, the emulators, GDB and LLDB, and ready-to-boot Rach2, xv6, and Linux. Nothing needs to be built or installed system-wide, and no administrator rights are needed.
+
+1. Download the package for your system from the [SDK release](https://github.com/toksaitov/asc2-project/releases/tag/sdk-pre-1). Linux on x86-64 and 64-bit Arm is available now; macOS and Windows will follow.
+2. Unpack it in any directory.
+3. In a terminal, run `. ./env.sh` in that directory, or add its `bin` directory to your `PATH`.
+4. Run `asc2-sdk-check` to see that everything works.
+
+The [SDK guide](asc2-sdk/Guide.md) shows how to run a first program, boot an operating system, and debug it.
 
 ### Run From Source
 
