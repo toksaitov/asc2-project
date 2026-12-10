@@ -79,14 +79,23 @@ The disk also has `burkut`, the game that `pilot` plays, for a person at the but
 
 ### Software Development Kit
 
-The SDK has everything needed to write, build, run, and debug programs for ASC2 in one directory: the assembler `asa`, the TinyCC, Clang, and GCC compilers, the emulators, GDB and LLDB, and ready-to-boot Rach2, xv6, and Linux. Nothing needs to be built or installed system-wide, and no administrator rights are needed.
+The ASC2 software development kit (SDK) puts everything needed to write, build, run, and debug programs for ASC2 in one directory: the assembler `asa`, the TinyCC, Clang, and GCC compilers, GNU Make, Python, the emulators and QEMU, GDB and LLDB, the tools and files for the Tang Nano 20K and its bridge, examples, and ready-to-boot Rach2, xv6, and Linux. Nothing needs to be built or installed, and no administrator rights are needed.
 
-1. Download the package for your system from the [SDK release](https://github.com/toksaitov/asc2-project/releases/tag/sdk-pre-1). Linux on x86-64 and 64-bit Arm is available now; macOS and Windows will follow.
-2. Unpack it in any directory.
-3. In a terminal, run `. ./env.sh` in that directory, or add its `bin` directory to your `PATH`.
-4. Run `asc2-sdk-check` to see that everything works.
+| Computer | Package |
+| --- | --- |
+| Linux on x86-64 | `asc2-sdk-VERSION-linux-x86_64.tar.xz` |
+| Linux on 64-bit Arm | `asc2-sdk-VERSION-linux-arm64.tar.xz` |
+| Mac with an Intel processor | `asc2-sdk-VERSION-macos-x86_64.tar.xz` |
+| Mac with Apple silicon | `asc2-sdk-VERSION-macos-arm64.tar.xz` |
+| Windows 10 or 11 on x86-64 | `asc2-sdk-VERSION-windows-x86_64.zip` |
+| Windows 11 on Arm | `asc2-sdk-VERSION-windows-arm64.zip` |
 
-The [SDK guide](asc2-sdk/Guide.md) shows how to run a first program, boot an operating system, and debug it.
+1. Download the package for your computer from the [latest SDK release](https://github.com/toksaitov/asc2-project/releases/latest).
+2. Unpack it in any directory, your home directory included.
+3. Set up the terminal: run `. ./env.sh` in the package's directory on Linux and macOS, `env.cmd` in Command Prompt or `.\env.ps1` in PowerShell on Windows. Or add the package's `bin` directory to your user `PATH` once.
+4. Run `asc2-sdk-check`. Its last line is `passed`.
+
+The [SDK guide](asc2-sdk/Guide.md) shows how to run a first program, boot an operating system, debug it, and connect a board.
 
 ### Run From Source
 
