@@ -13,6 +13,8 @@ The Makefile installs each component under `build/parts`. The host targets are `
 
 The kit builds CPython from its source archive on Linux and macOS and uses the embeddable distribution on Windows. Both and their SHA-256 checksums come from the [Python release](https://www.python.org/downloads/release/python-31411/).
 
+On Windows the kit's `make` runs its commands with [BusyBox for Windows](https://frippery.org/busybox/). The author's site refuses GitHub's runners, so the workflow builds both programs from the author's release with `busybox.sh`. `make runtime` takes them from `build/busybox` when they are there and otherwise downloads the author's.
+
 ## Check
 
 On a clean machine unpack the archive in a path containing a space, set up the terminal as the user guide describes and run `asc2-sdk-check`. It builds the examples in a temporary directory and checks compiler output, guest sessions and both debuggers. A nonzero exit means a check failed. The release workflow also runs the platform suites against the Linux SDK.

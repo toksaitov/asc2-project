@@ -20,6 +20,32 @@ jobs:
       - id: number
         run: echo "version=$(git log -1 --format=%cd --date=format:%Y.%m.%d).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
+  # BusyBox for Windows, which frippery.org does not give GitHub's runners
+  shell:
+    name: Build BusyBox for Windows
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - id: busybox_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: busybox
+          key: busybox-1-${{ hashFiles('asc2-sdk/busybox.sh') }}
+      - name: Build BusyBox for x86-64 and Arm
+        id: busybox
+        if: steps.busybox_cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y gcc-mingw-w64-x86-64
+          sh asc2-sdk/busybox.sh busybox
+      - if: steps.busybox.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: busybox
+          key: busybox-1-${{ hashFiles('asc2-sdk/busybox.sh') }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: busybox-windows, path: busybox, retention-days: 3}
+
   # Each part of a host is a step of its own and goes into the cache the
   # moment it is built, so that a run after a failure builds only the parts
   # whose sources have changed. The parts that build quickly come first, and
@@ -27,7 +53,8 @@ jobs:
   # every failure of a host.
   build:
     name: Build ${{ matrix.host }}
-    needs: version
+    needs: [version, shell]
+    if: ${{ !cancelled() && needs.version.result == 'success' }}
     strategy:
       fail-fast: false
       matrix: &hosts
@@ -126,6 +153,10 @@ jobs:
       - if: steps.libs_cache.outputs.cache-hit == 'true'
         run: touch asc2-sdk/build/libs/.built
 
+      - if: ${{ !cancelled() && runner.os == 'Windows' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: {name: busybox-windows, path: asc2-sdk/build/busybox}
       - name: Build Python, its modules, picotool and openFPGALoader
         id: runtime
         if: ${{ !cancelled() && steps.libs.outcome != 'failure' }}

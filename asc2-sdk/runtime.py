@@ -240,19 +240,30 @@ def fpga_loader(stage, build, host, lib, sources):
     shutil.copy2(out / exe, lib / "fpga" / exe)
 
 
-def windows_shell(host, lib, sources, cache):
+def windows_shell(host, lib, build, sources, cache):
+    # BusyBox for Windows, of the release that busybox.sh names: the programs
+    # that it has built into build/busybox, as the workflow has it, or those
+    # that the author publishes, which a build by hand downloads.
+    script = (Path(__file__).with_name("busybox.sh")).read_text()
+    revision = re.search(r"^revision=(\S+)$", script, re.M)[1]
     arm = host == "windows-arm64"
-    revision = "FRP-6354-g5f09fb446"
     exe = ("busybox-w64a-" if arm else "busybox-w64-") + revision + ".exe"
-    digest = ("ef426a4967f0a4657343242e85c290a8fb3272c6145c230439c587a0a97f9969" if arm else
-              "95343c871869cc0ab57ecec26b2f9af0370eb9c954f7e5ddd017163e4e0d09a0")
-    base = "https://frippery.org/files/busybox/"
-    box = fetch(base + exe, cache / exe, digest)
-    src = f"busybox-w32-{revision}.tgz"
-    fetch(base + src, sources / src)
+    built = build / "busybox"
+    if (built / exe).is_file():
+        box = built / exe
+        src = f"busybox-w32-{revision}.tar.gz"
+        shutil.copy2(built / src, sources / src)
+    else:
+        digest = ("ef426a4967f0a4657343242e85c290a8fb3272c6145c230439c587a0a97f9969" if arm else
+                  "95343c871869cc0ab57ecec26b2f9af0370eb9c954f7e5ddd017163e4e0d09a0")
+        base = "https://frippery.org/files/busybox/"
+        box = fetch(base + exe, cache / exe, digest)
+        src = f"busybox-w32-{revision}.tgz"
+        fetch(base + src, sources / src)
     (lib / "shell").mkdir(exist_ok=True)
     for app in "sh mkdir rm cp dd mv cat".split():
         shutil.copy2(box, lib / "shell" / (app + ".exe"))
+    return "BusyBox for Windows " + revision
 
 
 def main(build, host):
@@ -303,8 +314,7 @@ def main(build, host):
         fpga_loader(stage, build, host, lib, sources)
         versions.append("openFPGALoader 1.1.1")
         if host.startswith("windows"):
-            windows_shell(host, lib, sources, cache)
-            versions.append("BusyBox for Windows FRP-6354-g5f09fb446")
+            versions.append(windows_shell(host, lib, build, sources, cache))
         licenses = root / "licenses"
         licenses.mkdir(exist_ok=True)
         (licenses / "runtime.versions").write_text("\n".join(sorted(set(versions))) + "\n")
