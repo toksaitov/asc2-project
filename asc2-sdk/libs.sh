@@ -36,7 +36,9 @@ PKG_CONFIG_PATH=$prefix/lib/pkgconfig
 export CFLAGS CPPFLAGS LDFLAGS PKG_CONFIG_PATH
 
 # fetch FILE URL SHA256: URL's archive as FILE in DIST, downloaded when DIST
-# lacks it and checked in any case
+# lacks it and checked in any case. An archive of GNU that ftp.gnu.org does
+# not give is taken through ftpmirror.gnu.org, which sends the request on
+# to a mirror of GNU.
 check_sum()
 {
     [ -f "$1" ] && (shasum -a 256 "$1" 2> /dev/null || sha256sum "$1") | grep -q "^$2 "
@@ -48,7 +50,13 @@ fetch()
     if ! check_sum "$archive" "$3"; then
         part=$(mktemp "$archive.XXXXXX")
         trap 'rm -f "$part"' EXIT
-        curl -fsSL --retry 3 -o "$part" "$2"
+        curl -fsSL --retry 3 -o "$part" "$2" ||
+            case $2 in
+            https://ftp.gnu.org/*)
+                curl -fsSL --retry 3 -o "$part" "https://ftpmirror.gnu.org/${2#https://ftp.gnu.org/}" ;;
+            *)
+                false ;;
+            esac
         check_sum "$part" "$3" || { echo "Invalid SHA-256 of $archive" >&2; exit 1; }
         mv "$part" "$archive"
         trap - EXIT

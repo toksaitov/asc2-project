@@ -25,6 +25,9 @@ VERSION=16.2.0
 TARBALL=gcc-$(VERSION).tar.xz
 SHA256=e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e
 URL=https://ftp.gnu.org/gnu/gcc/gcc-$(VERSION)/$(TARBALL)
+# ftpmirror.gnu.org sends a request on to a mirror of GNU; it is tried when
+# ftp.gnu.org gives nothing
+MIRROR=https://ftpmirror.gnu.org/gnu/gcc/gcc-$(VERSION)/$(TARBALL)
 
 BUILD=build
 SRC=$(BUILD)/gcc-$(VERSION)
@@ -160,7 +163,8 @@ check=(shasum -a 256 $(1) 2> /dev/null || sha256sum $(1)) | grep -q '^$(SHA256) 
 $(DIST)/$(TARBALL):
 	mkdir -p $(DIST)
 	part=$@.$$$$.part; \
-	if curl -f -L -o $$part $(URL) && $(call check,$$part); then \
+	if { curl -f -L -o $$part $(URL) || curl -f -L -o $$part $(MIRROR); } && \
+	    $(call check,$$part); then \
 	    mv $$part $@; \
 	else \
 	    rm -f $$part; \

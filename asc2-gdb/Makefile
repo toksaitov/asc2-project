@@ -16,6 +16,9 @@ VERSION=18.1
 TARBALL=gdb-$(VERSION).tar.xz
 SHA256=cd9fc3fe2b47743840e42c1592d3d87f8302eb18639c0b8b4ba0898002e2348f
 URL=https://ftp.gnu.org/gnu/gdb/$(TARBALL)
+# ftpmirror.gnu.org sends a request on to a mirror of GNU; it is tried when
+# ftp.gnu.org gives nothing
+MIRROR=https://ftpmirror.gnu.org/gnu/gdb/$(TARBALL)
 
 BUILD=build
 SRC=$(BUILD)/gdb-$(VERSION)
@@ -74,7 +77,7 @@ all: $(OBJ)/Makefile
 
 $(DIST)/$(TARBALL):
 	mkdir -p $(DIST)
-	curl -f -L -o $@.part $(URL)
+	curl -f -L -o $@.part $(URL) || curl -f -L -o $@.part $(MIRROR)
 	mv $@.part $@
 
 # The marker file is newer than the archive and the patch when the tree is
