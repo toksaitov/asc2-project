@@ -128,6 +128,12 @@ def install_modules(python, modules, sources, report):
             version = meta["version"]
             fetch(f"https://github.com/mhammond/pywin32/archive/refs/tags/b{version}.tar.gz",
                   sources / f"pywin32-{version}.tar.gz")
+        elif item["download_info"]["url"].endswith("-none-any.whl"):
+            # A module of Python alone that PyPI has only as a wheel, such as
+            # tinyprog of apio: the wheel holds the source itself.
+            info = item["download_info"]
+            fetch(info["url"], sources / info["url"].rsplit("/", 1)[1],
+                  info["archive_info"]["hashes"]["sha256"])
         else:
             raise ValueError("Missing source distribution for " + meta["name"])
     return records
