@@ -7,12 +7,15 @@ import os
 import re
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
 import tempfile
 import urllib.request
 import zipfile
+
+from audit import ARCH, MACH, launcher_template
 
 PYTHON = "3.14.11"
 PYTHON_URL = f"https://www.python.org/ftp/python/{PYTHON}/"
@@ -22,6 +25,12 @@ PYTHON_ZIP = {
     "arm64": "e3468b4af2bec7dd6390a271f347213b1a18658b0bf33a9d2b73554a2fba536e",
 }
 PICO = "2.3.1"
+# The builds of picotool that the Pico SDK's tools release for a Mac and
+# for Windows, which an Arm Windows runs as x86-64; Linux builds its own.
+PICO_ZIP = {
+    "mac.zip": "7bb3cea5d9f1b000fc758cf4b54774fda5c16a9899d342ef6b0c30138988793b",
+    "x64-win.zip": "68730be0813f8f35be2cca147cf7f1572662d5dcf0f5ba468e02a6dd9e85db2b",
+}
 APIO = "1.6.0"
 
 
@@ -39,17 +48,6 @@ def fetch(url, dest, digest=None):
         return dest
     finally:
         tmp.unlink(missing_ok=True)
-
-
-def release_asset(repo, tag, name, cache):
-    # Immutable release metadata names the digest of each uploaded asset.
-    with urllib.request.urlopen(f"https://api.github.com/repos/{repo}/releases/tags/{tag}") as response:
-        assets = json.load(response)["assets"]
-    item, = [a for a in assets if a["name"] == name]
-    algorithm, digest = item["digest"].split(":")
-    if algorithm != "sha256":
-        raise ValueError(f"No SHA-256 for {name}")
-    return fetch(item["browser_download_url"], cache / name, digest)
 
 
 def windows_python(arch, destination, cache, sources, source):
@@ -114,10 +112,18 @@ def install_python(host, destination, cache, sources):
     return python
 
 
-def install_modules(python, modules, sources, report):
+def install_modules(python, modules, sources, report, embedded=False):
+    # pip builds a module that comes only as source, such as blackiceprog of
+    # apio, in a venv or through PYTHONPATH. The embeddable Python of Windows
+    # has neither: setuptools goes into it first, and builds use it there.
+    if embedded:
+        records = install_modules(python, ["setuptools"], sources, report.with_suffix(".tools.json"))
+        options = ["--no-build-isolation"]
+    else:
+        records = []
+        options = []
     subprocess.run([python, "-I", "-m", "pip", "install", "--disable-pip-version-check",
-                    "--no-cache-dir", "--no-compile", "--report", report, *modules], check=True)
-    records = []
+                    "--no-cache-dir", "--no-compile", *options, "--report", report, *modules], check=True)
     for item in json.loads(report.read_text())["install"]:
         meta = item["metadata"]
         records.append(meta["name"] + " " + meta["version"])
@@ -141,6 +147,65 @@ def install_modules(python, modules, sources, report):
         else:
             raise ValueError("Missing source distribution for " + meta["name"])
     return records
+
+
+def prune_foreign(root, host):
+    # A module may carry native helpers for every system, as debugpy of apio
+    # does, and setuptools has launchers for each Windows: those of another
+    # system or processor than the Python's cannot run with it. Apio debugs
+    # with debugpy.listen, and the helpers that attach debugpy to a running
+    # process, which want the C++ runtime of the system, go on every host.
+    system, arch = host.split("-")
+    for path in list(root.rglob("*")):
+        if path.is_symlink() or not path.is_file() or launcher_template(path):
+            continue
+        with path.open("rb") as f:
+            header = f.read(64)
+            if header.startswith(b"\x7fELF"):
+                keep = system == "linux" and struct.unpack_from("<H", header, 18)[0] == ARCH[arch][0]
+            elif header[:4] in MACH:
+                keep = system == "macos"
+            elif header.startswith(b"MZ") and len(header) == 64:
+                f.seek(struct.unpack_from("<I", header, 60)[0])
+                pe = f.read(6)
+                if pe[:4] != b"PE\0\0":
+                    continue
+                keep = system == "windows" and struct.unpack_from("<H", pe, 4)[0] == ARCH[arch][1]
+            else:
+                continue
+        if not keep or path.parent.name == "pydevd_attach_to_process":
+            path.unlink()
+
+
+def linux_picotool(stage, build, sources, lib):
+    # The picotool of the Pico SDK's tools needs glibc 2.34, so Linux builds
+    # its own against the static libusb of the libraries, with the release
+    # sources of the Pico SDK and of mbedtls, which its signing uses.
+    trees = []
+    for url in (f"https://github.com/raspberrypi/picotool/archive/refs/tags/{PICO}.tar.gz",
+                f"https://github.com/raspberrypi/pico-sdk/releases/download/{PICO}/pico-sdk-{PICO}.tar.gz",
+                "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.6/mbedtls-3.6.6.tar.bz2"):
+        name = url.rsplit("/", 1)[1]
+        if name.startswith(PICO):
+            name = "picotool-" + name
+        with tarfile.open(fetch(url, sources / name)) as tar:
+            top = tar.getnames()[0].split("/")[0]
+            tar.extractall(stage, filter="data")
+        trees.append(stage / top)
+    src, pico_sdk, mbedtls = trees
+    out = stage / "picotool-build"
+    prefix = build / "libs"
+    env = os.environ.copy()
+    env["PKG_CONFIG_PATH"] = str(prefix / "lib/pkgconfig")
+    subprocess.run(["cmake", "-S", src, "-B", out, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+                    f"-DPICO_SDK_PATH={pico_sdk}", f"-DPICO_MBEDTLS_PATH={mbedtls}",
+                    f"-DCMAKE_PREFIX_PATH={prefix}", f"-DPKG_CONFIG_EXECUTABLE={prefix}/bin/pkg-config-static",
+                    "-DPICOTOOL_FLAT_INSTALL=1", f"-DCMAKE_INSTALL_PREFIX={stage / 'picotool-install'}",
+                    "-DCMAKE_EXE_LINKER_FLAGS=-static-libgcc -static-libstdc++ -pthread"],
+                   env=env, check=True)
+    subprocess.run(["cmake", "--build", out, "--parallel", os.environ.get("SDK_JOBS", "4")], check=True)
+    subprocess.run(["cmake", "--install", out], check=True)
+    shutil.copytree(stage / "picotool-install/picotool", lib / "pico", dirs_exist_ok=True)
 
 
 def fpga_loader(stage, build, host, lib, sources):
@@ -192,37 +257,45 @@ def main(build, host):
     root = build / "parts/runtime"
     lib = root / "lib"
     lib.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=build) as temp:
+    # A Python that Windows on Arm runs as x86-64 can hold its libraries a
+    # moment after it exits; what is left in `build` does no harm.
+    with tempfile.TemporaryDirectory(dir=build, ignore_cleanup_errors=True) as temp:
         stage = Path(temp)
         python = install_python(host, stage / "python", cache, sources)
         versions = [f"CPython {PYTHON}", f"picotool {PICO}"]
         mods = ["pyserial==3.5"]
         if host in ("linux-x86_64", "macos-arm64", "windows-x86_64"):
             mods.append("apio==" + APIO)
-        versions += install_modules(python, mods, sources, stage / "pip.json")
+        windows = host.startswith("windows")
+        versions += install_modules(python, mods, sources, stage / "pip.json", windows)
+        prune_foreign(stage / "python", host)
         if host == "windows-arm64":
             x64 = install_python("windows-x86_64", stage / "apio-python", cache, sources)
-            versions += install_modules(x64, ["apio==" + APIO], sources, stage / "apio.json")
+            versions += install_modules(x64, ["apio==" + APIO], sources, stage / "apio.json", True)
+            prune_foreign(x64.parent, "windows-x86_64")
             shutil.copytree(x64.parent, lib / "apio-python", dirs_exist_ok=True)
         shutil.copytree(stage / "python", lib / "python", symlinks=not host.startswith("windows"),
                         dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
-        suffix = {"linux-x86_64": "x86_64-lin.tar.gz", "linux-arm64": "aarch64-lin.tar.gz",
-                  "macos-x86_64": "mac.zip", "macos-arm64": "mac.zip",
-                  "windows-arm64": "x64-win.zip", "windows-x86_64": "x64-win.zip"}[host]
-        name = f"picotool-{PICO}-{suffix}"
-        archive = release_asset("raspberrypi/pico-sdk-tools", f"v{PICO}-0", name, cache)
-        pico = stage / "pico"
-        if name.endswith(".zip"):
+        if host.startswith("linux"):
+            linux_picotool(stage, build, sources, lib)
+        else:
+            suffix = "mac.zip" if host.startswith("macos") else "x64-win.zip"
+            name = f"picotool-{PICO}-{suffix}"
+            archive = fetch(f"https://github.com/raspberrypi/pico-sdk-tools/releases/download/v{PICO}-0/{name}",
+                            cache / name, PICO_ZIP[suffix])
+            pico = stage / "pico"
             with zipfile.ZipFile(archive) as z:
                 z.extractall(pico)
-        else:
-            with tarfile.open(archive) as tar:
-                tar.extractall(pico, filter="data")
-        exe, = [p for p in pico.rglob("picotool.exe" if host.startswith("windows") else "picotool") if p.is_file()]
-        shutil.copytree(exe.parent, lib / "pico", dirs_exist_ok=True)
-        (lib / "pico" / exe.name).chmod(0o755)
-        fetch(f"https://github.com/raspberrypi/picotool/archive/refs/tags/{PICO}.tar.gz",
-              sources / f"picotool-{PICO}.tar.gz")
+            exe, = [p for p in pico.rglob("picotool.exe" if host.startswith("windows") else "picotool")
+                    if p.is_file()]
+            shutil.copytree(exe.parent, lib / "pico", dirs_exist_ok=True)
+            (lib / "pico" / exe.name).chmod(0o755)
+            fetch(f"https://github.com/raspberrypi/picotool/archive/refs/tags/{PICO}.tar.gz",
+                  sources / f"picotool-{PICO}.tar.gz")
+            # These builds carry libusb 1.0.30: linked into the program on
+            # Windows, beside it on a Mac.
+            fetch("https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2",
+                  sources / "libusb-1.0.30.tar.bz2")
         fpga_loader(stage, build, host, lib, sources)
         versions.append("openFPGALoader 1.1.1")
         if host.startswith("windows"):
