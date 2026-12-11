@@ -11,7 +11,7 @@ runs:
     - if: runner.os == 'macOS'
       shell: bash
       run: |
-        brew install --overwrite autoconf automake bison flex gnu-tar ninja pkgconf python@3.13 texinfo verilator xz
+        brew install --overwrite autoconf automake bison flex gnu-tar ninja pkgconf python@3.13 python-setuptools texinfo verilator xz
         echo "$(brew --prefix python@3.13)/libexec/bin" >> "$GITHUB_PATH"
         for name in bison flex gnu-tar texinfo; do echo "$(brew --prefix "$name")/bin" >> "$GITHUB_PATH"; done
         echo MACOSX_DEPLOYMENT_TARGET=14.0 >> "$GITHUB_ENV"
@@ -32,4 +32,4 @@ runs:
         pacboy: >-
           clang:p cmake:p expat:p gettext:p glib2:p gmp:p libffi:p libftdi:p libusb:p libxml2:p
           lld:p llvm:p make:p mpc:p mpfr:p ninja:p pcre2:p pdcurses:p pixman:p pkgconf:p
-          python:p python-pip:p verilator:p zlib:p
+          python:p python-pip:p python-setuptools:p verilator:p zlib:p
