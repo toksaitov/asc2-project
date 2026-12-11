@@ -5,11 +5,13 @@ runs:
   steps:
     - if: runner.os == 'Linux'
       shell: bash
-      run: docker build -t asc2-sdk-linux -f asc2-sdk/linux/Containerfile asc2-sdk/linux
+      run: |
+        docker pull -q almalinux:8
+        docker build -t asc2-sdk-linux -f asc2-sdk/linux/Containerfile asc2-sdk/linux
     - if: runner.os == 'macOS'
       shell: bash
       run: |
-        brew install autoconf automake bison flex gnu-tar ninja pkgconf python@3.13 texinfo verilator xz
+        brew install --overwrite autoconf automake bison flex gnu-tar ninja pkgconf python@3.13 texinfo verilator xz
         echo "$(brew --prefix python@3.13)/libexec/bin" >> "$GITHUB_PATH"
         for name in bison flex gnu-tar texinfo; do echo "$(brew --prefix "$name")/bin" >> "$GITHUB_PATH"; done
         echo MACOSX_DEPLOYMENT_TARGET=14.0 >> "$GITHUB_ENV"

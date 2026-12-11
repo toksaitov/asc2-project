@@ -82,7 +82,8 @@ endif
 
 # LLVM: clang, the linker, the tools and LLDB, all in the `build/` of the
 # component, with the runtime library of clang. CMake looks for libraries
-# where `libs.sh` has put them: zlib, and for LLDB libxml2 and curses. The
+# where `libs.sh` has put them: zlib, and for LLDB libxml2 and curses. On
+# Windows, whose PDCurses lacks what LLDB asks of curses, LLDB has none. The
 # C++ library goes into the programs, and nothing else of the host is
 # taken. One file of LLDB includes `zlib.h` and names no folder for it, so
 # the compiler is told the folder through its environment. The programs
@@ -96,7 +97,7 @@ LLVM_FLAGS=-DCMAKE_PREFIX_PATH=$(LIBS) \
            -DLLVM_ENABLE_LIBXML2=OFF \
            -DLLVM_ENABLE_LIBEDIT=OFF \
            -DLLVM_ENABLE_LIBPFM=OFF \
-           -DLLDB_ENABLE_CURSES=ON \
+           -DLLDB_ENABLE_CURSES=$(if $(filter windows,$(SYSTEM)),OFF,ON) \
            -DLLDB_ENABLE_LZMA=OFF $(LLVM_HOST_FLAGS)
 LLVM_COMPONENTS=LLVM clang-cpp liblldb clang clang-resource-headers lld ld.lld lldb \
                 llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-strip llvm-objdump \

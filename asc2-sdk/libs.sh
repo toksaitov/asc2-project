@@ -128,7 +128,12 @@ configured libxml2 https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.
 
 # The screen of the emulator and of the debuggers. A terminal is described
 # by the files of the host; the common ones are in the library as well, for
-# a host that has none.
+# a Linux host that has none. Every Mac has them, and its own `tic`, which
+# would compile them, is too old for the newer descriptions.
+case $(uname -s) in
+Darwin) fallbacks= ;;
+*) fallbacks=--with-fallbacks=xterm,xterm-256color,screen,screen-256color,tmux,tmux-256color,linux,vt100 ;;
+esac
 configured ncurses https://ftp.gnu.org/gnu/ncurses/ncurses-6.6.tar.gz \
     355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11 \
     --without-shared --without-debug --without-ada --without-cxx-binding \
@@ -136,8 +141,7 @@ configured ncurses https://ftp.gnu.org/gnu/ncurses/ncurses-6.6.tar.gz \
     --enable-widec --disable-lib-suffixes --enable-overwrite --enable-pc-files \
     --with-pkg-config-libdir="$prefix/lib/pkgconfig" \
     --with-default-terminfo-dir=/usr/share/terminfo \
-    --with-terminfo-dirs=/etc/terminfo:/lib/terminfo:/usr/share/terminfo \
-    --with-fallbacks=xterm,xterm-256color,screen,screen-256color,tmux,tmux-256color,linux,vt100
+    --with-terminfo-dirs=/etc/terminfo:/lib/terminfo:/usr/share/terminfo $fallbacks
 
 # The arithmetic of GCC and GDB
 configured gmp https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz \
