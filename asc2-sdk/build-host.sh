@@ -30,27 +30,45 @@ sdk_make()
 {
     make -C asc2-sdk "$@" JOBS="$jobs" CHIP_DIR="$PWD/_chip" STRIP="${STRIP:-strip}"
 }
-case $action in
-part)
-    mkdir -p "$build/parts" "$build/sources"
-    case $3 in
+# build_part NAME: one part; set -e does not hold in it, so each command
+# that can fail says so
+build_part()
+{
+    case $1 in
     gcc)
         # GCC assembles libgcc with the clang of the tree, which a part of
         # LLVM taken from the cache does not leave there.
-        [ -x asc2-llvm/build/bin/clang ] || [ -x asc2-llvm/build/bin/clang.exe ] || sdk_make llvm
+        if [ ! -x asc2-llvm/build/bin/clang ] && [ ! -x asc2-llvm/build/bin/clang.exe ]; then
+            sdk_make llvm || return
+        fi
         if [ "$host" = windows-arm64 ]; then
             if ! sdk_make gcc; then
-                mkdir -p "$build/parts/gcc"
-                touch "$build/parts/gcc/use-x64-gcc"
+                mkdir -p "$build/parts/gcc" && touch "$build/parts/gcc/use-x64-gcc"
             fi
         else
             sdk_make gcc
         fi
         ;;
     *)
-        sdk_make "$3"
+        sdk_make "$1"
         ;;
     esac
+}
+case $action in
+part)
+    mkdir -p "$build/parts" "$build/sources" "$build/logs"
+    log=$build/logs/$3.log
+    { build_part "$3" 2>&1 && echo 0 > "$log.status" || echo $? > "$log.status"; } | tee "$log"
+    status=$(cat "$log.status")
+    if [ "$status" != 0 ]; then
+        # GitHub shows the log of a job only when the job ends, and an
+        # annotation at once: the end of the part's output goes into one.
+        tail -n 60 "$log" | awk -v part="$3" '
+            BEGIN { printf "::error title=%s failed::", part }
+            { gsub(/\r/, ""); gsub(/%/, "%25"); printf "%s%%0A", $0 }
+            END { print "" }'
+        exit "$status"
+    fi
     ;;
 finish)
     if [ "$host" = windows-x86_64 ]; then
