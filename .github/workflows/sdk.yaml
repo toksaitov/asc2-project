@@ -60,32 +60,6 @@ jobs:
           persist-credentials: false
       - if: runner.os == 'Linux'
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
-      # The keys are named before anything is built, while the tree holds
-      # only its sources. A part's key covers its component, the libraries
-      # and the package's Makefile; GCC's covers LLVM's too, whose clang
-      # assembles libgcc.
-      - name: Name the caches
-        id: keys
-        shell: bash
-        env:
-          LIBS: ${{ hashFiles('asc2-sdk/libs.sh', 'asc2-qemu/libraries.mk', 'asc2-sdk/linux/**') }}
-          SDK: ${{ hashFiles('asc2-sdk/Makefile', 'folders.mk') }}
-          LLVM: ${{ hashFiles('asc2-llvm/**') }}
-          GCC: ${{ hashFiles('asc2-gcc/**', 'asc2-emulated/program_dir.h', 'asc2-emulated/win_process.h') }}
-          GDB: ${{ hashFiles('asc2-gdb/**') }}
-          QEMU: ${{ hashFiles('asc2-qemu/**') }}
-          ALM: ${{ hashFiles('asc2-assembler/**', 'asc2-rach2/**', 'asc2-demos/**', 'asc2-musl/**', 'asc2-linux/**', 'asc2-xv6/**', 'asc2-tcc/**', 'asc2-tests/linux-mmu/**', 'asc2-tests/c/**', 'asc2-emulated/*.h', 'asc2-tools/elf2fw/**', 'asc2-tools/krffs/**') }}
-        run: |
-          base="$HOST-$LIBS"
-          {
-            echo "libs=libs-5-$base"
-            echo "llvm=llvm-5-$base-$SDK-$LLVM"
-            echo "gcc=gcc-5-$base-$SDK-$LLVM-$GCC"
-            echo "gdb=gdb-5-$base-$SDK-$GDB"
-            echo "qemu=qemu-5-$base-$SDK-$QEMU"
-            echo "guests=guests-5-$base-$SDK-$LLVM-$GCC"
-            echo "alm=alm-5-$base-$SDK-$LLVM-$GCC-$ALM"
-          } >> "$GITHUB_OUTPUT"
       - &setup
         uses: ./.github/actions/sdk-host
       - name: Record the build tools
@@ -97,6 +71,35 @@ jobs:
           macOS) sw_vers > toolchain.txt; xcodebuild -version >> toolchain.txt; brew list --versions >> toolchain.txt ;;
           Windows) pacman -Q > toolchain.txt ;;
           esac
+      # The keys are named while the tree holds only its sources. A part's
+      # key covers its component, the libraries and the part's line of
+      # `make settings`; GCC's covers LLVM's too, whose clang assembles
+      # libgcc. A part's number rises when its commands in the package's
+      # Makefile or the tools of the runners change.
+      - name: Name the caches
+        id: keys
+        env:
+          LIBS: ${{ hashFiles('asc2-sdk/libs.sh', 'asc2-qemu/libraries.mk', 'asc2-sdk/linux/**') }}
+          LLVM: ${{ hashFiles('asc2-llvm/**') }}
+          GCC: ${{ hashFiles('asc2-gcc/**', 'asc2-emulated/program_dir.h', 'asc2-emulated/win_process.h') }}
+          GDB: ${{ hashFiles('asc2-gdb/**') }}
+          QEMU: ${{ hashFiles('asc2-qemu/**') }}
+          ALM: ${{ hashFiles('asc2-assembler/**', 'asc2-rach2/**', 'asc2-demos/**', 'asc2-musl/**', 'asc2-linux/**', 'asc2-xv6/**', 'asc2-tcc/**', 'asc2-nn/**', 'asc2-tests/linux-mmu/**', 'asc2-tests/c/**', 'asc2-emulated/*.h', 'asc2-tools/elf2fw/**', 'asc2-tools/krffs/**') }}
+        run: |
+          make -s -C asc2-sdk settings > settings.txt
+          part() { grep "^$1 " settings.txt | git hash-object --stdin; }
+          base="$HOST-$LIBS"
+          llvm="$(part llvm)-$LLVM"
+          gcc="$llvm-$(part gcc)-$GCC"
+          {
+            echo "libs=libs-5-$base"
+            echo "llvm=llvm-6-$base-$llvm"
+            echo "gcc=gcc-6-$base-$gcc"
+            echo "gdb=gdb-6-$base-$(part gdb)-$GDB"
+            echo "qemu=qemu-6-$base-$(part qemu)-$QEMU"
+            echo "guests=guests-6-$base-$gcc"
+            echo "alm=alm-6-$base-$gcc-$ALM"
+          } >> "$GITHUB_OUTPUT"
 
       # The archives of the libraries stay with them: the package takes
       # their notices and, on its own host, the archives themselves.
@@ -244,7 +247,9 @@ jobs:
         id: gcc
         if: ${{ !cancelled() && steps.need.outputs.gcc == 'true' && steps.llvm.outcome != 'failure' }}
         run: sh asc2-sdk/build-host.sh part "$HOST" gcc
-      - if: ${{ !cancelled() && steps.gcc.outcome == 'success' && steps.gcc_cache.outputs.cache-hit != 'true' }}
+      # The x86-64 GCC that the Arm build of Windows falls back to is this
+      # run's alone; a later run tries the native build again.
+      - if: ${{ !cancelled() && steps.gcc.outcome == 'success' && steps.gcc_cache.outputs.cache-hit != 'true' && hashFiles('asc2-sdk/build/parts/gcc/use-x64-gcc') == '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
@@ -300,10 +305,11 @@ jobs:
             make -C asc2-tools/gdbstub check
           fi
       - name: Pack the target libraries, kernels and disks
-        if: matrix.host == 'linux-x86_64'
+        id: alm_pack
+        if: ${{ !cancelled() && matrix.host == 'linux-x86_64' && (steps.alm.outcome == 'success' || steps.alm_cache.outputs.cache-hit == 'true') }}
         run: python3 asc2-sdk/transfer.py pack asc2-sdk/build/parts alm.tar alm
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: matrix.host == 'linux-x86_64'
+        if: ${{ !cancelled() && steps.alm_pack.outcome == 'success' }}
         with: {name: target-alm, path: 'alm.*', retention-days: 3}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: {name: 'parts-${{ matrix.host }}', path: 'host.*', retention-days: 3}
@@ -393,7 +399,9 @@ jobs:
         with: {name: 'parts-${{ matrix.host }}'}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: {pattern: 'target-*', merge-multiple: true}
+      # Needed only when the native GCC did not build
       - if: matrix.host == 'windows-arm64'
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: {name: gcc-x86_64}
       - name: Collect, audit and archive
