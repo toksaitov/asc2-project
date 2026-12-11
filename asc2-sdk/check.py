@@ -182,7 +182,7 @@ def check_systems():
     run("qemu-system-alm", "-M", "asc2,max-retired=0,input=examples/linux/session.in,prompt=# ,until=System halted",
         "-m", "8M", "-display", "none", "-monitor", "none", "-serial", "file:console",
         "-drive", "file=examples/linux/disk.img,format=raw", "-bios", "images/linux/loader.bin")
-    if any(word not in Path("console").read_text() for word in expected):
+    if any(word not in Path("console").read_text(encoding="utf-8", errors="replace") for word in expected):
         raise ValueError("Linux session in QEMU differs")
     if sys.platform.startswith("linux"):
         run("qemu-alm", "examples/linux/hello", "one", "two", contains=expected)
@@ -202,7 +202,7 @@ def server(program):
                     yield "127.0.0.1:" + found[1].decode()
                     return
                 time.sleep(0.05)
-            raise RuntimeError(Path("server.log").read_text())
+            raise RuntimeError(Path("server.log").read_text(encoding="utf-8", errors="replace"))
         finally:
             stop(child)
 

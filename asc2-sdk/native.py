@@ -59,7 +59,7 @@ def windows(root, build):
     for owner in sorted(owners):
         package, version = output("pacman", "-Q", owner).split()
         versions.append(package + " " + version)
-        desc = Path(output("cygpath", "-aw", f"/var/lib/pacman/local/{package}-{version}/desc")).read_text()
+        desc = Path(output("cygpath", "-aw", f"/var/lib/pacman/local/{package}-{version}/desc")).read_text(encoding="utf-8")
         base = re.search(r"^%BASE%\n(.+)", desc, re.M)
         name = (base[1] if base else package) + "-" + version.split(":")[-1] + ".src.tar.zst"
         archive = fetch("https://repo.msys2.org/mingw/sources/" + quote(name), build / "sources" / name)

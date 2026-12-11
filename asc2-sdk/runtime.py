@@ -124,7 +124,7 @@ def install_modules(python, modules, sources, report, embedded=False):
         options = []
     subprocess.run([python, "-I", "-m", "pip", "install", "--disable-pip-version-check",
                     "--no-cache-dir", "--no-compile", *options, "--report", report, *modules], check=True)
-    for item in json.loads(report.read_text())["install"]:
+    for item in json.loads(report.read_text(encoding="utf-8"))["install"]:
         meta = item["metadata"]
         records.append(meta["name"] + " " + meta["version"])
         url = f"https://pypi.org/pypi/{meta['name']}/{meta['version']}/json"
