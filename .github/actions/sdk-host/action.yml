@@ -36,4 +36,4 @@ runs:
         pacboy: >-
           clang:p cmake:p expat:p gettext:p glib2:p gmp:p libffi:p libftdi:p libusb:p libxml2:p
           lld:p llvm:p make:p mpc:p mpfr:p ninja:p pcre2:p pdcurses:p pixman:p pkgconf:p
-          python:p python-pip:p python-setuptools:p verilator:p zlib:p
+          python:p python-pip:p python-setuptools:p python-wheel:p verilator:p zlib:p
