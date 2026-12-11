@@ -7,6 +7,7 @@ QEMU is 140 MB of compressed sources, so the directory holds only what is ours. 
 
 * [Makefile](Makefile): downloads QEMU 11.1.4, checks it, unpacks it, adds the files below and builds the two programs into `build/obj/`.
 * [deps.mk](deps.mk): builds glib and pixman from their release archives when the computer lacks them.
+* [windows-arm64.patch](windows-arm64.patch): QEMU's own change for Windows on Arm64, whose mingw-w64 no longer has `__mingw_setjmp`; MSYS2 applies the same to its QEMU.
 * [alm-qemu.patch](alm-qemu.patch): the changes to the files of QEMU that all of its targets share: the lists of targets, devices and system calls, `-m` of any multiple of 4 KB, the resume of the machine after a detach, and for the user mode the place of the stack, the rights of its pages and the thread pointer.
 * [target/alm/](target/alm/): the CPU: its state and reset, the translator of the instructions, the exceptions, the paging, the system registers, the AI accelerator and the registers of the debug interface.
 * [hw/alm/asc2.c](hw/alm/asc2.c): the machine `asc2`: the memory map of `asc_t` of [../asc2-emulated/asc.h](../asc2-emulated/asc.h), the loader of an asb2 image, the reset, the input of a run as `asc_reftrace` takes it, and the end of a run.
@@ -29,7 +30,7 @@ make
 The build needs Make, a C compiler, Python 3 with `venv`, Ninja, `pkg-config`, glib 2.66 and pixman 0.21.8 or later, `curl`, `tar` with xz, `patch`, and `shasum` or `sha256sum`. It uses ccache when the computer has it.
 
 * The archive `qemu-11.1.4.tar.xz` comes from download.qemu.org, 140 MB, into `build/dist/`. The build checks it against its SHA-256.
-* The sources are unpacked into `build/qemu-11.1.4/`, and [alm-qemu.patch](alm-qemu.patch) is applied to them.
+* The sources are unpacked into `build/qemu-11.1.4/`, and [alm-qemu.patch](alm-qemu.patch) and [windows-arm64.patch](windows-arm64.patch) are applied to them.
 * [configs/](configs/), [hw/](hw/), [include/](include/), [linux-user/](linux-user/) and [target/](target/) are copied over the unpacked tree, and [gdb-xml/](gdb-xml/) into its `gdbstub/gdb-xml/`. This step runs on every `make`, so a changed file reaches the build.
 * `configure` sets up the build in `build/obj/` with the targets of Alm alone, and Ninja compiles `qemu-system-alm` and, on Linux, `qemu-alm` with 4 jobs. The user mode hands the system calls of its program to the kernel of the host, so no other host builds it. `make JOBS=8` changes the number. A change of the Makefile configures QEMU again in an empty `build/obj/`.
 * `make install PREFIX=directory` copies the programs into `bin/` of the directory and the keyboard layouts that `-k` names into its `share/qemu/keymaps/`. A program finds the layouts from the place of its own file, so the directory may be moved. `HOST_FLAGS` adds options to those of `configure`.

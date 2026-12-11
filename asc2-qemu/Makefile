@@ -137,13 +137,14 @@ endif
 # which is replaced only when the new one is whole: a bad archive or patch
 # leaves the old tree as it was. `tar -m` gives every file the time of the
 # unpacking, so that the build compiles them all again.
-$(SRC)/.patched: $(DIST)/$(TARBALL) alm-qemu.patch
+$(SRC)/.patched: $(DIST)/$(TARBALL) alm-qemu.patch windows-arm64.patch
 	$(call check,$(DIST)/$(TARBALL),$(SHA256)) || \
 	    { echo "Invalid SHA-256 of $(DIST)/$(TARBALL)" >&2; exit 1; }
 	rm -rf "$(SRC).new"
 	mkdir -p $(SRC).new
 	tar -xJmf $(DIST)/$(TARBALL) -C $(SRC).new --strip-components=1 $(UNPACK_FLAGS)
 	patch -s -d $(SRC).new -p1 < alm-qemu.patch
+	patch -s -d $(SRC).new -p1 < windows-arm64.patch
 	rm -rf "$(SRC)"
 	mv $(SRC).new $(SRC)
 	touch $@
