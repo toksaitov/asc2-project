@@ -34,16 +34,16 @@ LDFLAGS=-L$prefix/lib
 PKG_CONFIG_PATH=$prefix/lib/pkgconfig
 export CFLAGS CPPFLAGS LDFLAGS PKG_CONFIG_PATH
 
-# unpack NAME URL SHA256: an empty folder of NAME with the files of URL's
-# archive, which is downloaded when DIST lacks it and checked in any case
+# fetch FILE URL SHA256: URL's archive as FILE in DIST, downloaded when DIST
+# lacks it and checked in any case
 check_sum()
 {
     [ -f "$1" ] && (shasum -a 256 "$1" 2> /dev/null || sha256sum "$1") | grep -q "^$2 "
 }
 
-unpack()
+fetch()
 {
-    archive=$dist/${2##*/}
+    archive=$dist/$1
     if ! check_sum "$archive" "$3"; then
         part=$(mktemp "$archive.XXXXXX")
         trap 'rm -f "$part"' EXIT
@@ -52,6 +52,13 @@ unpack()
         mv "$part" "$archive"
         trap - EXIT
     fi
+}
+
+# unpack NAME URL SHA256: an empty folder of NAME with the files of URL's
+# archive
+unpack()
+{
+    fetch "${2##*/}" "$2" "$3"
     rm -rf "$work/$1"
     mkdir -p "$work/$1"
     tar -xf "$archive" -C "$work/$1" --strip-components=1
@@ -79,12 +86,11 @@ configured()
     run "$name" make install
 }
 
-# with_meson NAME URL SHA256 OPTION...: a library that Meson builds
+# with_meson NAME OPTION...: a library that Meson builds, unpacked already
 with_meson()
 {
     name=$1
-    unpack "$1" "$2" "$3"
-    shift 3
+    shift
     echo "$name"
     run "$name" python3 "$work/meson/meson.py" setup --prefix="$prefix" --libdir=lib \
         --buildtype=release --default-library=static --wrap-mode=nodownload "$@" build
@@ -168,11 +174,22 @@ configured pcre2 https://github.com/PCRE2Project/pcre2/releases/download/pcre2-1
     --disable-shared
 unpack meson https://github.com/mesonbuild/meson/releases/download/1.12.1/meson-1.12.1.tar.gz \
     ab0a6ca09f8ef70c564c8241fb5a23957886a0b53fb58412b5e07eaf07dba743
-with_meson glib "$GLIB_URL" "$GLIB_SHA256" \
+# glib asks for libintl, which the C library of Linux has and macOS lacks.
+# On a Mac it takes the stand-in that its own wrap file names, from the
+# stand-in's release archive, and Meson finds that in its cache.
+unpack glib "$GLIB_URL" "$GLIB_SHA256"
+if [ "$(uname -s)" = Darwin ]; then
+    fetch proxy-libintl-0.5.tar.gz https://github.com/frida/proxy-libintl/archive/refs/tags/0.5.tar.gz \
+        f7a1cbd7579baaf575c66f9d99fb6295e9b0684a28b095967cfda17857595303
+    mkdir -p "$work/glib/subprojects/packagecache"
+    cp "$dist/proxy-libintl-0.5.tar.gz" "$work/glib/subprojects/packagecache/"
+fi
+with_meson glib \
     -Dtests=false -Ddocumentation=false -Dman=false -Dintrospection=disabled \
     -Dnls=disabled -Dsysprof=disabled -Dlibelf=disabled -Dlibmount=disabled \
     -Dselinux=disabled -Dxattr=false
-with_meson pixman "$PIXMAN_URL" "$PIXMAN_SHA256" \
+unpack pixman "$PIXMAN_URL" "$PIXMAN_SHA256"
+with_meson pixman \
     -Dtests=disabled -Ddemos=disabled -Dgtk=disabled -Dlibpng=disabled -Dopenmp=disabled
 
 # USB and FTDI for the Tang cable. Only the static FTDI archive is installed.
