@@ -600,6 +600,17 @@ static bool rp_bus_step(rp_bus_t *bus, const Vchip *chip, device_t *dev, FILE *b
 /* The Chip */
 
 /*
+    The simulation time of Verilator's messages. This program counts
+    cycles and never sets a time, so it is always 0. Verilator declares the
+    function weak on Linux and macOS, where a program may leave it out, but
+    not on Windows, where every program must define it.
+*/
+double sc_time_stamp()
+{
+    return 0;
+}
+
+/*
     A run of the chip: the chip, the RP2040 at its pins, and what this
     program has seen the CPU do.
 */
