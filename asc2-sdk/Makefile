@@ -64,6 +64,16 @@ build-parts:
 	$(MAKE) collect
 	$(MAKE) archive
 
+# The settings of the parts that the workflow keeps from run to run, a line
+# each: a part's cache is named by its line, and a change to it builds the
+# part again.
+.PHONY: settings
+settings:
+	@echo 'llvm $(LLVM_FLAGS) $(LLVM_COMPONENTS)'
+	@echo 'gcc $(GCC_FLAGS) $(GCC_FILES) $(GCC_PROGRAMS)'
+	@echo 'gdb $(GDB_FLAGS)'
+	@echo 'qemu $(QEMU_ENV) $(QEMU_FLAGS) $(QEMU_PROGRAMS)'
+
 # The libraries of the host that the programs are linked with, and GNU
 # Make: `libs.sh` builds them once, as static libraries, and says what each
 # is for.
@@ -186,8 +196,11 @@ GDB_FLAGS:=$(filter-out --with-static-standard-libraries,$(GDB_FLAGS))
 endif
 ifeq ($(SYSTEM),windows)
 LLVM_HOST_FLAGS=-DCMAKE_PREFIX_PATH=$(MINGW_PREFIX) -DLLVM_ENABLE_ASSERTIONS=OFF
-CURSES=-lpdcurses
-HOST_CC+=-I$(MINGW_PREFIX)/include/pdcurses
+# MSYS2 builds PDCurses with forced UTF-8, which names its functions apart,
+# and its plain library is the port for a window: the emulator takes the
+# console port's.
+CURSES=-lpdcurses_wincon -lwinmm
+HOST_CC+=-DPDC_FORCE_UTF8 -I$(MINGW_PREFIX)/include/pdcurses
 # The UTF-8 manifest of GCC on Windows is joined to the compiler with
 # `ld -r`, which the linker of LLVM has not.
 GCC_FLAGS=--without-isl --without-zstd --disable-plugin --disable-win32-utf8-manifest
