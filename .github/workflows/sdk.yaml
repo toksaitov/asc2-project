@@ -20,6 +20,11 @@ jobs:
       - id: number
         run: echo "version=$(git log -1 --format=%cd --date=format:%Y.%m.%d).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
+  # Each part of a host is a step of its own and goes into the cache the
+  # moment it is built, so that a run after a failure builds only the parts
+  # whose sources have changed. The parts that build quickly come first, and
+  # a failed part does not stop the parts that do not need it: one run shows
+  # every failure of a host.
   build:
     name: Build ${{ matrix.host }}
     needs: version
@@ -35,6 +40,8 @@ jobs:
           - {host: windows-arm64, runner: windows-11-arm, shell: 'msys2 {0}'}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 355
+    env:
+      HOST: ${{ matrix.host }}
     defaults:
       run:
         shell: ${{ matrix.shell }}
@@ -53,10 +60,35 @@ jobs:
           persist-credentials: false
       - if: runner.os == 'Linux'
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+      # The keys are named before anything is built, while the tree holds
+      # only its sources. A part's key covers its component, the libraries
+      # and the package's Makefile; GCC's covers LLVM's too, whose clang
+      # assembles libgcc.
+      - name: Name the caches
+        id: keys
+        shell: bash
+        env:
+          LIBS: ${{ hashFiles('asc2-sdk/libs.sh', 'asc2-qemu/libraries.mk', 'asc2-sdk/linux/**') }}
+          SDK: ${{ hashFiles('asc2-sdk/Makefile', 'folders.mk') }}
+          LLVM: ${{ hashFiles('asc2-llvm/**') }}
+          GCC: ${{ hashFiles('asc2-gcc/**', 'asc2-emulated/program_dir.h', 'asc2-emulated/win_process.h') }}
+          GDB: ${{ hashFiles('asc2-gdb/**') }}
+          QEMU: ${{ hashFiles('asc2-qemu/**') }}
+          ALM: ${{ hashFiles('asc2-assembler/**', 'asc2-rach2/**', 'asc2-demos/**', 'asc2-musl/**', 'asc2-linux/**', 'asc2-xv6/**', 'asc2-tcc/**', 'asc2-tests/linux-mmu/**', 'asc2-tests/c/**', 'asc2-emulated/*.h', 'asc2-tools/elf2fw/**', 'asc2-tools/krffs/**') }}
+        run: |
+          base="$HOST-$LIBS"
+          {
+            echo "libs=libs-5-$base"
+            echo "llvm=llvm-5-$base-$SDK-$LLVM"
+            echo "gcc=gcc-5-$base-$SDK-$LLVM-$GCC"
+            echo "gdb=gdb-5-$base-$SDK-$GDB"
+            echo "qemu=qemu-5-$base-$SDK-$QEMU"
+            echo "guests=guests-5-$base-$SDK-$LLVM-$GCC"
+            echo "alm=alm-5-$base-$SDK-$LLVM-$GCC-$ALM"
+          } >> "$GITHUB_OUTPUT"
       - &setup
         uses: ./.github/actions/sdk-host
       - name: Record the build tools
-        id: toolchain
         run: |
           case "$RUNNER_OS" in
           Linux) docker image inspect asc2-sdk-linux --format '{{.Id}}' > image-id
@@ -65,71 +97,192 @@ jobs:
           macOS) sw_vers > toolchain.txt; xcodebuild -version >> toolchain.txt; brew list --versions >> toolchain.txt ;;
           Windows) pacman -Q > toolchain.txt ;;
           esac
-          echo "key=$(git hash-object toolchain.txt)" >> "$GITHUB_OUTPUT"
-      - name: Fingerprint the native tools
-        id: native
-        shell: bash
-        env:
-          INPUTS: ${{ hashFiles('asc2-llvm/**', 'asc2-gcc/**', 'asc2-gdb/**', 'asc2-qemu/**', 'asc2-sdk/Makefile', 'asc2-sdk/libs.sh', 'asc2-sdk/linux/**', 'asc2-sdk/build-host.sh', 'asc2-emulated/program_dir.h', 'asc2-emulated/win_process.h', 'folders.mk', '.github/actions/sdk-host/**') }}
-        run: echo "key=native-4-${{ matrix.host }}-${{ steps.toolchain.outputs.key }}-$INPUTS" >> "$GITHUB_OUTPUT"
-      - name: Keep native libraries and GNU Make
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+
+      # The archives of the libraries stay with them: the package takes
+      # their notices and, on its own host, the archives themselves.
+      - id: libs_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
-          path: asc2-sdk/build/libs
-          key: libs-1-${{ matrix.host }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('asc2-sdk/libs.sh', 'asc2-sdk/Makefile', 'asc2-qemu/libraries.mk', 'asc2-sdk/linux/**', '.github/actions/sdk-host/**') }}
-      - name: Keep installed compilers, debuggers and QEMU
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+          path: |
+            asc2-sdk/build/libs
+            asc2-sdk/build/dist
+          key: ${{ steps.keys.outputs.libs }}
+      - name: Build the host libraries and GNU Make
+        id: libs
+        if: steps.libs_cache.outputs.cache-hit != 'true'
+        run: sh asc2-sdk/build-host.sh part "$HOST" libs
+      - if: steps.libs.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            asc2-sdk/build/libs
+            asc2-sdk/build/dist
+          key: ${{ steps.keys.outputs.libs }}
+      # The checkout is newer than the libraries from the cache, whose key
+      # says that their sources are the same.
+      - if: steps.libs_cache.outputs.cache-hit == 'true'
+        run: touch asc2-sdk/build/libs/.built
+
+      - name: Build Python, its modules, picotool and openFPGALoader
+        id: runtime
+        if: ${{ !cancelled() && steps.libs.outcome != 'failure' }}
+        run: sh asc2-sdk/build-host.sh part "$HOST" runtime
+
+      - id: qemu_cache
+        if: ${{ !cancelled() && steps.libs.outcome != 'failure' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            asc2-sdk/build/parts/qemu
+            asc2-qemu/build/dist
+          key: ${{ steps.keys.outputs.qemu }}
+      - name: Build QEMU
+        id: qemu
+        if: ${{ !cancelled() && steps.libs.outcome != 'failure' && steps.qemu_cache.outputs.cache-hit != 'true' }}
+        run: sh asc2-sdk/build-host.sh part "$HOST" qemu
+      - if: ${{ !cancelled() && steps.qemu.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            asc2-sdk/build/parts/qemu
+            asc2-qemu/build/dist
+          key: ${{ steps.keys.outputs.qemu }}
+
+      - id: gdb_cache
+        if: ${{ !cancelled() && steps.libs.outcome != 'failure' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            asc2-sdk/build/parts/gdb
+            asc2-gdb/build/dist
+          key: ${{ steps.keys.outputs.gdb }}
+      - name: Build GDB
+        id: gdb
+        if: ${{ !cancelled() && steps.libs.outcome != 'failure' && steps.gdb_cache.outputs.cache-hit != 'true' }}
+        run: sh asc2-sdk/build-host.sh part "$HOST" gdb
+      - if: ${{ !cancelled() && steps.gdb.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            asc2-sdk/build/parts/gdb
+            asc2-gdb/build/dist
+          key: ${{ steps.keys.outputs.gdb }}
+
+      - name: Build the platform's own tools, TinyCC and the simulator
+        id: tools
+        if: ${{ !cancelled() && steps.libs.outcome != 'failure' }}
+        run: sh asc2-sdk/build-host.sh part "$HOST" tools
+
+      # On Linux x86-64 the Alm side is built with the compilers of the tree,
+      # which LLVM's and GCC's steps leave in place and the guests' cache
+      # keeps; when neither the Alm side nor those compilers are cached, the
+      # two steps run whatever their own caches hold.
+      - id: llvm_cache
+        if: ${{ !cancelled() && steps.libs.outcome != 'failure' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             asc2-sdk/build/parts/llvm
-            asc2-sdk/build/parts/gcc
-            asc2-sdk/build/parts/gdb
-            asc2-sdk/build/parts/qemu
-            asc2-sdk/build/dist
             asc2-llvm/build/dist
-            asc2-gcc/build/dist
-            asc2-gdb/build/dist
-            asc2-qemu/build/dist
-          key: ${{ steps.native.outputs.key }}
-      - name: Keep the in-tree compilers that build guest libraries and kernels
-        if: matrix.host == 'linux-x86_64'
-        id: guest_compilers
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+          key: ${{ steps.keys.outputs.llvm }}
+      - id: gcc_cache
+        if: ${{ !cancelled() && steps.libs.outcome != 'failure' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
-            asc2-llvm/build/bin
-            asc2-llvm/build/lib/*.so*
-            asc2-llvm/build/lib/clang
-            asc2-gcc/build/install
-          key: guests-${{ steps.native.outputs.key }}
-      - name: Keep the guest libraries, kernels and disks
-        if: matrix.host == 'linux-x86_64'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+            asc2-sdk/build/parts/gcc
+            asc2-gcc/build/dist
+          key: ${{ steps.keys.outputs.gcc }}
+      - id: alm_cache
+        if: ${{ !cancelled() && steps.libs.outcome != 'failure' && matrix.host == 'linux-x86_64' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             asc2-sdk/build/parts/alm
             asc2-musl/build/dist
             asc2-linux/build/dist
             asc2-linux/rootfs/build/dist
-          key: alm-${{ steps.native.outputs.key }}-${{ hashFiles('asc2-assembler/**', 'asc2-rach2/**', 'asc2-demos/**', 'asc2-musl/**', 'asc2-linux/**', 'asc2-xv6/**', 'asc2-tcc/**', 'asc2-tests/linux-mmu/**', 'asc2-tests/c/**', 'asc2-emulated/*.h', 'asc2-tools/elf2fw/**', 'asc2-tools/krffs/**') }}
-      - name: Compile the host tools
-        env:
-          HOST: ${{ matrix.host }}
-          VERSION: ${{ needs.version.outputs.version }}
+          key: ${{ steps.keys.outputs.alm }}
+      - id: guests_cache
+        if: ${{ !cancelled() && steps.libs.outcome != 'failure' && matrix.host == 'linux-x86_64' && steps.alm_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            asc2-llvm/build/bin
+            asc2-llvm/build/lib/*.so*
+            asc2-llvm/build/lib/clang
+            asc2-gcc/build/install
+          key: ${{ steps.keys.outputs.guests }}
+      - name: Decide which compilers to build
+        id: need
+        if: ${{ !cancelled() && steps.libs.outcome != 'failure' }}
+        shell: bash
         run: |
-          if test "$RUNNER_OS" = Linux; then
-            docker run --rm -v "$PWD:/w" -w /w -e SDK_JOBS="$(nproc)" asc2-sdk-linux \
-                sh asc2-sdk/build-host.sh build "$HOST" "$VERSION" "$GITHUB_SHA"
-            sudo chown -R "$(id -u):$(id -g)" asc2-sdk/build
-          else
-            sh asc2-sdk/build-host.sh build "$HOST" "$VERSION" "$GITHUB_SHA"
+          guests=false
+          if test "$HOST" = linux-x86_64 && test "${{ steps.alm_cache.outputs.cache-hit }}" != true &&
+              test "${{ steps.guests_cache.outputs.cache-hit }}" != true; then
+            guests=true
           fi
+          llvm=$guests gcc=$guests
+          test "${{ steps.llvm_cache.outputs.cache-hit }}" = true || llvm=true
+          test "${{ steps.gcc_cache.outputs.cache-hit }}" = true || gcc=true
+          echo "llvm=$llvm" >> "$GITHUB_OUTPUT"
+          echo "gcc=$gcc" >> "$GITHUB_OUTPUT"
+          echo "guests=$guests" >> "$GITHUB_OUTPUT"
+      - name: Build LLVM, clang, lld and LLDB
+        id: llvm
+        if: ${{ !cancelled() && steps.need.outputs.llvm == 'true' }}
+        run: sh asc2-sdk/build-host.sh part "$HOST" llvm
+      - if: ${{ !cancelled() && steps.llvm.outcome == 'success' && steps.llvm_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            asc2-sdk/build/parts/llvm
+            asc2-llvm/build/dist
+          key: ${{ steps.keys.outputs.llvm }}
+      - name: Build GCC
+        id: gcc
+        if: ${{ !cancelled() && steps.need.outputs.gcc == 'true' && steps.llvm.outcome != 'failure' }}
+        run: sh asc2-sdk/build-host.sh part "$HOST" gcc
+      - if: ${{ !cancelled() && steps.gcc.outcome == 'success' && steps.gcc_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            asc2-sdk/build/parts/gcc
+            asc2-gcc/build/dist
+          key: ${{ steps.keys.outputs.gcc }}
+      - if: ${{ !cancelled() && steps.need.outputs.guests == 'true' && steps.gcc.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            asc2-llvm/build/bin
+            asc2-llvm/build/lib/*.so*
+            asc2-llvm/build/lib/clang
+            asc2-gcc/build/install
+          key: ${{ steps.keys.outputs.guests }}
+      - name: Build the target libraries, kernels and disks
+        id: alm
+        if: ${{ !cancelled() && matrix.host == 'linux-x86_64' && steps.alm_cache.outputs.cache-hit != 'true' && steps.tools.outcome == 'success' && steps.llvm.outcome != 'failure' && steps.gcc.outcome != 'failure' }}
+        run: sh asc2-sdk/build-host.sh part "$HOST" alm
+      - if: ${{ !cancelled() && steps.alm.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            asc2-sdk/build/parts/alm
+            asc2-musl/build/dist
+            asc2-linux/build/dist
+            asc2-linux/rootfs/build/dist
+          key: ${{ steps.keys.outputs.alm }}
+
+      # What follows needs every part.
+      - name: Collect the host's parts and their sources
+        run: |
+          sh asc2-sdk/build-host.sh finish "$HOST"
           cp toolchain.txt asc2-sdk/build/parts/runtime/licenses/
           if test -f image-id; then cp image-id asc2-sdk/build/parts/runtime/licenses/; fi
           python3 asc2-sdk/transfer.py pack asc2-sdk/build/parts host.tar llvm gcc gdb qemu tools runtime
       - name: Keep the Windows x86-64 GCC for Arm fallback
         if: matrix.host == 'windows-x86_64'
-        shell: msys2 {0}
         run: python3 asc2-sdk/transfer.py pack asc2-sdk/build/fallback gcc.tar gcc
       - if: matrix.host == 'windows-x86_64'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -160,6 +313,7 @@ jobs:
   boards:
     name: Build Tang designs and bridge firmware
     needs: build
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - *checkout
@@ -220,6 +374,7 @@ jobs:
   package:
     name: Package ${{ matrix.host }}
     needs: [version, boards]
+    if: ${{ !cancelled() && needs.boards.result == 'success' }}
     strategy:
       fail-fast: false
       matrix: *hosts
@@ -252,11 +407,7 @@ jobs:
             python3 asc2-sdk/transfer.py unpack asc2-sdk/build/parts gcc.tar
             echo windows-x86_64 > asc2-sdk/build/parts/gcc/licenses/gcc-host
           fi
-          if test "$RUNNER_OS" = Linux; then
-            docker run --rm -v "$PWD:/w" -w /w asc2-sdk-linux sh asc2-sdk/build-host.sh package "$HOST" "$VERSION" "$GITHUB_SHA"
-          else
-            sh asc2-sdk/build-host.sh package "$HOST" "$VERSION" "$GITHUB_SHA"
-          fi
+          sh asc2-sdk/build-host.sh package "$HOST" "$VERSION" "$GITHUB_SHA"
       - if: runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: {name: 'sources-dll-${{ matrix.host }}', path: asc2-sdk/build/sources, compression-level: 0, retention-days: 7}
@@ -266,6 +417,7 @@ jobs:
   check-linux:
     name: Check ${{ matrix.system }} (${{ matrix.host }})
     needs: package
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -308,6 +460,7 @@ jobs:
   suites:
     name: Linux SDK platform suites
     needs: package
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -334,6 +487,7 @@ jobs:
   check-native:
     name: Check ${{ matrix.runner }}
     needs: package
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -397,6 +551,7 @@ jobs:
   check-apio:
     name: Rebuild Tang designs (${{ matrix.host }})
     needs: package
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:

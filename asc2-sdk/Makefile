@@ -69,6 +69,9 @@ build-parts:
 # is for.
 include ../asc2-qemu/libraries.mk
 export GLIB_URL GLIB_SHA256 PIXMAN_URL PIXMAN_SHA256
+.PHONY: libs
+libs: $(LIBS)/.built
+
 $(LIBS)/.built: libs.sh ../asc2-qemu/libraries.mk
 	rm -rf "$(LIBS)"
 	sh libs.sh $(LIBS) $(abspath $(DIST)) $(JOBS)
