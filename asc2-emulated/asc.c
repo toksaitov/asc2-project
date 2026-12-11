@@ -4,6 +4,10 @@
 #define _DARWIN_C_SOURCE
 #define _XOPEN_SOURCE 700
 #include <errno.h>
+#ifdef _WIN32
+// Before curses.h, whose getch() macro would rename the getch of conio.h
+#include <conio.h>
+#endif
 #include <curses.h>
 #include <signal.h>
 #include <stdbool.h>
