@@ -9,6 +9,10 @@ import sys
 
 GLIBC = set("libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libutil.so.1 libresolv.so.2 libgcc_s.so.1".split())
 ARCH = {"x86_64": (62, 0x8664), "arm64": (183, 0xaa64)}
+# ELF machines of programs that no host runs: Alm's, and the Arm and RISC-V
+# of the RP2040 and RP2350, whose bootloaders picotool keeps beside itself.
+ALM = b"\xc2\xa5"
+PICO = {b"\x28\x00", b"\xf3\x00"}
 MACH = {bytes.fromhex(s) for s in ("cffaedfe", "feedfacf", "cafebabe", "cafebabf")}
 
 
@@ -46,6 +50,11 @@ def elf(path, sdk, arch, header):
     return True
 
 
+# The oldest macOS that a package runs on: 14 on Intel, 15 on Apple silicon,
+# where the libusb that comes with picotool asks for it.
+MACOS = {"x86_64": (14, 0), "arm64": (15, 0)}
+
+
 def macho(path, sdk, arch):
     if arch not in output("lipo", "-archs", path).split():
         raise ValueError(f"{path}: missing {arch} slice")
@@ -58,7 +67,7 @@ def macho(path, sdk, arch):
         else:
             continue
         version = re.search(r"^\s*" + field + r" (\d+)\.(\d+)", command, re.M)
-        if not version or tuple(map(int, version.groups())) > (14, 0):
+        if not version or tuple(map(int, version.groups())) > MACOS[arch]:
             raise ValueError(f"{path}: unsupported macOS deployment target: {command.strip()}")
     deps = output("otool", "-arch", arch, "-L", path).splitlines()[1:]
     for line in deps:
@@ -72,7 +81,7 @@ def macho(path, sdk, arch):
             candidates = [path.parent / p.removeprefix("@loader_path/") / name[7:]
                           for p in runpaths if p.startswith("@loader_path/")]
             # A dylib lists its own install name as the first entry.
-            if output("otool", "-D", path).splitlines()[1:] == [name]:
+            if output("otool", "-arch", arch, "-D", path).splitlines()[1:] == [name]:
                 continue
         else:
             raise ValueError(f"{path}: external install name {name}")
@@ -126,7 +135,7 @@ def main(sdk, host):
         with path.open("rb") as file:
             header = file.read(64)
         if header.startswith(b"\x7fELF"):
-            if header[18:20] == b"\xc2\xa5":
+            if header[18:20] == ALM or (header[18:20] in PICO and path.is_relative_to(sdk / "lib/pico")):
                 continue
             if system != "linux":
                 raise ValueError(f"Unexpected ELF: {path}")

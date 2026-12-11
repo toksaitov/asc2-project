@@ -91,17 +91,22 @@ def macos(root):
         if file.suffix == ".dylib":
             libraries[file.name] = file
     for file in files:
-        changes = []
+        # A dylib's own install name, which may name the file it was built
+        # as, goes to @rpath. A universal file lists the names of each of its
+        # architectures, under a line that ends in a colon.
+        ids = {line.strip() for line in output("otool", "-D", file).splitlines()[1:]
+               if not line.endswith(":")}
+        changes = ["-id", "@rpath/" + file.name] if ids else []
+        seen = set(ids)
         for line in output("otool", "-L", file).splitlines()[1:]:
             name = line.strip().split(" (compatibility version")[0]
+            if name.endswith(":") or name in seen:
+                continue
+            seen.add(name)
             if name.startswith(("/usr/lib/", "/System/Library/", "@loader_path/")):
                 continue
             target = libraries.get(Path(name).name)
-            if target is None:
-                continue
-            if target == file:
-                changes += ["-id", "@rpath/" + file.name]
-            else:
+            if target is not None:
                 changes += ["-change", name, "@loader_path/" + os.path.relpath(target, file.parent)]
         if changes:
             subprocess.run(["install_name_tool", *changes, file], check=True)

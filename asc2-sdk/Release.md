@@ -5,7 +5,7 @@ Choose the archive for the computer you work on from the release assets. Each ar
 | Linux, Intel or AMD 64-bit (glibc 2.28 or later) | `linux-x86_64.tar.xz` |
 | Linux, 64-bit Arm (glibc 2.28 or later) | `linux-arm64.tar.xz` |
 | Mac with an Intel processor (macOS 14 or later) | `macos-x86_64.tar.xz` |
-| Mac with Apple silicon (macOS 14 or later) | `macos-arm64.tar.xz` |
+| Mac with Apple silicon (macOS 15 or later) | `macos-arm64.tar.xz` |
 | Windows 10 version 1903 or later, or Windows 11, Intel or AMD 64-bit | `windows-x86_64.zip` |
 | Windows 11 on Arm | `windows-arm64.zip` |
 
