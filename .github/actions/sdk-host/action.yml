@@ -11,7 +11,11 @@ runs:
     - if: runner.os == 'macOS'
       shell: bash
       run: |
-        brew install --overwrite autoconf automake bison flex gnu-tar ninja pkgconf python@3.13 python-setuptools texinfo verilator xz
+        # A tool the image has already is kept as it is: an upgrade on the
+        # Intel image compiles Python and OpenSSL for most of an hour, and the
+        # image's openssl@1.1 holds the links that a new openssl@3 would take.
+        brew unlink openssl@1.1 2> /dev/null || true
+        HOMEBREW_NO_INSTALL_UPGRADE=1 brew install --overwrite autoconf automake bison flex gnu-tar ninja pkgconf python@3.13 python-setuptools texinfo verilator xz
         echo "$(brew --prefix python@3.13)/libexec/bin" >> "$GITHUB_PATH"
         for name in bison flex gnu-tar texinfo; do echo "$(brew --prefix "$name")/bin" >> "$GITHUB_PATH"; done
         echo MACOSX_DEPLOYMENT_TARGET=14.0 >> "$GITHUB_ENV"
