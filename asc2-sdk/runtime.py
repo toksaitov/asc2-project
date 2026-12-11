@@ -92,9 +92,13 @@ def install_python(host, destination, cache, sources):
         src = Path(temp) / f"Python-{PYTHON}"
         # These optional modules otherwise find GUI and database libraries of the builder.
         (src / "Modules/Setup.local").write_text("*disabled*\n_tkinter _gdbm _dbm _uuid readline\n")
+        # The libintl.h of a Mac's libraries is the stand-in that glib
+        # needs, whose functions have other names: Python's locale goes
+        # without gettext there, as in the builds of python.org.
+        intl = ["ac_cv_header_libintl_h=no"] if sys.platform == "darwin" else []
         subprocess.run([src / "configure", f"--prefix={destination}", f"--with-openssl={libs}",
-                        "--with-openssl-rpath=no", "--disable-test-modules", "--with-ensurepip=install"],
-                       cwd=src, env=env, check=True)
+                        "--with-openssl-rpath=no", "--disable-test-modules", "--with-ensurepip=install",
+                        *intl], cwd=src, env=env, check=True)
         subprocess.run(["make", "-j", os.environ.get("SDK_JOBS", "4")], cwd=src, env=env, check=True)
         subprocess.run(["make", "install"], cwd=src, env=env, check=True)
     python = destination / "bin/python3"
