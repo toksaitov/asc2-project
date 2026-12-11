@@ -125,6 +125,14 @@ download=mkdir -p $(DIST); \
 $(DIST)/$(TARBALL):
 	$(call download,$(URL),$(SHA256))
 
+# Native Windows links cannot refer to an absent file. These folders of
+# firmware sources and test tools hold such links, and the build reads
+# none of them.
+ifeq ($(OS),Windows_NT)
+UNPACK_FLAGS=--exclude=roms/edk2 --exclude=roms/skiboot --exclude=roms/u-boot \
+             --exclude=roms/u-boot-sam460ex --exclude=tests/lcitool
+endif
+
 # The archive is checked, then unpacked and patched beside the old tree,
 # which is replaced only when the new one is whole: a bad archive or patch
 # leaves the old tree as it was. `tar -m` gives every file the time of the
@@ -134,7 +142,7 @@ $(SRC)/.patched: $(DIST)/$(TARBALL) alm-qemu.patch
 	    { echo "Invalid SHA-256 of $(DIST)/$(TARBALL)" >&2; exit 1; }
 	rm -rf "$(SRC).new"
 	mkdir -p $(SRC).new
-	tar -xJmf $(DIST)/$(TARBALL) -C $(SRC).new --strip-components=1
+	tar -xJmf $(DIST)/$(TARBALL) -C $(SRC).new --strip-components=1 $(UNPACK_FLAGS)
 	patch -s -d $(SRC).new -p1 < alm-qemu.patch
 	rm -rf "$(SRC)"
 	mv $(SRC).new $(SRC)

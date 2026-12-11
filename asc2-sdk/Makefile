@@ -185,7 +185,9 @@ ifeq ($(SYSTEM),windows)
 LLVM_HOST_FLAGS=-DCMAKE_PREFIX_PATH=$(MINGW_PREFIX) -DLLVM_ENABLE_ASSERTIONS=OFF
 CURSES=-lpdcurses
 HOST_CC+=-I$(MINGW_PREFIX)/include/pdcurses
-GCC_FLAGS=--without-isl --without-zstd --disable-plugin
+# The UTF-8 manifest of GCC on Windows is joined to the compiler with
+# `ld -r`, which the linker of LLVM has not.
+GCC_FLAGS=--without-isl --without-zstd --disable-plugin --disable-win32-utf8-manifest
 GDB_FLAGS=--with-expat --disable-tui --without-debuginfod --disable-source-highlight --without-babeltrace
 QEMU_ENV=PKG_CONFIG_PATH=$(MINGW_PREFIX)/lib/pkgconfig
 endif
