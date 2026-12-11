@@ -133,13 +133,21 @@ helpers: $(TOOLS)/as$(TOOL_EXT) $(TOOL_ALIASES)
 
 # A new tree, a change of this file, which holds the options of configure,
 # or of the tools, which configure tries, configures GCC again in an empty
-# build/obj, so that no cache of configure outlives what it read.
+# build/obj, so that no cache of configure outlives what it read. On
+# Windows the tree is named by a path from build/obj: the native programs
+# that the build runs there, such as gengtype, read the paths that
+# configure writes, and cannot open a path of MSYS2 such as /d/a.
+ifeq ($(OS),Windows_NT)
+CONFIGURE=$(shell realpath -m --relative-to=$(OBJ) $(SRC))/configure
+else
+CONFIGURE=$(abspath $(SRC))/configure
+endif
+
 $(OBJ)/Makefile: $(SRC)/.patched Makefile $(TOOLS)/as$(TOOL_EXT) $(TOOL_ALIASES)
 	$(MAKE) copy
 	rm -rf "$(OBJ)"
 	mkdir -p $(OBJ)
-	cd $(OBJ) && CC="$(HOST_CC)" CXX="$(HOST_CXX)" \
-	    $(abspath $(SRC))/configure $(CONFIGURE_FLAGS)
+	cd $(OBJ) && CC="$(HOST_CC)" CXX="$(HOST_CXX)" $(CONFIGURE) $(CONFIGURE_FLAGS)
 
 # check FILE: the shell command that succeeds when FILE has the SHA-256 of
 # the release
