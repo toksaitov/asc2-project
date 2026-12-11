@@ -64,21 +64,15 @@ build-parts:
 	$(MAKE) collect
 	$(MAKE) archive
 
-# The libraries of the host that the programs are linked with: `libs.sh`
-# builds them once, as static libraries, and says what each is for.
-ifeq ($(SYSTEM),windows)
-$(LIBS)/.built:
-	mkdir -p $(LIBS)/bin
-	cp $(MINGW_PREFIX)/bin/mingw32-make.exe $(LIBS)/bin/make.exe
-	touch $@
-else
+# The libraries of the host that the programs are linked with, and GNU
+# Make: `libs.sh` builds them once, as static libraries, and says what each
+# is for.
 include ../asc2-qemu/libraries.mk
 export GLIB_URL GLIB_SHA256 PIXMAN_URL PIXMAN_SHA256
 $(LIBS)/.built: libs.sh ../asc2-qemu/libraries.mk
 	rm -rf "$(LIBS)"
 	sh libs.sh $(LIBS) $(abspath $(DIST)) $(JOBS)
 	touch $@
-endif
 
 # LLVM: clang, the linker, the tools and LLDB, all in the `build/` of the
 # component, with the runtime library of clang. CMake looks for libraries

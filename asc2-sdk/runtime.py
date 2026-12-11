@@ -148,6 +148,10 @@ def fpga_loader(stage, build, host, lib, sources):
         flags += [f"-DCMAKE_PREFIX_PATH={prefix}", f"-DPKG_CONFIG_EXECUTABLE={prefix}/bin/pkg-config-static"]
     if host.startswith("linux"):
         flags += ["-DCMAKE_EXE_LINKER_FLAGS=-static-libgcc -static-libstdc++"]
+    if host.startswith("macos"):
+        # CMake keeps the frameworks of the static libusb apart from its
+        # libraries, and openFPGALoader links only the libraries
+        flags += ["-DCMAKE_EXE_LINKER_FLAGS=-framework IOKit -framework CoreFoundation -framework Security"]
     subprocess.run(["cmake", "-S", src, "-B", out, "-G", "Ninja", "-DENABLE_UDEV=OFF",
                     "-DENABLE_CABLE_ALL=OFF", "-DENABLE_FTDI_BASED_CABLE=ON", "-DENABLE_VENDORS_ALL=OFF",
                     "-DENABLE_GOWIN_SUPPORT=ON", "-DENABLE_USB_SCAN=ON", *flags], env=env, check=True)

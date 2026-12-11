@@ -56,7 +56,6 @@ def windows(root, build):
     licenses.mkdir(exist_ok=True)
     versions = []
     records = []
-    owners.add(output("pacman", "-Qoq", output("cygpath", "-u", mingw / "mingw32-make.exe")))
     for owner in sorted(owners):
         package, version = output("pacman", "-Q", owner).split()
         versions.append(package + " " + version)

@@ -16,6 +16,12 @@
 #include "stat.h"
 #include "param.h"
 
+// Windows opens a file as text unless told otherwise, and its files have
+// no mode bits for fchmod() to set.
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
+
 #ifndef static_assert
 #define static_assert(a, b) do { switch (0) case 0: case (a): ; } while (0)
 #endif
@@ -109,7 +115,9 @@ main(int argc, char *argv[])
   struct dinode din;
   char *name, *slash;
   int dirlen;
+#ifndef _WIN32
   mode_t mask;
+#endif
 
 
   static_assert(sizeof(int) == 4, "Integers must be 4 bytes!");
@@ -143,12 +151,14 @@ main(int argc, char *argv[])
     exit(1);
   }
   atexit(removetmp);
+#ifndef _WIN32
   mask = umask(0);
   umask(mask);
   if(fchmod(fsfd, 0666 & ~mask) < 0){
     perror(tmpname);
     exit(1);
   }
+#endif
 
   nmeta = 2 + nlog + ninodeblocks + nbitmap;
   nblocks = FSSIZE - nmeta;
@@ -176,18 +186,18 @@ main(int argc, char *argv[])
   rootino = ialloc(T_DIR);
   assert(rootino == ROOTINO);
 
-  bzero(&de, sizeof(de));
+  memset(&de, 0, sizeof(de));
   de.inum = xshort(rootino);
   strcpy(de.name, ".");
   iappend(rootino, &de, sizeof(de));
 
-  bzero(&de, sizeof(de));
+  memset(&de, 0, sizeof(de));
   de.inum = xshort(rootino);
   strcpy(de.name, "..");
   iappend(rootino, &de, sizeof(de));
 
   for(i = 2; i < argc; i++){
-    if((fd = open(argv[i], 0)) < 0){
+    if((fd = open(argv[i], O_RDONLY | O_BINARY)) < 0){
       perror(argv[i]);
       exit(1);
     }
@@ -213,7 +223,7 @@ main(int argc, char *argv[])
 
     inum = ialloc(T_FILE);
 
-    bzero(&de, sizeof(de));
+    memset(&de, 0, sizeof(de));
     de.inum = xshort(inum);
     strncpy(de.name, name, DIRSIZ);
     iappend(rootino, &de, sizeof(de));
@@ -246,6 +256,10 @@ main(int argc, char *argv[])
 
   balloc(freeblock);
 
+  // rename() on Windows does not replace a file that is there already
+#ifdef _WIN32
+  remove(argv[1]);
+#endif
   if(close(fsfd) < 0 || rename(tmpname, argv[1]) < 0){
     perror(argv[1]);
     exit(1);
@@ -318,7 +332,7 @@ ialloc(ushort type)
     exit(1);
   }
 
-  bzero(&din, sizeof(din));
+  memset(&din, 0, sizeof(din));
   din.type = xshort(type);
   din.nlink = xshort(1);
   din.size = xint(0);
@@ -345,7 +359,7 @@ balloc(int used)
 
   printf("balloc: first %d blocks have been allocated\n", used);
   assert(used < BSIZE*8);
-  bzero(buf, BSIZE);
+  memset(buf, 0, BSIZE);
   for(i = 0; i < used; i++){
     buf[i/8] = buf[i/8] | (0x1 << (i%8));
   }

@@ -353,8 +353,8 @@ jobs:
       - name: Use the relocated package in sh, Bash and Zsh
         if: runner.os == 'macOS'
         run: |
-          tar -xf asc2-sdk-*.tar.xz
-          mv asc2-sdk "$RUNNER_TEMP/student kit"
+          tar -C "$RUNNER_TEMP" -xf asc2-sdk-*.tar.xz
+          mv "$RUNNER_TEMP/asc2-sdk" "$RUNNER_TEMP/student kit"
           for shell in sh bash zsh; do
             /usr/bin/env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin "$shell" -c \
               'cd "$1" && . ./env.sh && cd / && alm-clang --version' check "$RUNNER_TEMP/student kit"
@@ -372,8 +372,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Expand-Archive (Get-Item asc2-sdk-*.zip) -DestinationPath .
-          Move-Item asc2-sdk "$env:RUNNER_TEMP\student kit"
+          Expand-Archive (Get-Item asc2-sdk-*.zip) -DestinationPath $env:RUNNER_TEMP
+          Move-Item "$env:RUNNER_TEMP\asc2-sdk" "$env:RUNNER_TEMP\student kit"
       - name: Use Command Prompt
         if: runner.os == 'Windows'
         shell: cmd

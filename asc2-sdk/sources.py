@@ -21,10 +21,12 @@ def main(host, build, dist_dir):
     sources.mkdir(exist_ok=True)
     licenses.mkdir(parents=True, exist_ok=True)
     # The Linux x86-64 build supplies the originals for all shared components.
+    # Each build supplies those of the libraries of its own host, which can
+    # differ: glib's stand-in for libintl is a Mac's alone.
     dist = sorted(p for folder in [dist_dir, *ROOT.glob("asc2-*/build/dist"), ROOT / "asc2-linux/rootfs/build/dist"]
                   for p in folder.glob("*") if p.is_file())
     for path in [*dist, *ROOT.glob("asc2-tcc/tcc-*.tar.bz2")]:
-        if host == "linux-x86_64":
+        if host == "linux-x86_64" or path.parent == dist_dir:
             dest = sources / path.name
             if dest.exists() and digest(dest) != digest(path):
                 raise ValueError(f"Conflicting sources for {dest}")

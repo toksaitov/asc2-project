@@ -4,8 +4,9 @@
 # are linked with, each from its release archive with a checked SHA-256, as
 # static libraries in PREFIX. A program of the package then asks the host
 # for its C library and for nothing else. GNU Make, which a package ships
-# as its `make`, is built the same way into `PREFIX/bin`. The archives are
-# kept in DIST.
+# as its `make`, is built the same way into `PREFIX/bin`; on Windows, whose
+# libraries come from MSYS2, it is all that is built. The archives are kept
+# in DIST.
 #
 # Usage: libs.sh PREFIX DIST JOBS
 
@@ -96,6 +97,25 @@ with_meson()
         --buildtype=release --default-library=static --wrap-mode=nodownload "$@" build
     run "$name" python3 "$work/meson/meson.py" install -C build
 }
+
+# GNU Make, with no messages in other languages and without Guile. On
+# Windows it hands a recipe to the shell in a script file, as its batch
+# mode does, since its usual `sh -c` line splits a path to the shell that
+# has a space in it. MSYS2 names its environment in MSYSTEM and the
+# system of its programs in MINGW_CHOST, which Make's configure needs to
+# build a program of Windows.
+gnu_make()
+{
+    configured make https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz \
+        dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3 \
+        --disable-nls --without-guile --disable-dependency-tracking "$@"
+}
+if [ -n "${MSYSTEM:-}" ]; then
+    gnu_make --build="$MINGW_CHOST" --host="$MINGW_CHOST" \
+        CFLAGS=-O2 CPPFLAGS="$CPPFLAGS -DBATCH_MODE_ONLY_SHELL"
+    rm -rf "$work"
+    exit 0
+fi
 
 # zlib's configure is its own and takes neither --libdir nor --disable-shared
 unpack zlib https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.xz \
@@ -207,11 +227,7 @@ cp "$work/libftdi/src/ftdi.h" "$prefix/include/libftdi1/"
 cp "$work/libftdi/build/src/libftdi1.a" "$prefix/lib/"
 cp "$work/libftdi/build/libftdi1.pc" "$prefix/lib/pkgconfig/"
 
-# GNU Make, the `make` of the package, with no messages in other languages
-# and without Guile
-configured make https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz \
-    dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3 \
-    --disable-nls --without-guile --disable-dependency-tracking
+gnu_make
 
 # A pkg-config that names, with a library, the libraries it needs in turn,
 # as a link with static libraries must. It is a program of its own since

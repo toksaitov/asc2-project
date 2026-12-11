@@ -45,6 +45,14 @@
 
 #define TARGET_PREFIX "alm-elf-"
 
+// _spawnv() of Windows takes what follows the dot of `ld.lld` for the
+// extension of the file's name and adds no `.exe`
+#ifdef _WIN32
+#define EXE ".exe"
+#else
+#define EXE ""
+#endif
+
 // The tools that take their arguments as they are, and the programs of LLVM behind them
 static const char *plain_tools[][2] = {
     { "ld", "ld.lld" },
@@ -65,7 +73,7 @@ static bool tool_path(const char *argv0, const char *tool, char *path, size_t si
 {
     char *dir = program_dir(argv0);
     if (dir == NULL) return false;
-    int length = snprintf(path, size, "%s/%s/%s", dir, LLVM_BIN, tool);
+    int length = snprintf(path, size, "%s/%s/%s%s", dir, LLVM_BIN, tool, EXE);
     free(dir);
     return length >= 0 && (size_t) length < size;
 }
