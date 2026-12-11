@@ -3,10 +3,16 @@ description: Select the native toolchain or the Linux baseline container.
 runs:
   using: composite
   steps:
+    # Docker Hub can stop answering a runner for a minute or two; try again.
     - if: runner.os == 'Linux'
       shell: bash
       run: |
-        docker pull -q almalinux:8
+        n=0
+        until docker pull -q almalinux:8; do
+            n=$((n + 1))
+            [ $n -lt 5 ] || exit 1
+            sleep 30
+        done
         docker build -t asc2-sdk-linux -f asc2-sdk/linux/Containerfile asc2-sdk/linux
     - if: runner.os == 'macOS'
       shell: bash
@@ -37,3 +43,20 @@ runs:
           clang:p cmake:p expat:p gettext:p glib2:p gmp:p libffi:p libftdi:p libusb:p libxml2:p
           lld:p llvm:p make:p mpc:p mpfr:p ninja:p pcre2:p pdcurses:p pixman:p pkgconf:p
           python:p python-pip:p python-setuptools:p python-wheel:p verilator:p zlib:p
+    # Verilator recurses deeply and asks the shell for an unlimited stack,
+    # which Windows has not: the 1 MB that MSYS2's verilator_bin.exe reserves
+    # overflows on the chip, and MSYS2 reports the crash as status 127. The
+    # stack a program reserves is a field of its PE header; make it 64 MB.
+    - if: runner.os == 'Windows'
+      shell: msys2 {0}
+      run: |
+        python - "$MINGW_PREFIX/bin/verilator_bin.exe" <<'EOF'
+        import struct, sys
+        with open(sys.argv[1], "r+b") as f:
+            f.seek(0x3c)
+            pe = struct.unpack("<I", f.read(4))[0]
+            f.seek(pe + 24)
+            assert f.read(2) == b"\x0b\x02", "not a PE32+ program"
+            f.seek(pe + 24 + 72)
+            f.write(struct.pack("<Q", 64 << 20))
+        EOF

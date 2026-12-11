@@ -223,6 +223,11 @@ TOOLS=../asc2-assembler/asa ../asc2-emulated/asc ../asc2-tools/reftrace/asc_reft
       ../asc2-tools/gdbstub/asc_gdb ../asc2-tools/elf2fw/asc_elf2fw ../asc2-tools/krffs/asc_krffs \
       ../asc2-linux/tools/elf2flt/alm-elf2flt ../asc2-tests/chip/build/sim/asc_sim
 CURSES?=-L$(LIBS)/lib -lncurses
+# The simulator links its C++ runtime in on Linux, and on Windows reserves
+# the 8 MB of stack that Linux and macOS give a program, not the 1 MB of
+# Windows.
+SIM_LDFLAGS=$(if $(filter linux,$(SYSTEM)),-static-libgcc -static-libstdc++)$(if $(filter windows,$(SYSTEM)),-Wl$(comma)--stack$(comma)8388608)
+comma=,
 CHIP_DIR?=../../ttsky26e-almurut2
 CHIP_ARGS=$(if $(CHIP_DIR),CHIP_DIR=$(abspath $(CHIP_DIR)))
 
@@ -235,7 +240,7 @@ tools: $(LIBS)/.built
 	$(MAKE) -C ../asc2-tools/elf2fw asc_elf2fw CC='$(HOST_CC)'
 	$(MAKE) -C ../asc2-tools/krffs CC='$(HOST_CC)'
 	$(MAKE) -C ../asc2-linux/tools/elf2flt CC='$(HOST_CC)'
-	$(MAKE) -C ../asc2-tests/chip build/sim/asc_sim $(CHIP_ARGS) SIM_LDFLAGS="$(if $(filter linux,$(SYSTEM)),-static-libgcc -static-libstdc++)"
+	$(MAKE) -C ../asc2-tests/chip build/sim/asc_sim $(CHIP_ARGS) SIM_LDFLAGS="$(SIM_LDFLAGS)"
 	$(MAKE) -C ../asc2-xv6 build/mkfs CC='$(CC)'
 	$(MAKE) -C ../asc2-tcc CC='$(HOST_CC)'
 	mkdir -p $(PARTS)/tools/lib/asc2 $(PARTS)/tools/lib/tcc $(PARTS)/tools/lib/make
