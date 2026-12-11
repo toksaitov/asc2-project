@@ -223,6 +223,10 @@ def fpga_loader(stage, build, host, lib, sources):
         flags += [f"-DCMAKE_PREFIX_PATH={prefix}", f"-DPKG_CONFIG_EXECUTABLE={prefix}/bin/pkg-config-static"]
     if host.startswith("linux"):
         flags += ["-DCMAKE_EXE_LINKER_FLAGS=-static-libgcc -static-libstdc++"]
+    if host.startswith("windows"):
+        # Its cxxopts.hpp calls std::transform without <algorithm>, which the
+        # libc++ of MSYS2 brings in by no other header of the Gowin cable.
+        flags += ["-DCMAKE_CXX_FLAGS=-include algorithm"]
     if host.startswith("macos"):
         # CMake keeps the frameworks of the static libusb apart from its
         # libraries, and openFPGALoader links only the libraries
