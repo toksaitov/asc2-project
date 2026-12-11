@@ -131,6 +131,13 @@ jobs:
         if: ${{ !cancelled() && steps.libs.outcome != 'failure' }}
         run: sh asc2-sdk/build-host.sh part "$HOST" runtime
 
+      # GitHub gives a job's log only when the job ends, and an artifact as
+      # soon as it is uploaded: the logs of the parts built so far go up
+      # after each group of parts.
+      - &logs
+        if: ${{ !cancelled() && hashFiles('asc2-sdk/build/logs/*.log') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: 'logs-${{ matrix.host }}', path: asc2-sdk/build/logs, overwrite: true, retention-days: 3}
       - id: qemu_cache
         if: ${{ !cancelled() && steps.libs.outcome != 'failure' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -180,6 +187,7 @@ jobs:
       # which LLVM's and GCC's steps leave in place and the guests' cache
       # keeps; when neither the Alm side nor those compilers are cached, the
       # two steps run whatever their own caches hold.
+      - *logs
       - id: llvm_cache
         if: ${{ !cancelled() && steps.libs.outcome != 'failure' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -278,6 +286,8 @@ jobs:
             asc2-linux/build/dist
             asc2-linux/rootfs/build/dist
           key: ${{ steps.keys.outputs.alm }}
+
+      - *logs
 
       # What follows needs every part.
       - name: Collect the host's parts and their sources
