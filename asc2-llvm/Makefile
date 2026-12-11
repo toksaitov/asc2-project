@@ -167,12 +167,14 @@ runtime: tools
 # The code generator is in `libLLVM`, which CMake names `libLLVM.so` or
 # `libLLVM.dylib`. Ninja links clang again after each change of it, so the
 # time of clang covers the code generator, and a change of either compiles
-# the library again.
-$(RT_BUILD)/%.o: lib/%.c $(BUILD)/bin/clang
+# the library again. On Windows the file of clang is `clang.exe`.
+CLANG_FILE=$(BUILD)/bin/clang$(if $(filter Windows_NT,$(OS)),.exe)
+
+$(RT_BUILD)/%.o: lib/%.c $(CLANG_FILE)
 	mkdir -p $(RT_BUILD)
 	$(RT_CC) -c -o $@ $<
 
-$(RT_BUILD)/%.o: $(RT_SRC)/%.c $(BUILD)/bin/clang
+$(RT_BUILD)/%.o: $(RT_SRC)/%.c $(CLANG_FILE)
 	mkdir -p $(RT_BUILD)
 	$(RT_CC) -c -o $@ $<
 
