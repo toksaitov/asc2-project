@@ -32,9 +32,24 @@ def tool_store(home):
         yield alias
 
 
+def quote_wrappers(packages):
+    # A wrapper of oss-cad-suite finds its folder by the real path, which has
+    # the spaces that the temporary name hides, and some run their Python by
+    # that path without quotes.
+    for script in (packages / "oss-cad-suite/bin").glob("*"):
+        if script.is_symlink() or not script.is_file() or script.stat().st_size > 65536:
+            continue
+        text = script.read_bytes()
+        fixed = text.replace(b"exec $release_bindir_abs/", b'exec "$release_bindir_abs"/')
+        if fixed != text:
+            script.write_bytes(fixed)
+
+
 def main():
     home = Path(__file__).resolve().parents[2] / "lib/apio"
     home.mkdir(exist_ok=True)
+    if os.name != "nt" and not permitted(home):
+        quote_wrappers(home / "packages")
     entry, = distribution("apio").entry_points.select(group="console_scripts", name="apio")
     with tool_store(home) as path:
         os.environ["APIO_HOME"] = str(path)
