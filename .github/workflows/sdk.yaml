@@ -119,11 +119,11 @@ jobs:
           llvm="$(part llvm)-$LLVM"
           gcc="$llvm-$(part gcc)-$GCC"
           {
-            echo "libs=libs-5-$base"
+            echo "libs=libs-6-$base"
             echo "llvm=llvm-6-$base-$llvm"
             echo "gcc=gcc-6-$base-$gcc"
             echo "gdb=gdb-6-$base-$(part gdb)-$GDB"
-            echo "qemu=qemu-6-$base-$(part qemu)-$QEMU"
+            echo "qemu=qemu-7-$base-$(part qemu)-$QEMU"
             echo "guests=guests-6-$base-$gcc"
             echo "alm=alm-6-$base-$gcc-$ALM"
           } >> "$GITHUB_OUTPUT"

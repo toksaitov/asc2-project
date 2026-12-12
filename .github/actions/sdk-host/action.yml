@@ -24,6 +24,13 @@ runs:
         HOMEBREW_NO_INSTALL_UPGRADE=1 brew install --overwrite autoconf automake bison flex gnu-tar ninja pkgconf python@3.13 python-setuptools texinfo verilator xz
         echo "$(brew --prefix python@3.13)/libexec/bin" >> "$GITHUB_PATH"
         for name in bison flex gnu-tar texinfo; do echo "$(brew --prefix "$name")/bin" >> "$GITHUB_PATH"; done
+        # Homebrew on Intel lives in /usr/local, where the compiler and the
+        # linker look by default: Python found libintl, libmpdec and libzstd
+        # there, and glib libintl, and the programs asked for them at run
+        # time. Their links go; Homebrew's own programs keep their libraries.
+        if [ "$(uname -m)" = x86_64 ]; then
+          for name in gettext mpdecimal zstd; do brew unlink "$name" 2> /dev/null || true; done
+        fi
         echo MACOSX_DEPLOYMENT_TARGET=14.0 >> "$GITHUB_ENV"
     # A runner can lose its name server for a while, and curl retries that
     # only when told to. The container of Linux has a curl too old for it.
