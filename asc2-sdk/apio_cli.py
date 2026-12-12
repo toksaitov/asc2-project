@@ -50,6 +50,11 @@ def main():
     home.mkdir(exist_ok=True)
     if os.name != "nt" and not permitted(home):
         quote_wrappers(home / "packages")
+    if os.name == "nt":
+        # The Yosys of apio for Windows, 0.63+173, aborts with "Invalid
+        # argument" when it works on several threads, and on two it does not
+        # finish; on one it builds a Tang design in six minutes.
+        os.environ.setdefault("YOSYS_MAX_THREADS", "1")
     entry, = distribution("apio").entry_points.select(group="console_scripts", name="apio")
     with tool_store(home) as path:
         os.environ["APIO_HOME"] = str(path)
