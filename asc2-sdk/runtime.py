@@ -222,7 +222,9 @@ def fpga_loader(stage, build, host, lib, sources):
         env["PKG_CONFIG_PATH"] = str(prefix / "lib/pkgconfig")
         flags += [f"-DCMAKE_PREFIX_PATH={prefix}", f"-DPKG_CONFIG_EXECUTABLE={prefix}/bin/pkg-config-static"]
     if host.startswith("linux"):
-        flags += ["-DCMAKE_EXE_LINKER_FLAGS=-static-libgcc -static-libstdc++"]
+        # Its CMake file adds the directories of the static libraries to the
+        # search path of the program, which needs none of them when it runs.
+        flags += ["-DCMAKE_EXE_LINKER_FLAGS=-static-libgcc -static-libstdc++", "-DCMAKE_SKIP_RPATH=ON"]
     if host.startswith("windows"):
         # Its cxxopts.hpp calls std::transform without <algorithm>, which the
         # libc++ of MSYS2 brings in by no other header of the Gowin cable.

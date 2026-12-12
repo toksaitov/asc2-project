@@ -7,7 +7,11 @@ import struct
 import subprocess
 import sys
 
-GLIBC = set("libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libutil.so.1 libresolv.so.2 libgcc_s.so.1".split())
+# The libraries of every Linux with glibc 2.28 or later. The C++ library is
+# among them, as manylinux has it, for the wheels from PyPI, such as
+# protobuf of apio; the programs of the SDK carry their own.
+GLIBC = set("libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libutil.so.1 libresolv.so.2 "
+            "libgcc_s.so.1 libstdc++.so.6".split())
 ARCH = {"x86_64": (62, 0x8664), "arm64": (183, 0xaa64)}
 # ELF machines of programs that no host runs: Alm's, and the Arm and RISC-V
 # of the RP2040 and RP2350, whose bootloaders picotool keeps beside itself.
@@ -44,9 +48,14 @@ def elf(path, sdk, arch, header):
     for name in re.findall(r"\(NEEDED\).*?\[(.*?)\]", dynamic):
         if name not in GLIBC and name != Path(loader).name and not any((d / name).is_file() for d in dirs):
             raise ValueError(f"{path}: unresolved {name}")
-    for version in re.findall(r"Name: GLIBC_(\d+)\.(\d+)", output("readelf", "-WV", path)):
+    versions = output("readelf", "-WV", path)
+    for version in re.findall(r"Name: GLIBC_(\d+)\.(\d+)", versions):
         if tuple(map(int, version)) > (2, 28):
             raise ValueError(f"{path}: needs glibc {'.'.join(version)}")
+    # GCC 8, the C++ library of the systems of glibc 2.28, has GLIBCXX_3.4.25.
+    for version in re.findall(r"Name: GLIBCXX_3\.4\.(\d+)", versions):
+        if int(version) > 25:
+            raise ValueError(f"{path}: needs GLIBCXX_3.4.{version}")
     return True
 
 
