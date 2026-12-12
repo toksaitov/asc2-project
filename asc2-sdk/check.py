@@ -57,7 +57,7 @@ def check_tools():
     run("make", "--version", contains=["GNU Make"])
     run("bridge", "--help", contains=["Runs a program"])
     run("picotool", "version")
-    run("openFPGALoader", "--version")
+    run("openFPGALoader", "--Version", contains=["openFPGALoader"])
     argument = 'a space and a "quote"'
     run("asc2-python", "-I", "-c", "import bz2,ctypes,lzma,sqlite3,ssl,sys; assert ssl.create_default_context().get_ca_certs(); print(sys.argv[1])", argument, contains=[argument])
     print("passed: installed commands", flush=True)
