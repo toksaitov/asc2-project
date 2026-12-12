@@ -21,12 +21,12 @@ jobs:
         with: {name: sdk-windows-x86_64, run-id: 48870150669, github-token: '${{ github.token }}'}
       - shell: bash
         run: |
-          powershell -NoProfile -Command 'Expand-Archive (Get-Item asc2-sdk-*.zip) .'
+          powershell -NoProfile -Command 'Expand-Archive (Get-Item asc2-sdk-*.zip) kit'
           command -v gcc || export PATH="/c/mingw64/bin:$PATH"
           gcc -std=c11 -Wall -Wextra -Werror -o asc_krffs.exe asc2-tools/krffs/asc_krffs.c
           mkdir "a folder"
-          cp asc2-sdk/images/rach2/system.img "a folder/disk.img"
-          ./asc_krffs.exe add "a folder/disk.img" asc2-sdk/VERSION
+          cp kit/asc2-sdk/images/rach2/system.img "a folder/disk.img"
+          ./asc_krffs.exe add "a folder/disk.img" kit/asc2-sdk/VERSION
           ./asc_krffs.exe list "a folder/disk.img" | grep VERSION
           ./asc_krffs.exe check "a folder/disk.img"
           test ! -e "a folder"/disk.img.*.tmp
