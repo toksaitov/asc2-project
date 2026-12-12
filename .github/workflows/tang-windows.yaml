@@ -1,0 +1,38 @@
+name: tang-windows
+# Yosys of apio aborts on Windows in the Tang rebuild of the SDK. This
+# rebuilds one design from the package of run 48870150669 in a folder with
+# and without a space in its path, with the synthesis log, to find the cause.
+on:
+  push:
+    branches: [sdk]
+    paths: ['.github/workflows/tang-windows.yaml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  tang:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: {name: sdk-windows-x86_64, run-id: 48870150669, github-token: '${{ github.token }}'}
+      - shell: bash
+        run: |
+          powershell -NoProfile -Command 'Expand-Archive (Get-Item asc2-sdk-*.zip) .'
+          cp -r asc2-sdk kit
+          mv asc2-sdk "student kit"
+          for dir in kit "student kit"; do
+            echo "=== bash in '$dir'"
+            (cd "$dir" && export PATH="$PWD/bin:$PATH" && apio packages install > /dev/null &&
+              apio build -p boards/tang-20k --verbose-synth 2>&1 | tail -80) || true
+            test -s "$dir/boards/tang-20k/_build/default/hardware.fs" && echo "=== built in '$dir'" || echo "=== failed in '$dir'"
+          done
+      - shell: pwsh
+        run: |
+          Set-Location -LiteralPath "student kit"
+          Remove-Item -Recurse -Force boards\tang-20k\_build -ErrorAction SilentlyContinue
+          $env:Path = "$PWD\bin;$env:SystemRoot\System32;$env:SystemRoot"
+          apio build -p boards\tang-20k 2>&1 | Select-Object -Last 30
+          if (Test-Path boards\tang-20k\_build\default\hardware.fs) { "=== built in PowerShell" } else { "=== failed in PowerShell" }
