@@ -4,8 +4,8 @@ name: krffs-windows
 # Rach2 disk of the package of run 48870150669, in a folder with a space.
 on:
   push:
-    branches: [sdk]
-    paths: ['.github/workflows/krffs-windows.yaml']
+    branches: [sdk, sdk-krffs]
+    paths: ['.github/workflows/krffs-windows.yaml', 'asc2-tools/krffs/**']
 
 permissions:
   contents: read
@@ -27,7 +27,12 @@ jobs:
           mkdir "a folder"
           cp kit/asc2-sdk/images/rach2/system.img "a folder/disk.img"
           ./asc_krffs.exe add "a folder/disk.img" kit/asc2-sdk/VERSION
+          ls . "a folder"
           ./asc_krffs.exe list "a folder/disk.img" | grep VERSION
           ./asc_krffs.exe check "a folder/disk.img"
           test ! -e "a folder"/disk.img.*.tmp
           echo "=== add passed"
+          cd "a folder"
+          ../asc_krffs.exe add disk.img ../kit/asc2-sdk/Readme.md
+          ../asc_krffs.exe list disk.img | grep Readme.md
+          echo "=== add in the folder passed"
