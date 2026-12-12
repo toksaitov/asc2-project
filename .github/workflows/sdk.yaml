@@ -572,6 +572,7 @@ jobs:
           cd asc2-tests
           asc2-python emulator_disk.py "$RUNNER_TEMP/student kit/bin/asc" "$RUNNER_TEMP/student kit/bin/asa"
       - name: Extract the Windows zip
+        id: extract
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -586,8 +587,10 @@ jobs:
           call env.cmd || exit /b 1
           cd /d "%RUNNER_TEMP%"
           asc2-sdk-check
+      # PowerShell runs also when Command Prompt has failed, so that a run
+      # gives the result of both.
       - name: Use PowerShell
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && steps.extract.outcome == 'success' }}
         shell: pwsh
         run: |
           $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
