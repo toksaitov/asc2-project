@@ -252,20 +252,20 @@ typedef struct rename_info
 #define RENAME_REPLACE_IF_EXISTS 0x1
 #define RENAME_POSIX_SEMANTICS 0x2
 
-// The two files are in one folder, so the new name is the last part of path
+// Windows reads a relative new name against the current folder, not the
+// file's, so the new name is the full path
 static bool replace_held_file(const char *temp, const char *path)
 {
-    const char *name = path;
-    for (const char *p = path; *p != '\0'; ++p) {
-        if (*p == '/' || *p == '\\' || *p == ':') name = p + 1;
-    }
+    WCHAR wide[MAX_PATH];
     rename_info_t info = { .flags = RENAME_REPLACE_IF_EXISTS | RENAME_POSIX_SEMANTICS };
-    int count = MultiByteToWideChar(CP_ACP, 0, name, -1, info.name, MAX_PATH);
-    if (count <= 1) {
-        SetLastError(ERROR_INVALID_NAME);
+    if (MultiByteToWideChar(CP_ACP, 0, path, -1, wide, MAX_PATH) == 0) return false;
+    DWORD count = GetFullPathNameW(wide, MAX_PATH, info.name, NULL);
+    if (count == 0) return false;
+    if (count >= MAX_PATH) {
+        SetLastError(ERROR_FILENAME_EXCED_RANGE);
         return false;
     }
-    info.length = (DWORD) (count - 1) * sizeof(WCHAR);
+    info.length = count * sizeof(WCHAR);
     HANDLE handle = CreateFileA(temp, DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL,
                                 OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (handle == INVALID_HANDLE_VALUE) return false;
