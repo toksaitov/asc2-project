@@ -28,8 +28,11 @@ runs:
         # linker look by default: Python found libintl, libmpdec and libzstd
         # there, and glib libintl, and the programs asked for them at run
         # time. Their links go; Homebrew's own programs keep their libraries.
+        # The zstd program stays on PATH: the cache packs with it when it is
+        # there, and a cache packed with zstd is not found by a run without.
         if [ "$(uname -m)" = x86_64 ]; then
           for name in gettext mpdecimal zstd; do brew unlink "$name" 2> /dev/null || true; done
+          echo "$(brew --prefix zstd)/bin" >> "$GITHUB_PATH"
         fi
         echo MACOSX_DEPLOYMENT_TARGET=14.0 >> "$GITHUB_ENV"
     # A runner can lose its name server for a while, and curl retries that
