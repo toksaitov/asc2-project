@@ -9,9 +9,27 @@
 # Linux packages, which sees the tree at /w.
 set -eu
 if [ "${RUNNER_OS:-}" = Linux ] && [ -z "${SDK_CONTAINER:-}" ]; then
+    # A server can leave a runner's connection unanswered now and then, and
+    # the curl 7.61 of the container does not retry a failed connection. A
+    # curl ahead of it on PATH does, and leaves every other failure, such as
+    # a missing file that a mirror may have, to the caller at once.
+    mkdir -p asc2-sdk/build/curl
+    cat > asc2-sdk/build/curl/curl << 'END'
+#!/bin/sh
+n=1
+until /usr/bin/curl "$@"; do
+    status=$?
+    case $status in 6|7|28|35|56) ;; *) exit $status ;; esac
+    [ $n -lt 5 ] || exit $status
+    n=$((n + 1))
+    sleep 20
+done
+END
+    chmod +x asc2-sdk/build/curl/curl
     status=0
-    docker run --rm -v "$PWD:/w" -w /w -e SDK_CONTAINER=1 -e SDK_JOBS="$(nproc)" \
-        asc2-sdk-linux sh asc2-sdk/build-host.sh "$@" || status=$?
+    docker run --rm -v "$PWD:/w" -w /w -e SDK_CONTAINER=1 -e SDK_JOBS="$(nproc)" asc2-sdk-linux \
+        sh -c 'PATH=/w/asc2-sdk/build/curl:$PATH exec sh asc2-sdk/build-host.sh "$@"' build-host.sh "$@" ||
+        status=$?
     sudo chown -R "$(id -u):$(id -g)" asc2-sdk/build
     exit $status
 fi
