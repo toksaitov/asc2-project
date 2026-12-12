@@ -231,6 +231,52 @@ static bool write_file(const char *path, const uint8_t *bytes, size_t size)
     return is_written;
 }
 
+#ifdef _WIN32
+/*
+    MoveFileEx cannot put a file in the place of one that this process holds
+    open. A rename of POSIX semantics, of Windows 10 1607 and later, can: the
+    name goes to the new file, and the old one stays open, without a name,
+    until its handle closes. The headers of MinGW name the flags field and
+    the class FileRenameInfoEx only for newer targets, so these are the
+    numbers of the Windows SDK.
+*/
+typedef struct rename_info
+{
+    DWORD flags;
+    HANDLE root;
+    DWORD length;
+    WCHAR name[MAX_PATH];
+} rename_info_t;
+
+#define RENAME_INFO_EX 22 // FileRenameInfoEx
+#define RENAME_REPLACE_IF_EXISTS 0x1
+#define RENAME_POSIX_SEMANTICS 0x2
+
+// The two files are in one folder, so the new name is the last part of path
+static bool replace_held_file(const char *temp, const char *path)
+{
+    const char *name = path;
+    for (const char *p = path; *p != '\0'; ++p) {
+        if (*p == '/' || *p == '\\' || *p == ':') name = p + 1;
+    }
+    rename_info_t info = { .flags = RENAME_REPLACE_IF_EXISTS | RENAME_POSIX_SEMANTICS };
+    int count = MultiByteToWideChar(CP_ACP, 0, name, -1, info.name, MAX_PATH);
+    if (count <= 1) {
+        SetLastError(ERROR_INVALID_NAME);
+        return false;
+    }
+    info.length = (DWORD) (count - 1) * sizeof(WCHAR);
+    HANDLE handle = CreateFileA(temp, DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL,
+                                OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (handle == INVALID_HANDLE_VALUE) return false;
+    bool done = SetFileInformationByHandle(handle, (FILE_INFO_BY_HANDLE_CLASS) RENAME_INFO_EX, &info, sizeof(info));
+    DWORD error = GetLastError();
+    CloseHandle(handle);
+    SetLastError(error);
+    return done;
+}
+#endif
+
 /* The Commands */
 
 /*
@@ -441,7 +487,7 @@ static int add_files(const char *path, int count, char *files[])
     }
     out = NULL;
 #ifdef _WIN32
-    if (!MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+    if (!replace_held_file(temp, path)) {
         fprintf(stderr, "Failed to replace %s (Windows error %lu)\n", path, GetLastError());
         goto end;
     }
