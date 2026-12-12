@@ -1,0 +1,89 @@
+name: krffs-windows
+# asc_krffs add keeps the disk image open while it renames the new image
+# over it. This runs it from the package of run 48870150669 on Windows, and
+# compares MoveFileExA with a rename of POSIX semantics on a file held open
+# the same way.
+on:
+  push:
+    branches: [sdk]
+    paths: ['.github/workflows/krffs-windows.yaml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  krffs:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: {name: sdk-windows-x86_64, run-id: 48870150669, github-token: '${{ github.token }}'}
+      - shell: bash
+        run: |
+          powershell -NoProfile -Command 'Expand-Archive (Get-Item asc2-sdk-*.zip) .'
+          cp asc2-sdk/images/rach2/system.img disk.img
+          asc2-sdk/bin/asc_krffs add disk.img asc2-sdk/VERSION && echo "=== add passed" || echo "=== add failed"
+          asc2-sdk/bin/asc_krffs check disk.img || true
+          cat > rename.c << 'EOF'
+          #include <windows.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+
+          typedef struct
+          {
+              DWORD flags;
+              HANDLE root;
+              DWORD length;
+              WCHAR name[16];
+          } rename_info_t;
+
+          static void put(const char *path, const char *text)
+          {
+              FILE *f = fopen(path, "wb");
+              fputs(text, f);
+              fclose(f);
+          }
+
+          static HANDLE hold(const char *path)
+          {
+              return CreateFileA(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_DELETE, NULL,
+                                 OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+          }
+
+          static void show(const char *path)
+          {
+              char text[16] = {0};
+              FILE *f = fopen(path, "rb");
+              if (f) { fread(text, 1, sizeof(text) - 1, f); fclose(f); }
+              printf("  %s holds '%s'\n", path, text);
+          }
+
+          int main(void)
+          {
+              put("a.img", "old");
+              put("a.tmp", "new");
+              HANDLE held = hold("a.img");
+              BOOL ok = MoveFileExA("a.tmp", "a.img", MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+              printf("MoveFileExA: %s, error %lu\n", ok ? "passed" : "failed", ok ? 0 : GetLastError());
+              CloseHandle(held);
+              show("a.img");
+
+              put("b.img", "old");
+              put("b.tmp", "new");
+              held = hold("b.img");
+              HANDLE temp = CreateFileA("b.tmp", DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                                        NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+              rename_info_t info = {.flags = 0x1 | 0x2, .root = NULL, .length = 5 * sizeof(WCHAR)};
+              memcpy(info.name, L"b.img", 6 * sizeof(WCHAR));
+              ok = SetFileInformationByHandle(temp, (FILE_INFO_BY_HANDLE_CLASS) 22, &info, sizeof(info));
+              printf("FileRenameInfoEx: %s, error %lu\n", ok ? "passed" : "failed", ok ? 0 : GetLastError());
+              CloseHandle(temp);
+              CloseHandle(held);
+              show("b.img");
+              return 0;
+          }
+          EOF
+          command -v gcc || export PATH="/c/mingw64/bin:$PATH"
+          gcc -O1 -o rename.exe rename.c && ./rename.exe
