@@ -193,7 +193,11 @@ QEMU_FLAGS_linux=--extra-cflags="-DMADV_COLD=20 -DMADV_PAGEOUT=21 -DMADV_POPULAT
 # QEMU on Windows puts its programs in the prefix itself and its files in
 # `share`; the package keeps the layout of the other systems, `bin` and
 # `share/qemu`, where a program finds the keyboard layouts that `-k` names.
-QEMU_FLAGS_windows=--bindir=bin --with-suffix=qemu
+# A program looks for its files beside itself only when its directories
+# begin with the prefix and a separator. The default prefix of Windows,
+# `c:/`, ends in its separator, and the program looked in `c:/share/qemu`;
+# a prefix without one is never looked in.
+QEMU_FLAGS_windows=--prefix=c:/qemu --bindir=bin --with-suffix=qemu
 
 QEMU_ENV=PKG_CONFIG_PATH=$(LIBS)/lib/pkgconfig PKG_CONFIG=$(LIBS)/bin/pkg-config-static
 ifeq ($(SYSTEM),macos)
